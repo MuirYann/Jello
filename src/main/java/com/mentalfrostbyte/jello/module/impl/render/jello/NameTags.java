@@ -493,8 +493,15 @@ public class NameTags extends Module {
         }
 
         float guiScale = Math.max(1.0F, RenderUtil.getGuiScaleFactor());
-        BlurEngine.drawBlur((int) (pixelLeft / guiScale), (int) (pixelTop / guiScale),
-                (int) ((pixelRight - pixelLeft) / guiScale), (int) ((pixelBottom - pixelTop) / guiScale));
+        int scaledX = (int) (pixelLeft / guiScale);
+        int scaledY = (int) (pixelTop / guiScale);
+        int scaledWidth = (int) ((pixelRight - pixelLeft) / guiScale);
+        int scaledHeight = (int) ((pixelBottom - pixelTop) / guiScale);
+        BlurEngine.drawBlur(scaledX, scaledY, scaledWidth, scaledHeight);
+
+        if (!BlurEngine.isCovered(scaledX, scaledY, scaledWidth, scaledHeight)) {
+            return;
+        }
 
         float nx0 = 2.0F * pixelLeft / (float) frameWidth - 1.0F;
         float nx1 = 2.0F * pixelRight / (float) frameWidth - 1.0F;
@@ -515,10 +522,9 @@ public class NameTags extends Module {
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glDisable(GL11.GL_ALPHA_TEST);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glDisable(GL11.GL_BLEND);
         RenderSystem.enableTexture();
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, alpha);
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         BlurEngine.frameBuff.bindFramebufferTexture();
 
         GL11.glBegin(GL11.GL_QUADS);

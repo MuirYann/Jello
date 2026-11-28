@@ -450,6 +450,10 @@ public class RenderUtil implements MinecraftUtil {
             return false;
         }
 
+        if (!BlurEngine.isCovered(x, y, width, height)) {
+            BlurEngine.drawBlur(x, y, width, height);
+            return false;
+        }
 
         BlurEngine.drawBlur(x, y, width, height);
 

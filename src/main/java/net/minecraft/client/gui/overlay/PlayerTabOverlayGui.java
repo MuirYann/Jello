@@ -164,7 +164,18 @@ public class PlayerTabOverlayGui extends AbstractGui
             ++k1;
         }
 
-        fill(p_238523_1_, p_238523_2_ / 2 - l1 / 2 - 1, k1 - 1, p_238523_2_ / 2 + l1 / 2 + 1, k1 + j4 * 9, Integer.MIN_VALUE);
+        int tabLeft = p_238523_2_ / 2 - l1 / 2 - 1;
+        int tabTop = k1 - 1;
+        int tabWidth = l1 + 2;
+        int tabHeight = j4 * 9 + 1;
+
+        if (com.mentalfrostbyte.Client.getInstance().guiManager.getHqIngameBlur()) {
+            com.mentalfrostbyte.jello.util.game.render.RenderUtil.drawSampledBlur(
+                    (float) tabLeft, (float) tabTop, (float) tabWidth, (float) tabHeight);
+            fill(p_238523_1_, tabLeft, tabTop, tabLeft + tabWidth, tabTop + tabHeight, 0x5A000000);
+        } else {
+            fill(p_238523_1_, tabLeft, tabTop, tabLeft + tabWidth, tabTop + tabHeight, Integer.MIN_VALUE);
+        }
         int l4 = this.mc.gameSettings.getChatBackgroundColor(553648127);
 
         for (int i5 = 0; i5 < i4; ++i5)

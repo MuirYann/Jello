@@ -32,7 +32,20 @@ public class Keyboard extends Element {
          });
       }
 
+      this.addMouseKey("M3", 660, 305, 90, 42, -102);
+      this.addMouseKey("M4", 760, 305, 90, 42, -103);
+      this.addMouseKey("M5", 860, 305, 90, 42, -104);
+
       this.setListening(false);
+   }
+
+   private void addMouseKey(String label, int x, int y, int width, int height, int code) {
+      Child child;
+      this.addToList(child = new Child(this, "KEY_MOUSE_" + label, x, y, width, height, label, code));
+      child.onClick((var2x, var3x) -> {
+         this.keyCode = code;
+         this.callUIHandlers();
+      });
    }
 
    @Override

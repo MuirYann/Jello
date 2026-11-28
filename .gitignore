@@ -50,4 +50,4 @@ release/*.jar
 error.txt
 
 # ide
-.run/
+!.run/

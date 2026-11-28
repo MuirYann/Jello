@@ -1497,6 +1497,7 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
      */
     public void runTick() {
         ViaMCP.INSTANCE.fixHypixelLogin();
+        com.mentalfrostbyte.jello.module.impl.misc.InputFix.tick();
 
         if (this.rightClickDelayTimer > 0) {
             --this.rightClickDelayTimer;

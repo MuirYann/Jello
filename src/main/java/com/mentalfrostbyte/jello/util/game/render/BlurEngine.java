@@ -29,6 +29,25 @@ public class BlurEngine {
     public static int frameBuffHeight = mc.getFramebuffer().framebufferHeight;
     public static int screenWidth = 0;
     public static int screenHeight = 0;
+    public static int blurredLeft;
+    public static int blurredTop;
+    public static int blurredRight;
+    public static int blurredBottom;
+    private static final int COVER_MARGIN = 10;
+
+    public static boolean isCovered(int x, int y, int width, int height) {
+        if (frameBuff == null || width <= 0 || height <= 0) {
+            return false;
+        }
+
+        return x >= blurredLeft - 1 && y >= blurredTop - 1
+                && x + width <= blurredRight + 1 && y + height <= blurredBottom + 1;
+    }
+
+    public static boolean isCovered(float x, float y, float width, float height) {
+        return isCovered((int) Math.floor(x), (int) Math.floor(y),
+                (int) Math.ceil(width), (int) Math.ceil(height));
+    }
 
     public void init() {
         EventBus.register(this);
@@ -92,9 +111,17 @@ public class BlurEngine {
             RenderSystem.translatef(0.0F, 0.0F, -2000.0F);
             GL11.glScaled(1.0 / mc.mainWindow.getGuiScaleFactor() * (double) GuiManager.scaleFactor, 1.0 / mc.mainWindow.getGuiScaleFactor() * (double) GuiManager.scaleFactor, 1.0);
             int var4 = 35;
-            RenderUtil.drawBlurredBackground(frameBuffWidth, frameBuffHeight - var4, screenWidth, screenHeight + var4);
+            int regionLeft = Math.max(0, frameBuffWidth - COVER_MARGIN);
+            int regionTop = Math.max(0, frameBuffHeight - var4 - COVER_MARGIN);
+            int regionRight = screenWidth + COVER_MARGIN;
+            int regionBottom = screenHeight + var4 + COVER_MARGIN;
+            RenderUtil.drawBlurredBackground(regionLeft, regionTop, regionRight, regionBottom);
             blurShader.render(mc.timer.renderPartialTicks);
             RenderUtil.restoreScissor();
+            blurredLeft = regionLeft;
+            blurredTop = regionTop;
+            blurredRight = regionRight;
+            blurredBottom = regionBottom;
             GL11.glEnable(GL11.GL_ALPHA_TEST);
             frameBuff.bindFramebuffer(true);
             mc.getFramebuffer().bindFramebuffer(true);
