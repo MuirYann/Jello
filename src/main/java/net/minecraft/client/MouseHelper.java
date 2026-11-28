@@ -48,6 +48,10 @@ public class MouseHelper {
      * Will be called when a mouse button is pressed or released.
      */
     private void mouseButtonCallback(long handle, int button, int action, int mods) {
+        if (action == 1 && com.mentalfrostbyte.jello.util.system.other.BindCapture.accept(
+                com.mentalfrostbyte.jello.util.system.other.BindCapture.mouseCode(button))) {
+            return;
+        }
         if (Client.getInstance().guiManager.getCurrentScreen() != null) {
             Client.getInstance().guiManager.onMouseButtonCallback(button, action);
         } else {
@@ -62,7 +66,7 @@ public class MouseHelper {
                     }
                 } else {
                     if (button > 1) {
-                        ModuleKeyPress.press(button);
+                        ModuleKeyPress.press(com.mentalfrostbyte.jello.util.system.other.BindCapture.mouseCode(button));
                     }
 
                     EventKeyPress var8 = new EventKeyPress(button, action == 2, null);

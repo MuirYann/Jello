@@ -36,9 +36,12 @@ public class LoadingScreen extends LoadingGui {
         this.exceptionHandler = exceptionHandler;
         this.reloading = reloading;
 
-        sigmaLogo = Resources.loadTexture("com/mentalfrostbyte/gui/resources/sigma/logo.png");
-        back = Resources.loadTexture("com/mentalfrostbyte/gui/resources/loading/back.png");
-
+        if (sigmaLogo == null) {
+            sigmaLogo = Resources.loadTexture("com/mentalfrostbyte/gui/resources/sigma/logo.png");
+        }
+        if (back == null) {
+            back = Resources.loadTexture("com/mentalfrostbyte/gui/resources/loading/back.png");
+        }
 
         background = back;
     }

@@ -8,6 +8,7 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.RenderShapeMode;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.SigmaFont;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.MinecraftUtil;
@@ -486,6 +487,11 @@ public class RenderUtil implements MinecraftUtil {
         return true;
     }
 
+    public static boolean drawSampledBlur(float x, float y, float width, float height) {
+        return drawSampledBlur((int) Math.floor(x), (int) Math.floor(y),
+                (int) Math.ceil(width), (int) Math.ceil(height));
+    }
+
     private static void applyScissor(int x, int y, int right, int bottom) {
         if (GL11.glIsEnabled(GL_SCISSOR_TEST)) {
             IntBuffer current = BufferUtils.createIntBuffer(16);
@@ -841,6 +847,10 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void drawString(TrueTypeFont font, float x, float y, String text, int color, FontSizeAdjust widthAdjust, FontSizeAdjust heightAdjust, boolean var7) {
+        if (text != null && containsWideChars(text)) {
+            drawWideString(font, x, y, text, color, widthAdjust, heightAdjust);
+            return;
+        }
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
         int adjustedWidth = 0;
@@ -929,6 +939,40 @@ public class RenderUtil implements MinecraftUtil {
 
     public static void drawString(TrueTypeFont font, float x, float y, String text, int color) {
         drawString(font, x, y, text, color, FontSizeAdjust.field14488, FontSizeAdjust.field14489, false);
+    }
+
+    private static boolean containsWideChars(String text) {
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character > 0xFF && character != '\u00a7') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void drawWideString(TrueTypeFont font, float x, float y, String text, int color,
+                                       FontSizeAdjust widthAdjust, FontSizeAdjust heightAdjust) {
+        int size = Math.max(8, Math.round((float) font.getHeight() * 0.78F));
+        float drawX = x;
+        float drawY = y;
+
+        switch (widthAdjust) {
+            case NEGATE_AND_DIVIDE_BY_2 -> drawX -= (float) SigmaFont.width(text, size) / 2.0F;
+            case WIDTH_NEGATE -> drawX -= (float) SigmaFont.width(text, size);
+            default -> {
+            }
+        }
+
+        switch (heightAdjust) {
+            case NEGATE_AND_DIVIDE_BY_2 -> drawY -= (float) SigmaFont.height(size) / 2.0F;
+            case HEIGHT_NEGATE -> drawY -= (float) SigmaFont.height(size);
+            default -> {
+            }
+        }
+
+        SigmaFont.draw(text, drawX, drawY, size, color);
     }
 
     public static void drawRoundedRect(float var0, float var1, float var2, float var3, float var4, float var5) {
@@ -1237,6 +1281,9 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static String getKeyName(int var0) {
+        if (var0 <= -100) {
+            return "Mouse " + (-var0 - 100 + 1);
+        }
         for (Keys var6 : Keys.values()) {
             if (var6.row == var0) {
                 return var6.name;

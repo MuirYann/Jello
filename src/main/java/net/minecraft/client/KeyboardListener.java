@@ -342,6 +342,9 @@ public class KeyboardListener
         if (windowPointer == this.mc.getMainWindow().getHandle())
         {
             if (Client.getInstance().guiManager.getCurrentScreen() != null) {
+                if (action == 1 && com.mentalfrostbyte.jello.util.system.other.BindCapture.accept(key)) {
+                    return;
+                }
                 Client.getInstance().guiManager.handleKeyEvent(key, action);
                 return;
             }
@@ -355,6 +358,9 @@ public class KeyboardListener
                     }
                 }
             } else if (action == 1 || action == 2) {
+                if (action == 1 && com.mentalfrostbyte.jello.util.system.other.BindCapture.accept(key)) {
+                    return;
+                }
                 ModuleKeyPress.press(key);
                 EventKeyPress eventKeyPress = new EventKeyPress(key, action == 2, null);
                 EventBus.call(eventKeyPress);

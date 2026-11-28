@@ -403,6 +403,7 @@ public class NameTags extends Module {
         int var20 = RenderUtil
                 .applyAlpha(!(var7 instanceof PlayerEntity) ? ClientColors.LIGHT_GREYISH_BLUE.getColor()
                         : new Color(Class8781.method31663((PlayerEntity) var7)).getRGB(), 0.5F);
+        boolean blurActive = this.getBooleanValueFromSettingName("Blur") && BlurEngine.frameBuff != null;
         int var21 = var12.getWidth(var13) / 2;
         boolean special = field24003.containsKey(var13);
         if (this.getBooleanValueFromSettingName("Blur")) {
@@ -412,7 +413,7 @@ public class NameTags extends Module {
         }
         if (!special) {
             RenderUtil.drawRoundedRect((float) (-var21 - 10), -25.0F, (float) (var21 * 2 + 20),
-                    (float) (var12.getHeight() + 27), 20.0F, 0.5F);
+                    (float) (var12.getHeight() + 27), 20.0F, blurActive ? 0.28F : 0.5F);
         } else {
             int var22 = Color.getHSBColor((float) (System.currentTimeMillis() % 10000L) / 10000.0F, 0.5F, 1.0F)
                     .getRGB();
@@ -432,6 +433,10 @@ public class NameTags extends Module {
             RenderUtil.drawRoundedRect((float) (-var21 - 10 - 31), -25.0F, (float) (var21 * 2 + 20 + 31 + 27),
                     (float) (var12.getHeight() + 27), 20.0F, 0.5F);
             GL11.glTranslatef(27.0F, 0.0F, 0.0F);
+        }
+
+        if (blurActive) {
+            var19 = RenderUtil.applyAlpha(var19, 0.32F);
         }
 
         RenderUtil.drawRect((float) (-var21 - 10), -25.0F, (float) (var21 + 10), (float) (var12.getHeight() + 2),
@@ -467,6 +472,9 @@ public class NameTags extends Module {
 
 
     private void drawBackdrop(float left, float top, float width, float height, float alpha) {
+        if (!Client.getInstance().guiManager.getHqIngameBlur()) {
+            Client.getInstance().guiManager.setHqIngameBlur(true);
+        }
         if (BlurEngine.frameBuff == null) {
             return;
         }
@@ -574,9 +582,9 @@ public class NameTags extends Module {
         int height = size[1];
 
         RenderUtil.drawRoundedRect((float) x, (float) y, (float) width, (float) height, 6.0F, 0.45F);
-        RenderUtil.drawRect2((float) x, (float) y, (float) width, (float) height, 0xE614141F);
+        RenderUtil.drawRect2((float) x, (float) y, (float) width, (float) height, 0xA614141F);
         RenderUtil.drawRect2((float) x, (float) y, (float) width, 1.0F,
-                RenderUtil.applyAlpha(accent, 0.85F));
+                RenderUtil.applyAlpha(accent, 0.62F));
         RenderUtil.drawString(ResourceRegistry.JelloLightFont20, (float) x + 8.0F, (float) y + 4.0F,
                 text, ClientColors.LIGHT_GREYISH_BLUE.getColor());
     }

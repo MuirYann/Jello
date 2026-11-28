@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.panels;
 
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.*;
+import com.mentalfrostbyte.jello.gui.base.elements.impl.button.types.TextButton;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.colorpicker.ColorPicker;
 import com.mentalfrostbyte.jello.gui.base.interfaces.Class4342;
 import com.mentalfrostbyte.jello.gui.combined.ContentSize;
@@ -26,6 +27,7 @@ public class SettingPanel extends ScrollableContentPanel implements Class4342 {
     private final Module module;
     private boolean field21220;
     public int field21222 = 200;
+    private TextButton keybindButton;
     private final HashMap<Text, Setting> field21223 = new HashMap<Text, Setting>();
     public HashMap<Module, CustomGuiScreen> field21224 = new HashMap<Module, CustomGuiScreen>();
     public Animation field21225 = new Animation(114, 114);
@@ -202,7 +204,7 @@ public class SettingPanel extends ScrollableContentPanel implements Class4342 {
                 ColorSetting var30 = (ColorSetting) setting;
                 Text var38 = new Text(panel, setting.getName() + "lbl", var3, var4, this.field21222, 24, Text.defaultColorHelper, setting.getName());
                 ColorPicker var46 = new ColorPicker(
-                        panel, setting.getName() + "color", panel.getWidthA() - 160 - var5 + 10, var4, 160, 114, (Integer) setting.getCurrentValue(), var30.rainbow
+                        panel, setting.getName() + "color", panel.getWidthA() - 160 - var5 + 10, var4, 160, 132, (Integer) setting.getCurrentValue(), var30.rainbow
                 );
                 this.field21223.put(var38, setting);
                 setting.addObserver(var3x -> {
@@ -215,7 +217,7 @@ public class SettingPanel extends ScrollableContentPanel implements Class4342 {
                 });
                 panel.addToList(var38);
                 panel.addToList(var46);
-                var4 += 114 + var5 - 10;
+                var4 += 132 + var5 - 10;
                 break;
             case SPEEDRAMP:
                 SpeedRampSetting.SpeedRamp var10 = (SpeedRampSetting.SpeedRamp) setting.getCurrentValue();
@@ -252,6 +254,12 @@ public class SettingPanel extends ScrollableContentPanel implements Class4342 {
 
     private void method13511() {
         int var4 = 20;
+
+        this.addToList(new Text(this, "keybindlbl", 20, var4, this.field21222, 24, Text.defaultColorHelper, "Keybind"));
+        this.addToList(this.keybindButton = new TextButton(this, "keybindbtn", this.getWidthA() - 143 - 20, var4 + 1,
+                143, 22, Text.defaultColorHelper, "None", ResourceRegistry.JelloLightFont14));
+        this.keybindButton.onPress(var1x -> com.mentalfrostbyte.jello.util.system.other.BindCapture.begin(this.module));
+        var4 += 24 + 20;
 
         for (Setting<?> setting : this.module.getSettingMap().values()) {
             if(setting.isHidden()) continue;
@@ -300,6 +308,16 @@ public class SettingPanel extends ScrollableContentPanel implements Class4342 {
     @Override
     public void draw(float partialTicks) {
         boolean var4 = false;
+
+        if (this.keybindButton != null) {
+            int key = com.mentalfrostbyte.Client.getInstance().moduleManager.getKeyManager().method13729(this.module);
+            String label = com.mentalfrostbyte.jello.util.system.other.BindCapture.isCapturing(this.module)
+                    ? "Press a key..."
+                    : "Bind: " + (key <= 0 ? "None" : RenderUtil.getKeyName(key));
+            if (!label.equals(this.keybindButton.getText())) {
+                this.keybindButton.setText(label);
+            }
+        }
 
         for (Entry var6 : this.field21223.entrySet()) {
             Text var7 = (Text) var6.getKey();

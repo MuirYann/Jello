@@ -59,36 +59,24 @@ public class ScreenShotHelper
 
     private static void saveScreenshotRaw(File gameDirectory, @Nullable String screenshotName, int width, int height, Framebuffer buffer, Consumer<ITextComponent> messageConsumer)
     {
+        try
+        {
+            saveScreenshotInternal(gameDirectory, screenshotName, width, height, buffer, messageConsumer);
+        }
+        catch (Throwable throwable)
+        {
+            LOGGER.warn("Couldn't save screenshot", throwable);
+            messageConsumer.accept(new TranslationTextComponent("screenshot.failure", String.valueOf(throwable.getMessage())));
+        }
+    }
+
+    private static void saveScreenshotInternal(File gameDirectory, @Nullable String screenshotName, int width, int height, Framebuffer buffer, Consumer<ITextComponent> messageConsumer)
+    {
         Minecraft minecraft = Config.getMinecraft();
         MainWindow mainwindow = minecraft.getMainWindow();
-        GameSettings gamesettings = Config.getGameSettings();
         int i = mainwindow.getFramebufferWidth();
         int j = mainwindow.getFramebufferHeight();
-        int k = gamesettings.guiScale;
-        int l = mainwindow.calcGuiScale(minecraft.gameSettings.guiScale, minecraft.gameSettings.forceUnicodeFont);
-        int i1 = Config.getScreenshotSize();
-        boolean flag = GLX.isUsingFBOs() && i1 > 1;
-
-        if (flag)
-        {
-            gamesettings.guiScale = l * i1;
-            mainwindow.resizeFramebuffer(i * i1, j * i1);
-            GlStateManager.pushMatrix();
-            GlStateManager.clear(16640);
-            minecraft.getFramebuffer().bindFramebuffer(true);
-            GlStateManager.enableTexture();
-            minecraft.gameRenderer.updateCameraAndRender(minecraft.getRenderPartialTicks(), System.nanoTime(), true);
-        }
-
         NativeImage nativeimage = createScreenshot(width, height, buffer);
-
-        if (flag)
-        {
-            minecraft.getFramebuffer().unbindFramebuffer();
-            GlStateManager.popMatrix();
-            Config.getGameSettings().guiScale = k;
-            mainwindow.resizeFramebuffer(i, j);
-        }
 
         File file1 = new File(gameDirectory, "screenshots");
         file1.mkdir();

@@ -30,7 +30,6 @@ public class InventoryHUD extends Module {
 
     private static final int COLOR_BG = 0xF214141F;
     private static final int COLOR_CELL = 0xFFFFFFFF;
-    private static final int COLOR_ACCENT = 0xFF3FA9C6;
 
     private float presence;
     private long lastFrame;
@@ -48,7 +47,7 @@ public class InventoryHUD extends Module {
     public InventoryHUD() {
         super(ModuleCategory.GUI, "InventoryHUD", "Blurred inventory card with armor and offhand");
         this.registerSetting(new BooleanSetting("Blur", "Blur the world behind the card", true));
-        this.registerSetting(new NumberSetting<Float>("Scale", "Inventory card scale", 1.0F, 0.7F, 1.6F, 0.05F));
+        this.registerSetting(new NumberSetting<Float>("Scale", "Inventory card scale", 1.3F, 0.8F, 2.4F, 0.05F));
         this.registerSetting(new BooleanSetting("Armor", "Show the four armor slots", true));
         this.registerSetting(new BooleanSetting("Offhand", "Show the offhand slot", true));
         this.registerSetting(new BooleanSetting("Durability", "Show a durability bar under damaged items", true));
@@ -103,8 +102,6 @@ public class InventoryHUD extends Module {
                 RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.09F));
         RenderUtil.drawRect2(0.0F, (float) (this.cardHeight - 1), (float) this.cardWidth, 1.0F,
                 RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.09F));
-        RenderUtil.drawRect2((float) PAD, 0.0F, (float) (this.cardWidth - PAD * 2), 1.0F,
-                RenderUtil2.applyAlpha(COLOR_ACCENT, alpha * 0.75F));
 
         int gridTop = PAD + (this.getBooleanValueFromSettingName("Armor") ? PITCH : 0);
         int gridLeft = PAD;
@@ -133,8 +130,6 @@ public class InventoryHUD extends Module {
                 RenderUtil.drawRect2((float) x, (float) row, (float) CELL, (float) CELL,
                         RenderUtil2.applyAlpha(COLOR_CELL, alpha * 0.05F));
                 this.drawStack(player.inventory.offHandInventory.get(0), x, row, alpha);
-                RenderUtil.drawRect2((float) x, (float) row, 1.0F, (float) CELL,
-                        RenderUtil2.applyAlpha(COLOR_ACCENT, alpha * 0.55F));
             }
         }
     }
@@ -186,7 +181,7 @@ public class InventoryHUD extends Module {
         float[] saved = HudPositions.get("InventoryHUD", 40.0F, 120.0F);
         this.panelX = (int) saved[0];
         this.panelY = (int) saved[1];
-        this.renderScale = Math.max(0.7F, Math.min(1.6F, this.getNumberValueBySettingName("Scale")));
+        this.renderScale = Math.max(0.8F, Math.min(2.4F, this.getNumberValueBySettingName("Scale")));
 
         this.cardWidth = COLS * PITCH - 1 + PAD * 2;
         boolean armor = this.getBooleanValueFromSettingName("Armor");

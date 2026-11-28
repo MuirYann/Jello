@@ -28,6 +28,7 @@ import net.minecraft.world.gen.Heightmap;
 import org.lwjgl.opengl.GL11;
 import org.newdawn.slick.TrueTypeFont;
 import team.sdhq.eventBus.annotations.EventTarget;
+import team.sdhq.eventBus.annotations.priority.HighestPriority;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -225,6 +226,7 @@ public class Waypoints extends Module {
     }
 
     @EventTarget
+    @HighestPriority
     public void onRender2D(EventRender2DOffset event) {
         if (!this.isEnabled() || !this.getBooleanValueFromSettingName("Screen Markers")
                 || mc.player == null || Minecraft.getInstance().gameSettings.hideGUI) {

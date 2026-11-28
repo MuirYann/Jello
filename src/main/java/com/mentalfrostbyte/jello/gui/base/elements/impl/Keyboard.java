@@ -40,7 +40,7 @@ public class Keyboard extends Element {
       if (mouseButton <= 1) {
          return super.onClick(mouseX, mouseY, mouseButton);
       } else {
-         this.keyCode = mouseButton;
+         this.keyCode = com.mentalfrostbyte.jello.util.system.other.BindCapture.mouseCode(mouseButton);
          this.callUIHandlers();
          return false;
       }

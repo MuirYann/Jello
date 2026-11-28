@@ -9,7 +9,6 @@ import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DCustom;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderGUI;
 import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.module.Module;
-import com.mentalfrostbyte.jello.module.impl.gui.jello.HotbarHUD;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.PotionHUD;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -233,18 +232,13 @@ public class IngameGui extends AbstractGui
             this.renderPortal(f);
         }
 
-        boolean customHotbar = HotbarHUD.shouldReplaceVanilla();
-
         if (this.mc.playerController.getCurrentGameType() == GameType.SPECTATOR)
         {
             this.spectatorGui.func_238528_a_(matrixStack, partialTicks);
         }
         else if (!this.mc.gameSettings.hideGUI)
         {
-            if (!customHotbar)
-            {
-                this.renderHotbar(partialTicks, matrixStack);
-            }
+            this.renderHotbar(partialTicks, matrixStack);
         }
 
         if (!this.mc.gameSettings.hideGUI)
@@ -262,7 +256,7 @@ public class IngameGui extends AbstractGui
             RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
             this.mc.getTextureManager().bindTexture(GUI_ICONS_LOCATION);
 
-            if (this.mc.playerController.shouldDrawHUD() && !customHotbar)
+            if (this.mc.playerController.shouldDrawHUD())
             {
                 this.func_238457_e_(matrixStack);
             }
@@ -277,18 +271,12 @@ public class IngameGui extends AbstractGui
             }
             else if (this.mc.playerController.gameIsSurvivalOrAdventure())
             {
-                if (!customHotbar)
-                {
-                    this.func_238454_b_(matrixStack, i);
-                }
+                this.func_238454_b_(matrixStack, i);
             }
 
             if (this.mc.gameSettings.heldItemTooltips && this.mc.playerController.getCurrentGameType() != GameType.SPECTATOR)
             {
-                if (!customHotbar)
-                {
-                    this.func_238453_b_(matrixStack);
-                }
+                this.func_238453_b_(matrixStack);
             }
             else if (this.mc.player.isSpectator())
             {

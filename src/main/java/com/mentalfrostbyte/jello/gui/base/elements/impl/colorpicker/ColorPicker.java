@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl.colorpicker;
 
 import com.mentalfrostbyte.jello.gui.base.elements.Element;
+import com.mentalfrostbyte.jello.gui.base.elements.impl.colorpicker.impl.ColorPickerAlpha;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.colorpicker.impl.ColorPickerBlock;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.colorpicker.impl.ColorPickerBubble;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.colorpicker.impl.ColorPickerSlider;
@@ -17,17 +18,26 @@ public class ColorPicker extends Element {
     public ColorPickerBlock field20620;
     public ColorPickerSlider field20621;
     public ColorPickerBubble field20622;
+    public ColorPickerAlpha field20623;
 
     public ColorPicker(CustomGuiScreen var1, String var2, int var3, int var4, int var5, int var6, int var7, boolean var8) {
         super(var1, var2, var3, var4, var5, var6, false);
         this.field20618 = var7;
         Color var11 = new Color(var7);
         float[] var12 = Color.RGBtoHSB(var11.getRed(), var11.getGreen(), var11.getBlue(), null);
-        this.addToList(this.field20620 = new ColorPickerBlock(this, "block", 10, 10, var5 - 20, var6 - 50, var12[0], var12[1], var12[2]));
-        this.addToList(this.field20621 = new ColorPickerSlider(this, "slider", 14, var6 - 25, var5 - 65, 8, var12[0]));
+        int rgb = var7 & 0xFFFFFF;
+        float alpha = (float) (var7 >>> 24 & 0xFF) / 255.0F;
+        if (alpha <= 0.0F) {
+            alpha = 1.0F;
+        }
+
+        this.addToList(this.field20620 = new ColorPickerBlock(this, "block", 10, 10, var5 - 20, var6 - 64, var12[0], var12[1], var12[2]));
+        this.addToList(this.field20621 = new ColorPickerSlider(this, "slider", 14, var6 - 39, var5 - 65, 8, var12[0]));
+        this.addToList(this.field20623 = new ColorPickerAlpha(this, "alpha", 14, var6 - 22, var5 - 65, 8, rgb, alpha));
         this.addToList(this.field20622 = new ColorPickerBubble(this, "bubble", var5 - 40, var6 - 32, 25, 25, var11.getRGB()));
         this.field20620.onPress(var1x -> this.method13050());
         this.field20621.onPress(var1x -> this.method13050());
+        this.field20623.onPress(var1x -> this.method13050());
         this.field20622.onClick((var1x, var2x) -> this.method13045(!this.method13047()));
         this.field20619 = var8;
     }
@@ -53,6 +63,9 @@ public class ColorPicker extends Element {
             this.field20620.method13681(var5[1], false);
             this.field20620.method13684(var5[2], false);
             this.field20621.method13098(var5[0], false);
+            this.field20623.setRgb(var1 & 0xFFFFFF);
+            float alpha = (float) (var1 >>> 24 & 0xFF) / 255.0F;
+            this.field20623.setValue(alpha <= 0.0F ? 1.0F : alpha, false);
             this.field20622.field21365 = var1;
         }
     }
@@ -69,7 +82,9 @@ public class ColorPicker extends Element {
     private void method13051() {
         float var3 = this.field20621.method13096();
         this.field20620.method13678(var3);
-        this.field20618 = this.field20620.method13685();
+        int rgb = this.field20620.method13685() & 0xFFFFFF;
+        this.field20623.setRgb(rgb);
+        this.field20618 = (Math.round(this.field20623.getValue() * 255.0F) << 24) | rgb;
         this.field20622.field21365 = this.field20618;
     }
 

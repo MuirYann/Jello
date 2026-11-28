@@ -17,6 +17,7 @@ import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import net.minecraft.client.Minecraft;
+import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.HighestPriority;
 
@@ -59,6 +60,11 @@ public class TabGUI extends Module {
     public Module field23785;
     public final int field23786 = 170;
     public float field23787 = 0.0F;
+    private int blurYOffset = 90;
+    private int blurPanelHeight = 154;
+    private int blurCategoryHeight = 30;
+    private float openAnim;
+    private long lastOpenFrame;
 
     public TabGUI() {
         super(ModuleCategory.GUI, "TabGUI", "Manage mods without opening the ClickGUI");
@@ -73,9 +79,11 @@ public class TabGUI extends Module {
             if (Client.getInstance().guiManager.getHqIngameBlur()) {
                 if (!Minecraft.getInstance().gameSettings.showDebugInfo) {
                     if (!Minecraft.getInstance().gameSettings.hideGUI) {
-                        BlurEngine.drawBlur(this.field23768, this.yOffset, this.field23770, this.field23771);
+                        BlurEngine.drawBlur(this.field23768, this.blurYOffset, this.field23770,
+                                Math.round((float) this.blurPanelHeight * this.openAnim));
                         if (this.field23781) {
-                            BlurEngine.drawBlur(170, this.yOffset, this.field23786, this.field23783);
+                            BlurEngine.drawBlur(170, this.blurYOffset, this.field23786,
+                                    Math.round((float) this.blurCategoryHeight * this.openAnim));
                         }
                     }
                 }
@@ -95,6 +103,27 @@ public class TabGUI extends Module {
                     this.field23787 = this.field23787
                             + Math.min(var4, var4 * 0.14F * this.field23780) * (float) (!var5 ? 1 : -1);
                     this.yOffset = event.getYOffset();
+
+                    long now = System.currentTimeMillis();
+                    float delta = this.lastOpenFrame == 0L ? 0.016F
+                            : Math.min(0.1F, (float) (now - this.lastOpenFrame) / 1000.0F);
+                    this.lastOpenFrame = now;
+                    this.openAnim += (1.0F - this.openAnim) * Math.min(1.0F, delta * 11.0F);
+                    if (this.openAnim > 0.995F) {
+                        this.openAnim = 1.0F;
+                    }
+
+                    this.blurPanelHeight = this.field23771;
+                    this.blurCategoryHeight = this.field23781 ? this.field23783 : this.field23783;
+                    this.blurYOffset = this.yOffset;
+
+                    GL11.glPushMatrix();
+                    if (this.openAnim < 1.0F) {
+                        GL11.glTranslatef((float) this.field23768, (float) this.yOffset, 0.0F);
+                        GL11.glScalef(1.0F, this.openAnim, 1.0F);
+                        GL11.glTranslatef((float) (-this.field23768), (float) (-this.yOffset), 0.0F);
+                    }
+
                     this.method16600(this.field23768, this.yOffset, this.field23770, this.field23771,
                             this.field23763, null, this.field23764, 1.0F);
                     RenderUtil.startScissor((float) this.field23768, (float) this.yOffset, (float) this.field23770,
@@ -119,6 +148,7 @@ public class TabGUI extends Module {
                     }
 
                     event.setYOffset(this.field23771 + 10 + 99);
+                    GL11.glPopMatrix();
                 }
             }
         }
@@ -406,9 +436,10 @@ public class TabGUI extends Module {
         if (!var11) {
             RenderUtil.method11431(var1, var2, var1 + var3, var2 + var4, var14, var15);
         } else {
-            RenderUtil.startScissor((float) var1, (float) var2, (float) var3, (float) var4);
-            BlurEngine.endBlur();
-            RenderUtil.restoreScissor();
+            boolean sampled = RenderUtil.drawSampledBlur((float) var1, (float) var2, (float) var3, (float) var4);
+            if (!sampled) {
+                RenderUtil.method11431(var1, var2, var1 + var3, var2 + var4, var14, var15);
+            }
             RenderUtil.drawRect((float) var1, (float) var2, (float) (var1 + var3), (float) (var2 + var4),
                     this.field23793);
         }

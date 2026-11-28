@@ -190,15 +190,15 @@ public class TargetHUD extends Module {
             this.lastHealthSeen = -1.0F;
         }
 
-        this.presence += ((this.target != null ? 1.0F : 0.0F) - this.presence) * Math.min(1.0F, delta * 9.0F);
+        this.presence += ((this.target != null ? 1.0F : 0.0F) - this.presence) * Math.min(1.0F, delta * 4.5F);
         if (this.presence < 0.01F) {
             this.presence = 0.0F;
         }
 
-        this.intro += (1.0F - this.intro) * Math.min(1.0F, delta * 10.0F);
-        this.switchAnim = Math.min(1.0F, this.switchAnim + delta * 5.0F);
-        this.shake *= Math.max(0.0F, 1.0F - delta * 10.0F);
-        this.smoothRatio += (this.healthRatio - this.smoothRatio) * Math.min(1.0F, delta * 12.0F);
+        this.intro += (1.0F - this.intro) * Math.min(1.0F, delta * 5.0F);
+        this.switchAnim = Math.min(1.0F, this.switchAnim + delta * 2.8F);
+        this.shake *= Math.max(0.0F, 1.0F - delta * 6.0F);
+        this.smoothRatio += (this.healthRatio - this.smoothRatio) * Math.min(1.0F, delta * 6.5F);
 
         this.updateParticles(delta);
         this.updateDragging(mc);
@@ -352,11 +352,11 @@ public class TargetHUD extends Module {
         }
         AutoTrap trap = AutoTrap.instance;
         if (trap != null && trap.isEnabled() && trap.target == shown && trap.plannedCells() > 0) {
-            return 22;
+            return 26;
         }
         AutoAnchor anchor = AutoAnchor.instance;
         if (anchor != null && anchor.isEnabled() && anchor.displayTarget == shown) {
-            return 22;
+            return 26;
         }
         return 0;
     }
@@ -370,13 +370,13 @@ public class TargetHUD extends Module {
         int label = new Color(1.0F, 1.0F, 1.0F, a * 0.55F).getRGB();
         int track = new Color(0.16F, 0.16F, 0.20F, a).getRGB();
         int barX = 56;
-        int barY = CARD_H + 14;
+        int barY = CARD_H + 21;
         int barW = CARD_W - 64;
 
         AutoTrap trap = AutoTrap.instance;
         if (trap != null && trap.isEnabled() && trap.target == shown) {
             float ratio = Math.max(0.0F, Math.min(1.0F, trap.cageProgress()));
-            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) barX, (float) (CARD_H + 3),
+            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) barX, (float) (CARD_H + 6),
                     "TRAP  " + trap.filledCells() + "/" + trap.plannedCells(), label);
             RenderUtil.drawRect2((float) barX, (float) barY, (float) barW, 4.0F, track);
             RenderUtil.drawRect2((float) barX, (float) barY, (float) (barW * ratio), 4.0F,
@@ -391,7 +391,7 @@ public class TargetHUD extends Module {
                     : phase == 1 ? "ANCHOR  " + anchor.currentCharge() + "/"
                     + (anchor.immediateMode() ? 1 : anchor.chargeTarget())
                     : "ANCHOR  BURST";
-            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) barX, (float) (CARD_H + 3), text, label);
+            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) barX, (float) (CARD_H + 6), text, label);
             for (int segment = 0; segment < 3; segment++) {
                 int color = segment <= phase ? RenderUtil2.applyAlpha(0xFF3EE08A, a) : track;
                 RenderUtil.drawRect2((float) (barX + segment * 50), (float) barY, 46.0F, 4.0F, color);
@@ -543,16 +543,16 @@ public class TargetHUD extends Module {
     private void spawnBurst() {
         float centerX = this.cardX + this.scaledWidth() / 2.0F;
         float centerY = this.cardY + this.scaledHeight() / 2.0F;
-        for (int i = 0; i < 14; i++) {
+        for (int i = 0; i < 18; i++) {
             double angle = this.random.nextDouble() * Math.PI * 2.0D;
-            double speed = 1.2D + this.random.nextDouble() * 3.2D;
+            double speed = 0.9D + this.random.nextDouble() * 2.4D;
             BurstParticle particle = new BurstParticle();
             particle.x = centerX;
             particle.y = centerY;
             particle.vx = Math.cos(angle) * speed;
             particle.vy = Math.sin(angle) * speed;
             particle.life = 1.0F;
-            particle.size = 4.0F + this.random.nextFloat() * 6.0F;
+            particle.size = 8.0F + this.random.nextFloat() * 8.0F;
             int[] colors = {0xFFFF6B6B, 0xFFFFD166, 0xFFFFFFFF};
             particle.color = colors[this.random.nextInt(colors.length)];
             this.particles.add(particle);
@@ -565,9 +565,9 @@ public class TargetHUD extends Module {
             BurstParticle particle = iterator.next();
             particle.x += particle.vx;
             particle.y += particle.vy;
-            particle.vy += 0.16F;
+            particle.vy += 0.12F;
             particle.vx *= 0.94F;
-            particle.life -= delta * 2.2F;
+            particle.life -= delta * 1.7F;
             if (particle.life <= 0.0F) {
                 iterator.remove();
             }

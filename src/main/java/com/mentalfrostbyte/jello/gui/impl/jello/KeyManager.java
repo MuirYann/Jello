@@ -37,14 +37,14 @@ public class KeyManager {
 
     public void method13725(int key, Module target) {
         this.method13727(target);
-        if (key > 0 && target != null) {
+        if (key != 0 && target != null) {
             this.boundables.add(new Bound(key, target));
         }
     }
 
     public void method13726(int key, Class<? extends Screen> target) {
         this.method13727(target);
-        if (key > 0 && target != null) {
+        if (key != 0 && target != null) {
             this.boundables.add(new Bound(key, target));
         }
     }
@@ -83,7 +83,7 @@ public class KeyManager {
     public void getKeybindsJSONObject(JsonObject object) throws JsonParseException {
         JsonArray keybinds = new JsonArray();
         for (Bound bound : this.boundables) {
-            if (bound == null || !bound.hasTarget() || bound.getKeybind() <= 0) {
+            if (bound == null || !bound.hasTarget() || bound.getKeybind() == 0) {
                 continue;
             }
             keybinds.add(bound.getKeybindData());
@@ -102,7 +102,7 @@ public class KeyManager {
                 continue;
             }
             Bound bound = new Bound(element.getAsJsonObject());
-            if (!bound.hasTarget() || bound.getKeybind() <= 0) {
+            if (!bound.hasTarget() || bound.getKeybind() == 0) {
                 continue;
             }
 
@@ -118,7 +118,7 @@ public class KeyManager {
 
     public List<Bound> getBindedObjects(int key) {
         List<Bound> result = new ArrayList<>();
-        if (key <= 0) {
+        if (key == 0) {
             return result;
         }
         for (Bound bound : this.boundables) {
