@@ -1,0 +1,53 @@
+# gradle
+
+.gradle/
+build/
+out/
+run/
+classes/
+target/
+
+# eclipse
+
+*.launch
+
+# idea
+
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# vscode
+
+.settings/
+.vscode/
+bin/
+.classpath
+.project
+
+# macos
+
+*.DS_Store
+
+# fabric
+
+run/
+
+# java
+
+hs_err_*.log
+replay_*.log
+*.hprof
+*.jfr
+
+# sigma build output and runtime
+dist/
+sigma5/
+logs/
+release/*.jar
+*.log
+error.txt
+
+# ide
+.run/

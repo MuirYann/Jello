@@ -1,0 +1,37 @@
+Copyright (c) 2026 Sigma Skidder Team
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to use,
+run, and modify the Software for personal, non-commercial purposes only, subject
+to the following conditions:
+
+1. **Commercial Use Prohibited.** You may not sell, sublicense, rent, lease,
+   or otherwise monetize the Software or any derivative work based on it.
+   Commercial use includes, but is not limited to, charging a fee for access,
+   offering a paid hosting service, or including the Software in a product
+   that is sold.
+
+2. **No Redistribution.** You may not redistribute, publish, or share the
+   Software, in its original or modified form, with any third party. Private
+   distribution within your organization is permitted only for internal use.
+
+3. **Forking and Contribution.** You may fork the Software on Codeberg solely
+   for the purpose of proposing contributions back to the original project.
+   You may not use a fork to create a separate, competing, or alternative
+   project, nor may you make builds from your fork for private use without
+   contributing your changes back.
+
+4. **Private Builds.** You may create private builds of the Software for your
+   own personal, non-commercial use. You may not distribute these builds to
+   others.
+
+5. **Attribution.** All copies of the Software, in any form, must retain this
+   copyright notice and these conditions.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

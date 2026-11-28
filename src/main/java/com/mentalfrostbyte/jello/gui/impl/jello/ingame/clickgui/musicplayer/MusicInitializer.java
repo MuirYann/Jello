@@ -1,0 +1,87 @@
+package com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.musicplayer;
+
+import com.mentalfrostbyte.jello.gui.base.elements.impl.button.Button;
+import com.mentalfrostbyte.jello.gui.impl.jello.buttons.ScrollableContentPanel;
+import com.mentalfrostbyte.jello.managers.util.Thumbnails;
+import com.mentalfrostbyte.jello.util.client.network.youtube.YoutubeVideoData;
+import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
+import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.musicplayer.elements.MusicTabButton;
+
+   
+                                                                                                  
+                                                                                                    
+                                                                              
+   
+public class MusicInitializer implements Runnable {
+    public final Thumbnails thumbnail;
+    public final ColorHelper colorHelper;
+    public final MusicPlayer musicPlayer;
+    public final MusicPlayer musicPlayer2;
+
+    public MusicInitializer(MusicPlayer var1, Thumbnails var2, ColorHelper var3, MusicPlayer var4) {
+        this.musicPlayer2 = var1;
+        this.thumbnail = var2;
+        this.colorHelper = var3;
+        this.musicPlayer = var4;
+    }
+
+    @Override
+    public void run() {
+        if (MusicPlayer.getTabs(this.musicPlayer2).isntQueue(this.thumbnail.videoId)) {
+            return;
+        }
+
+        Button tab;
+        MusicPlayer.getTabs(this.musicPlayer2)
+                .addToList(
+                        tab = new MusicTabButton(
+                                MusicPlayer.getTabs(this.musicPlayer2),
+                                this.thumbnail.videoId,
+                                0,
+                                MusicPlayer.getTabs(this.musicPlayer2).getButton().getChildren().size() * MusicPlayer.getHeight(this.musicPlayer2),
+                                MusicPlayer.getWidth(this.musicPlayer2),
+                                MusicPlayer.getHeight(this.musicPlayer2),
+                                this.colorHelper,
+                                this.thumbnail.name,
+                                ResourceRegistry.JelloLightFont14
+                        )
+                );
+
+        ScrollableContentPanel queue;
+        this.musicPlayer
+                .addToList(
+                        queue = new ScrollableContentPanel(
+                                this.musicPlayer,
+                                this.thumbnail.videoId,
+                                MusicPlayer.getWidth(this.musicPlayer2),
+                                0,
+                                this.musicPlayer.getWidthA() - MusicPlayer.getWidth(this.musicPlayer2),
+                                this.musicPlayer.getHeightA() - MusicPlayer.method13209(this.musicPlayer2),
+                                ColorHelper.field27961,
+                                this.thumbnail.name
+                        )
+                );
+        queue.method13514(true);
+        queue.setSelfVisible(false);
+        queue.setListening(false);
+
+        tab.onClick((var2, var3x) -> {
+            this.populate(queue);
+            MusicPlayer.method13210(this.musicPlayer2, queue);
+        });
+    }
+
+                                                                          
+    private void populate(ScrollableContentPanel queue) {
+        if (!queue.getButtonList().getChildren().isEmpty() || this.thumbnail.videoList == null) {
+            return;
+        }
+
+        for (int i = 0; i < this.thumbnail.videoList.size(); i++) {
+            YoutubeVideoData song = this.thumbnail.videoList.get(i);
+                                                                       
+            MusicPlayer.addTrackButton(this.musicPlayer2, queue, this.thumbnail, song, i);
+        }
+    }
+}
