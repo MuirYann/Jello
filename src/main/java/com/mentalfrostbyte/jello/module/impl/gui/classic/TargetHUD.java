@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.gui.classic;
 
+import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.module.Module;
@@ -7,6 +8,7 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
+import com.mentalfrostbyte.jello.util.client.ClientMode;
 import com.mentalfrostbyte.jello.util.client.render.HudPositions;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
@@ -104,8 +106,9 @@ public class TargetHUD extends Module {
 
         RenderUtil.drawRect2(0.0F, 0.0F, (float) CARD_W, (float) CARD_H,
                 RenderUtil2.applyAlpha(COLOR_BG, alpha * (blur ? 0.55F : 0.9F)));
-        RenderUtil.drawRect2(0.0F, 0.0F, (float) CARD_W, 1.0F, RenderUtil2.applyAlpha(COLOR_BORDER, alpha));
-        RenderUtil.drawRect2(0.0F, (float) (CARD_H - 1), (float) CARD_W, 1.0F, RenderUtil2.applyAlpha(COLOR_BORDER, alpha));
+        RenderUtil.drawRect2(0.0F, 0.0F, (float) CARD_W, 1.0F, RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.09F));
+        RenderUtil.drawRect2(0.0F, (float) (CARD_H - 1), (float) CARD_W, 1.0F,
+                RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.09F));
 
         String name = shown.getName().getString().replaceAll("(?i)\u00a7[0-9a-fk-or]", "");
         while (name.length() > 1 && Resources.bold18.getWidth(name) > CARD_W - 58) {
@@ -125,7 +128,7 @@ public class TargetHUD extends Module {
         int barY = CARD_H - 8;
         int barW = CARD_W - 16;
         RenderUtil.drawRect2((float) barX, (float) barY, (float) barW, 3.0F,
-                RenderUtil2.applyAlpha(COLOR_TRACK, alpha));
+                RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.18F));
         float ratio = Math.max(0.0F, Math.min(1.0F, this.smoothRatio));
         RenderUtil.drawRect2((float) barX, (float) barY, (float) (barW * ratio), 3.0F,
                 RenderUtil2.applyAlpha(this.healthColor(), alpha));
@@ -146,7 +149,11 @@ public class TargetHUD extends Module {
 
     private boolean shouldRender() {
         Minecraft mc = Minecraft.getInstance();
-        return this.isEnabled() && mc.player != null && mc.world != null && !mc.gameSettings.hideGUI;
+        return this.isEnabled()
+                && Client.getInstance().clientMode == ClientMode.CLASSIC
+                && mc.player != null
+                && mc.world != null
+                && !mc.gameSettings.hideGUI;
     }
 
     private void updateState() {

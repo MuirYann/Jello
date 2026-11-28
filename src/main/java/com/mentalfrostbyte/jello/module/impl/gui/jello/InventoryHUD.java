@@ -29,8 +29,7 @@ public class InventoryHUD extends Module {
     private static final int ARMOR_GAP = 4;
 
     private static final int COLOR_BG = 0xF214141F;
-    private static final int COLOR_BORDER = 0x13FFFFFF;
-    private static final int COLOR_CELL = 0x0CFFFFFF;
+    private static final int COLOR_CELL = 0xFFFFFFFF;
     private static final int COLOR_ACCENT = 0xFF3FA9C6;
 
     private float presence;
@@ -100,9 +99,10 @@ public class InventoryHUD extends Module {
 
         RenderUtil.drawRect2(0.0F, 0.0F, (float) this.cardWidth, (float) this.cardHeight,
                 RenderUtil2.applyAlpha(COLOR_BG, alpha * (blur ? 0.52F : 0.93F)));
-        RenderUtil.drawRect2(0.0F, 0.0F, (float) this.cardWidth, 1.0F, RenderUtil2.applyAlpha(COLOR_BORDER, alpha));
+        RenderUtil.drawRect2(0.0F, 0.0F, (float) this.cardWidth, 1.0F,
+                RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.09F));
         RenderUtil.drawRect2(0.0F, (float) (this.cardHeight - 1), (float) this.cardWidth, 1.0F,
-                RenderUtil2.applyAlpha(COLOR_BORDER, alpha));
+                RenderUtil2.applyAlpha(0xFFFFFF, alpha * 0.09F));
         RenderUtil.drawRect2((float) PAD, 0.0F, (float) (this.cardWidth - PAD * 2), 1.0F,
                 RenderUtil2.applyAlpha(COLOR_ACCENT, alpha * 0.75F));
 
@@ -114,7 +114,8 @@ public class InventoryHUD extends Module {
             int row = slot / COLS;
             int x = gridLeft + column * PITCH;
             int y = gridTop + row * PITCH;
-            RenderUtil.drawRect2((float) x, (float) y, (float) CELL, (float) CELL, RenderUtil2.applyAlpha(COLOR_CELL, alpha));
+            RenderUtil.drawRect2((float) x, (float) y, (float) CELL, (float) CELL,
+                    RenderUtil2.applyAlpha(COLOR_CELL, alpha * 0.05F));
             this.drawStack(player.inventory.getStackInSlot(9 + slot), x, y, alpha);
         }
 
@@ -122,13 +123,15 @@ public class InventoryHUD extends Module {
             int row = PAD;
             for (int i = 0; i < 4; i++) {
                 int x = gridLeft + i * PITCH;
-                RenderUtil.drawRect2((float) x, (float) row, (float) CELL, (float) CELL, RenderUtil2.applyAlpha(COLOR_CELL, alpha));
+                RenderUtil.drawRect2((float) x, (float) row, (float) CELL, (float) CELL,
+                        RenderUtil2.applyAlpha(COLOR_CELL, alpha * 0.05F));
                 this.drawStack(player.inventory.armorInventory.get(3 - i), x, row, alpha);
             }
 
             if (this.getBooleanValueFromSettingName("Offhand")) {
                 int x = gridLeft + COLS * PITCH - 1 - CELL;
-                RenderUtil.drawRect2((float) x, (float) row, (float) CELL, (float) CELL, RenderUtil2.applyAlpha(COLOR_CELL, alpha));
+                RenderUtil.drawRect2((float) x, (float) row, (float) CELL, (float) CELL,
+                        RenderUtil2.applyAlpha(COLOR_CELL, alpha * 0.05F));
                 this.drawStack(player.inventory.offHandInventory.get(0), x, row, alpha);
                 RenderUtil.drawRect2((float) x, (float) row, 1.0F, (float) CELL,
                         RenderUtil2.applyAlpha(COLOR_ACCENT, alpha * 0.55F));
@@ -155,7 +158,7 @@ public class InventoryHUD extends Module {
                     (float) (stack.getMaxDamage() - stack.getDamage()) / (float) Math.max(1, stack.getMaxDamage())));
             int color = ratio > 0.5F ? 0xFF57D98B : ratio > 0.25F ? 0xFFF2C14E : 0xFFE05A5A;
             RenderUtil.drawRect2((float) x + 1.0F, (float) y + CELL - 3.0F, 16.0F, 2.0F,
-                    RenderUtil2.applyAlpha(0x40000000, alpha));
+                    RenderUtil2.applyAlpha(0x000000, alpha * 0.30F));
             RenderUtil.drawRect2((float) x + 1.0F, (float) y + CELL - 3.0F, 16.0F * ratio, 2.0F,
                     RenderUtil2.applyAlpha(color, alpha));
         }

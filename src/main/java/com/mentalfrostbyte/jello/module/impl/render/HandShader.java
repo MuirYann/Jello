@@ -71,20 +71,23 @@ public class HandShader extends Module {
 
         RenderSystem.disableDepthTest();
         GL11.glDepthMask(false);
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
         GL11.glEnable(GL11.GL_STENCIL_TEST);
         GL11.glStencilMask(0xFF);
         GL11.glClearStencil(0);
         GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
 
         GL11.glColorMask(false, false, false, false);
-        GL11.glStencilFunc(GL11.GL_ALWAYS, 1, 0xFF);
+        GL11.glStencilMask(0x01);
+        GL11.glStencilFunc(GL11.GL_ALWAYS, 1, 0x01);
         GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
         renderHand(partialTicks, matrixStack, bufferIn, player, combinedLight);
 
         if (outline) {
             float pixels = handShader.lineWidthSetting.getCurrentValue();
-            GL11.glStencilFunc(GL11.GL_ALWAYS, 0, 0xFF);
-            GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_INCR);
+            GL11.glStencilMask(0x02);
+            GL11.glStencilFunc(GL11.GL_ALWAYS, 2, 0x02);
+            GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
 
             drawShifted(pixels, 0.0F, partialTicks, matrixStack, bufferIn, player, combinedLight);
             drawShifted(-pixels, 0.0F, partialTicks, matrixStack, bufferIn, player, combinedLight);
@@ -93,13 +96,14 @@ public class HandShader extends Module {
         }
 
         GL11.glColorMask(true, true, true, true);
+        GL11.glStencilMask(0xFF);
         GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
 
         if (fill) {
-            drawMaskedQuad(handShader.colorSetting.getCurrentValue(), 1);
+            drawMaskedQuad(handShader.colorSetting.getCurrentValue(), GL11.GL_NOTEQUAL, 0, 0x01);
         }
         if (outline) {
-            drawMaskedQuad(handShader.outlineColorSetting.getCurrentValue(), 2);
+            drawMaskedQuad(handShader.outlineColorSetting.getCurrentValue(), GL11.GL_EQUAL, 2, 0x03);
         }
 
         GL11.glStencilMask(0xFF);
@@ -134,7 +138,7 @@ public class HandShader extends Module {
         GL11.glPopMatrix();
     }
 
-    private static void drawMaskedQuad(int color, int stencilReference) {
+    private static void drawMaskedQuad(int color, int stencilFunc, int reference, int mask) {
         float alpha = (float) (color >> 24 & 0xFF) / 255.0F;
         float red = (float) (color >> 16 & 0xFF) / 255.0F;
         float green = (float) (color >> 8 & 0xFF) / 255.0F;
@@ -143,7 +147,7 @@ public class HandShader extends Module {
             return;
         }
 
-        GL11.glStencilFunc(GL11.GL_EQUAL, stencilReference, 0xFF);
+        GL11.glStencilFunc(stencilFunc, reference, mask);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL11.GL_TEXTURE_2D);
