@@ -37,7 +37,7 @@ public class KeyboardScreen extends Screen {
    public KeyboardScreen() {
       super("KeybindManager");
       this.date = new Date();
-      this.addToList(this.keyboard = new Keyboard(this, "keyboard", (this.widthA - 1060) / 2, (this.heightA - 357) / 2));
+      this.addToList(this.keyboard = new Keyboard(this, "keyboard", (this.widthA - Keyboard.WIDTH) / 2, (this.heightA - Keyboard.HEIGHT) / 2));
       this.keyboard.method13279(0.4F, 0.4F);
       this.keyboard
          .onPress(
@@ -157,8 +157,8 @@ public class KeyboardScreen extends Screen {
       super.method13224();
       RenderUtil.drawString(
          ResourceRegistry.JelloMediumFont40,
-         (float)((this.widthA - 1060) / 2),
-         (float)((this.heightA - 357) / 2 - 90),
+         (float)((this.widthA - Keyboard.WIDTH) / 2),
+         (float)((this.heightA - Keyboard.HEIGHT) / 2 - 70),
          "Keybind Manager",
          ClientColors.DEEP_TEAL.getColor()
       );

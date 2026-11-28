@@ -50,6 +50,11 @@ public class RenderUtil implements MinecraftUtil {
     private static final Stack<IntBuffer> buffer = new Stack<>();
     public static boolean field18461 = false;
 
+    public static void clearScissor() {
+        buffer.clear();
+        GL11.glDisable(GL_SCISSOR_TEST);
+    }
+
     public static void restoreScissor() {
         if (buffer.isEmpty()) {
             GL11.glDisable(GL_SCISSOR_TEST);

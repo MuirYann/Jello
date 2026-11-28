@@ -3,14 +3,19 @@ package com.mentalfrostbyte.jello.gui.base.elements.impl;
 import com.mentalfrostbyte.jello.gui.base.elements.Element;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.keybind.Keys;
+import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
+import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 
 public class Keyboard extends Element {
+   public static final int WIDTH = 1060;
+   public static final int HEIGHT = 467;
+   private static final int MOUSE_SECTION_TOP = 372;
    public int keyCode;
 
    public Keyboard(CustomGuiScreen var1, String var2, int var3, int var4) {
-      super(var1, var2, var3, var4, 1060, 357, false);
+      super(var1, var2, var3, var4, WIDTH, HEIGHT, false);
 
       for (Keys key : Keys.values()) {
          Child var11;
@@ -32,9 +37,9 @@ public class Keyboard extends Element {
          });
       }
 
-      this.addMouseKey("M3", 660, 305, 90, 42, -102);
-      this.addMouseKey("M4", 760, 305, 90, 42, -103);
-      this.addMouseKey("M5", 860, 305, 90, 42, -104);
+      this.addMouseKey("M3", 0, MOUSE_SECTION_TOP + 26, 120, 50, -102);
+      this.addMouseKey("M4", 130, MOUSE_SECTION_TOP + 26, 120, 50, -103);
+      this.addMouseKey("M5", 260, MOUSE_SECTION_TOP + 26, 120, 50, -104);
 
       this.setListening(false);
    }
@@ -104,6 +109,11 @@ public class Keyboard extends Element {
       int var9 = this.heightA + 5 + 20 * 2;
       RenderUtil.drawRoundedRect((float)(var6 + 14 / 2), (float)(var7 + 14 / 2), (float)(var8 - 14), (float)(var9 - 14), 20.0F, partialTicks * 0.5F);
       RenderUtil.drawRoundedButton((float)var6, (float)var7, (float)var8, (float)var9, 14.0F, ClientColors.LIGHT_GREYISH_BLUE.getColor());
+      RenderUtil.drawRect((float)(this.xA + 6), (float)(this.yA + MOUSE_SECTION_TOP - 6),
+              (float)(this.xA + this.widthA - 6), (float)(this.yA + MOUSE_SECTION_TOP - 4),
+              RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.12F));
+      RenderUtil.drawString(ResourceRegistry.JelloLightFont14, (float)(this.xA + 6),
+              (float)(this.yA + MOUSE_SECTION_TOP + 2), "Mouse Buttons", ClientColors.DEEP_TEAL.getColor());
       super.draw(partialTicks);
    }
 }

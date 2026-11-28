@@ -92,6 +92,7 @@ public class BlurEngine {
             RenderSystem.enableBlend();
             GL11.glDisable(GL11.GL_DEPTH_TEST);
             GL11.glDisable(GL11.GL_ALPHA_TEST);
+            RenderUtil.clearScissor();
             RenderSystem.disableBlend();
             frameBuff.framebufferClear(true);
             frameBuff2.framebufferClear(true);
