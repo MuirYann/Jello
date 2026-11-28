@@ -37,6 +37,19 @@
    1. Shift + F9 for debugging (if you want hot reload)
    2. Shift + F10 for running (no hot reload)
 
+### Assets (required to start the client)
+
+`Start` looks for the asset index in this order:
+
+1. the `assetDirectory` environment variable (if set);
+2. `assets/` inside the working directory (`run/assets`);
+3. the official launcher directory: `%APPDATA%\.minecraft\assets` (Windows) / `~/.minecraft/assets` (macOS, Linux).
+
+If none of them contains `indexes/1.16.json`, the client will start without textures, sounds and language files.
+
+**How to fill the folder:** install the official Minecraft launcher, download **Minecraft 1.16.4** (run it once so the assets finish downloading), then either point `assetDirectory` at
+`%APPDATA%\.minecraft\assets` or copy that `assets` folder into `run/`. Copying is recommended because the asset folder is shared with every other version you own.
+
 ### I want a runnable JAR for the Minecraft launcher!
 
 > [!IMPORTANT]

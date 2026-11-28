@@ -4,7 +4,6 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.impl.render.Chams;
 import com.mentalfrostbyte.jello.module.impl.render.Glint;
-import com.mentalfrostbyte.jello.module.impl.render.HandShader;
 import team.sdhq.eventBus.EventBus;
 
 import java.lang.reflect.Field;
@@ -28,7 +27,6 @@ public final class RenderAddonInstaller {
 
         add(manager, new Chams());
         add(manager, new Glint());
-        add(manager, new HandShader());
     }
 
     private static void add(ModuleManager manager, Module module) {

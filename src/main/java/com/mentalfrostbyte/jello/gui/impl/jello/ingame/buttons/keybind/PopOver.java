@@ -30,11 +30,11 @@ public class PopOver extends Element {
 
     public PopOver(CustomGuiScreen var1, String var2, int var3, int var4, int var5, String var6) {
         super(var1, var2, var3 - 125, var4, 250, 330, ColorHelper.field27961, var6, false);
-        if (this.yA + this.heightA <= Minecraft.getInstance().getMainWindow().getHeight()) {
-            this.yA += 10;
-        } else {
-            this.yA -= 400;
+        if (this.yA + this.heightA > var1.getHeightA()) {
+            this.yA = Math.max(var1.getYA() + 8, var4 - this.heightA - 12);
             this.field21378 = true;
+        } else {
+            this.yA += 10;
         }
 
         this.field21376 = var5;

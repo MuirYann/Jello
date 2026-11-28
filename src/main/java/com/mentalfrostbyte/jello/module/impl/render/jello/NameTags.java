@@ -499,8 +499,11 @@ public class NameTags extends Module {
         int scaledHeight = (int) ((pixelBottom - pixelTop) / guiScale);
         BlurEngine.drawBlur(scaledX, scaledY, scaledWidth, scaledHeight);
 
-        if (!BlurEngine.isCovered(scaledX, scaledY, scaledWidth, scaledHeight)) {
-            return;
+        int pixelWidth = (int) (pixelRight - pixelLeft);
+        int pixelHeight = (int) (pixelBottom - pixelTop);
+
+        if (!BlurEngine.isCoveredPixels((int) pixelLeft, (int) pixelTop, pixelWidth, pixelHeight)) {
+            BlurEngine.blurNow((int) pixelLeft, (int) pixelTop, pixelWidth, pixelHeight);
         }
 
         float nx0 = 2.0F * pixelLeft / (float) frameWidth - 1.0F;

@@ -93,7 +93,16 @@ public class Keyboard extends Element {
          }
       }
 
-      return new int[]{this.getWidthA() / 2, 20};
+      switch (keycode) {
+         case -102:
+            return new int[]{60, MOUSE_SECTION_TOP + 26};
+         case -103:
+            return new int[]{190, MOUSE_SECTION_TOP + 26};
+         case -104:
+            return new int[]{320, MOUSE_SECTION_TOP + 26};
+         default:
+            return new int[]{this.getWidthA() / 2, 20};
+      }
    }
 
    @Override

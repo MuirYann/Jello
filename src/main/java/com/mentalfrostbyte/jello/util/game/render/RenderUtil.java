@@ -457,10 +457,7 @@ public class RenderUtil implements MinecraftUtil {
 
         if (!BlurEngine.isCovered(x, y, width, height)) {
             BlurEngine.drawBlur(x, y, width, height);
-            return false;
         }
-
-        BlurEngine.drawBlur(x, y, width, height);
 
         float[] cornerA = projectToPixels((float) x, (float) y);
         float[] cornerB = projectToPixels((float) (x + width), (float) (y + height));
@@ -471,6 +468,10 @@ public class RenderUtil implements MinecraftUtil {
 
         int framebufferWidth = mc.getMainWindow().getFramebufferWidth();
         int framebufferHeight = mc.getMainWindow().getFramebufferHeight();
+
+        if (!BlurEngine.isCoveredPixels(pixelX, pixelY, pixelWidth, pixelHeight)) {
+            BlurEngine.blurNow(pixelX, pixelY, pixelWidth, pixelHeight);
+        }
 
         RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.enableBlend();

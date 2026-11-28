@@ -255,12 +255,6 @@ public class SettingPanel extends ScrollableContentPanel implements Class4342 {
     private void method13511() {
         int var4 = 20;
 
-        this.addToList(new Text(this, "keybindlbl", 20, var4, this.field21222, 24, Text.defaultColorHelper, "Keybind"));
-        this.addToList(this.keybindButton = new TextButton(this, "keybindbtn", this.getWidthA() - 143 - 20, var4 + 1,
-                143, 22, Text.defaultColorHelper, "None", ResourceRegistry.JelloLightFont14));
-        this.keybindButton.onPress(var1x -> com.mentalfrostbyte.jello.util.system.other.BindCapture.begin(this.module));
-        var4 += 24 + 20;
-
         for (Setting<?> setting : this.module.getSettingMap().values()) {
             if(setting.isHidden()) continue;
 

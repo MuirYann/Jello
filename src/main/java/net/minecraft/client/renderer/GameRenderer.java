@@ -471,7 +471,7 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
                         this.itemRenderer.renderItemInFirstPerson(p_renderHand_3_, p_renderHand_1_, this.renderTypeBuffers.getBufferSource(), this.mc.player, this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_));
                     }
 
-                    if (HandShader.isActive()) {
+                    if (false && HandShader.isActive()) {
                         HandShader.renderOverlay(p_renderHand_3_, p_renderHand_1_, this.renderTypeBuffers.getBufferSource(), this.mc.player,
                                 this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_));
                     }

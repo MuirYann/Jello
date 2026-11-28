@@ -13,12 +13,14 @@ import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.client.shader.ShaderGroup;
 import net.minecraft.network.play.server.SCloseWindowPacket;
 import net.minecraft.util.ResourceLocation;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.EventBus;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.LowestPriority;
 
 import java.io.IOException;
+import java.nio.IntBuffer;
 
 public class BlurEngine {
     private static final Minecraft mc = Minecraft.getInstance();
@@ -33,7 +35,116 @@ public class BlurEngine {
     public static int blurredTop;
     public static int blurredRight;
     public static int blurredBottom;
+    private static int blurredPixelLeft;
+    private static int blurredPixelTop;
+    private static int blurredPixelRight;
+    private static int blurredPixelBottom;
     private static final int COVER_MARGIN = 10;
+
+    public static boolean isCoveredPixels(int x, int y, int width, int height) {
+        if (frameBuff == null || width <= 0 || height <= 0) {
+            return false;
+        }
+
+        return x >= blurredPixelLeft - 1 && y >= blurredPixelTop - 1
+                && x + width <= blurredPixelRight + 1 && y + height <= blurredPixelBottom + 1;
+    }
+
+    private static boolean ensureShader() {
+        if (frameBuff != null) {
+            return true;
+        }
+
+        Minecraft client = Minecraft.getInstance();
+
+        try {
+            blurShader = new ShaderGroup(client.getTextureManager(), new SigmaBlurShader(), client.getFramebuffer(), new ResourceLocation("jelloblur"));
+            blurShader.createBindFramebuffers(client.getFramebuffer().framebufferWidth, client.getFramebuffer().framebufferHeight);
+            blurShader.listShaders.get(0).getShaderManager().getShaderUniform("Radius").set(35.0F);
+            blurShader.listShaders.get(1).getShaderManager().getShaderUniform("Radius").set(35.0F);
+            frameBuff = blurShader.getFramebuffer("jello");
+            frameBuff2 = blurShader.getFramebuffer("jelloswap");
+            return true;
+        } catch (IOException | JsonSyntaxException exc) {
+            exc.printStackTrace();
+            return false;
+        }
+    }
+
+    public static void blurNow(int pixelX, int pixelY, int pixelWidth, int pixelHeight) {
+        if (pixelWidth <= 0 || pixelHeight <= 0 || !ensureShader()) {
+            return;
+        }
+
+        Minecraft client = Minecraft.getInstance();
+        int framebufferWidth = client.getFramebuffer().framebufferWidth;
+        int framebufferHeight = client.getFramebuffer().framebufferHeight;
+
+        if (frameBuff.framebufferWidth != framebufferWidth || frameBuff.framebufferHeight != framebufferHeight) {
+            blurShader.createBindFramebuffers(framebufferWidth, framebufferHeight);
+        }
+
+        int scissorX = Math.max(0, pixelX);
+        int scissorY = Math.max(0, pixelY);
+        int scissorWidth = Math.min(pixelWidth, framebufferWidth - scissorX);
+        int scissorHeight = Math.min(pixelHeight, framebufferHeight - scissorY);
+        if (scissorWidth <= 0 || scissorHeight <= 0) {
+            return;
+        }
+
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPushMatrix();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPushMatrix();
+
+        RenderUtil.clearScissor();
+        GL11.glEnable(GL11.GL_SCISSOR_TEST);
+        GL11.glScissor(scissorX, framebufferHeight - scissorY - scissorHeight, scissorWidth, scissorHeight);
+
+        RenderSystem.disableBlend();
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_ALPHA_TEST);
+        RenderSystem.matrixMode(GL11.GL_PROJECTION);
+        RenderSystem.loadIdentity();
+        RenderSystem.ortho(
+                0.0,
+                (double) client.mainWindow.getFramebufferWidth() / client.mainWindow.getGuiScaleFactor(),
+                (double) client.mainWindow.getFramebufferHeight() / client.mainWindow.getGuiScaleFactor(),
+                0.0,
+                1000.0,
+                3000.0
+        );
+        RenderSystem.matrixMode(GL11.GL_MODELVIEW);
+        RenderSystem.loadIdentity();
+        RenderSystem.translatef(0.0F, 0.0F, -2000.0F);
+        GL11.glScaled(
+                1.0 / client.mainWindow.getGuiScaleFactor() * (double) GuiManager.scaleFactor,
+                1.0 / client.mainWindow.getGuiScaleFactor() * (double) GuiManager.scaleFactor,
+                1.0
+        );
+
+        blurShader.render(client.timer.renderPartialTicks);
+
+        GL11.glDisable(GL11.GL_SCISSOR_TEST);
+        frameBuff.bindFramebuffer(true);
+        client.getFramebuffer().bindFramebuffer(true);
+
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPopMatrix();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPopMatrix();
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableTexture();
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glEnable(GL11.GL_ALPHA_TEST);
+
+        blurredPixelLeft = scissorX;
+        blurredPixelTop = scissorY;
+        blurredPixelRight = scissorX + scissorWidth;
+        blurredPixelBottom = scissorY + scissorHeight;
+    }
 
     public static boolean isCovered(int x, int y, int width, int height) {
         if (frameBuff == null || width <= 0 || height <= 0) {
@@ -118,6 +229,12 @@ public class BlurEngine {
             int regionBottom = screenHeight + var4 + COVER_MARGIN;
             RenderUtil.drawBlurredBackground(regionLeft, regionTop, regionRight, regionBottom);
             blurShader.render(mc.timer.renderPartialTicks);
+            IntBuffer scissorBox = BufferUtils.createIntBuffer(16);
+            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, scissorBox);
+            blurredPixelLeft = scissorBox.get(0);
+            blurredPixelTop = mc.getFramebuffer().framebufferHeight - scissorBox.get(1) - scissorBox.get(3);
+            blurredPixelRight = blurredPixelLeft + scissorBox.get(2);
+            blurredPixelBottom = blurredPixelTop + scissorBox.get(3);
             RenderUtil.restoreScissor();
             blurredLeft = regionLeft;
             blurredTop = regionTop;
