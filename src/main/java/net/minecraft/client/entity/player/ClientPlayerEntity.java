@@ -1179,7 +1179,11 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
         } else {
             if (!flag && flag1) {
                 this.world.playSound(this.getPosX(), this.getPosY(), this.getPosZ(), SoundEvents.AMBIENT_UNDERWATER_ENTER, SoundCategory.AMBIENT, 1.0F, 1.0F, false);
-                this.mc.getSoundHandler().play(new UnderwaterAmbientSounds.UnderWaterSound(this));
+
+                try {
+                    this.mc.getSoundHandler().play(new UnderwaterAmbientSounds.UnderWaterSound(this));
+                } catch (Throwable ignored) {
+                }
             }
 
             if (flag && !flag1) {

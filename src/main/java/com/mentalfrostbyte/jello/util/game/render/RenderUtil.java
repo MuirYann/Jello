@@ -1593,41 +1593,33 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void renderItem(ItemStack var0, int var1, int var2, int var3, int var4) {
-        if (var0 == null || var0.isEmpty()) {
-            return;
+        if (var0 != null) {
+            mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
+            GL11.glPushMatrix();
+            GL11.glTranslatef((float) var1, (float) var2, 0.0F);
+            GL11.glScalef((float) var3 / 16.0F, (float) var4 / 16.0F, 0.0F);
+            ItemRenderer var7 = mc.getItemRenderer();
+            if (var0.getCount() == 0) {
+                var0 = new ItemStack(var0.getItem());
+            }
+
+            RenderHelper.setupGuiFlatDiffuseLighting();
+            GL11.glLightModelfv(2899, new float[]{0.4F, 0.4F, 0.4F, 1.0F});
+            RenderSystem.enableColorMaterial();
+            RenderSystem.disableLighting();
+            RenderSystem.enableBlend();
+            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            GL11.glDepthFunc(519);
+            var7.renderItemIntoGUI(var0, 0, 0);
+            GL11.glDepthFunc(515);
+            RenderSystem.popMatrix();
+            GL11.glAlphaFunc(519, 0.0F);
+            RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
+            RenderSystem.disableDepthTest();
+            TextureImpl.unbind();
+            mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
+            RenderHelper.setupGui3DDiffuseLighting();
         }
-
-        ItemStack stack = var0.getCount() == 0 ? new ItemStack(var0.getItem()) : var0;
-        mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
-
-        RenderSystem.pushMatrix();
-        RenderSystem.translatef((float) var1, (float) var2, 0.0F);
-        RenderSystem.scalef((float) var3 / 16.0F, (float) var4 / 16.0F, 1.0F);
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.enableRescaleNormal();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
-        RenderHelper.setupGui3DDiffuseLighting();
-        RenderHelper.enableStandardItemLighting();
-
-        mc.getItemRenderer().renderItemIntoGUI(stack, 0, 0);
-
-        RenderHelper.disableStandardItemLighting();
-        RenderHelper.setupGui3DDiffuseLighting();
-        RenderSystem.disableRescaleNormal();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
-        RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
-        RenderSystem.popMatrix();
-        GL11.glAlphaFunc(GL11.GL_ALWAYS, 0.0F);
-        TextureImpl.unbind();
-        mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
     }
 
     public static double[] worldToScreen(double x, double y, double z) {

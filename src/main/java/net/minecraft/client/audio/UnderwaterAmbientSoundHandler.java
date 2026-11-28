@@ -17,6 +17,17 @@ public class UnderwaterAmbientSoundHandler implements IAmbientSoundHandler
 
     public void tick()
     {
+        try
+        {
+            this.tickUnderwater();
+        }
+        catch (Throwable ignored)
+        {
+        }
+    }
+
+    private void tickUnderwater()
+    {
         --this.delay;
 
         if (this.delay <= 0 && this.player.canSwim())

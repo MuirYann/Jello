@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello;
 
+import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.critical.Screen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.ToGoScreen;
 import com.mentalfrostbyte.jello.module.impl.player.AutoWalk;
@@ -16,7 +17,7 @@ public class ToGo extends ScreenLauncher {
     public static final String ELYTRA_SILENT = "Elytra silent";
 
     public ToGo() {
-        super("ToGo", "Simple.Parctical. GO anywhere you want That's ToGo.");
+        super(ModuleCategory.MORE, "ToGo", "Simple.Parctical. GO anywhere you want That's ToGo.");
         this.setAvailableOnClassic(false);
 
         this.registerSetting(new ModeSetting(TRAVEL, "Walk on foot or fly with an elytra", 0, "Walk", "Elytra"));

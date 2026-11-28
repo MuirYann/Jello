@@ -12,7 +12,11 @@ import net.minecraft.client.Minecraft;
 
 public abstract class ScreenLauncher extends Module {
     protected ScreenLauncher(String name, String description) {
-        super(ModuleCategory.GUI, name, description);
+        this(ModuleCategory.GUI, name, description);
+    }
+
+    protected ScreenLauncher(ModuleCategory category, String name, String description) {
+        super(category, name, description);
     }
 
     protected abstract Screen createScreen();

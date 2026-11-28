@@ -10,6 +10,7 @@ public record ModuleCategory(String name) {
     public static final ModuleCategory MOVEMENT = new ModuleCategory("Movement");
     public static final ModuleCategory GUI = new ModuleCategory("Gui");
     public static final ModuleCategory ITEM = new ModuleCategory("Item");
+    public static final ModuleCategory MORE = new ModuleCategory("More");
 
     @Override
     public boolean equals(Object category) {

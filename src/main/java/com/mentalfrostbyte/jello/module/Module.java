@@ -194,7 +194,8 @@ public class Module {
         if (Client.getInstance().clientMode == ClientMode.CLASSIC && this.category == ModuleCategory.ITEM) {
             return ModuleCategory.PLAYER;
         } else {
-            return Client.getInstance().clientMode == ClientMode.CLASSIC && this.category == ModuleCategory.EXPLOIT
+            return Client.getInstance().clientMode == ClientMode.CLASSIC
+                    && (this.category == ModuleCategory.EXPLOIT || this.category == ModuleCategory.MORE)
                     ? ModuleCategory.MISC
                     : this.category;
         }
