@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sigma CN — Sigma 5 / Jello 界面 · Minecraft 1.16.5</title>
+<meta name="description" content="Sigma CN：基于 Sigma 5 原生 1.16.5 重构的 Minecraft 客户端，Jello 界面、中文支持、模块化 HUD。免费下载，开源在 GitHub。">
+<meta property="og:title" content="Sigma CN — Sigma 5 / Jello 界面">
+<meta property="og:description" content="基于 Sigma 5 原生 1.16.5 重构的 Minecraft 客户端，直角 Jello 界面、完整中文支持。">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="images/logo.png">
+</head>
+<body>
+
+<div id="particles-js"></div>
+<div class="glow"></div>
+
+<header class="bar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="brand-mark">Sigma</span>
+      <span class="brand-sub">CN · 1.16.5</span>
+    </div>
+    <nav class="nav">
+      <a href="#features">特性</a>
+      <a href="#interface">界面</a>
+      <a href="#modules">模块</a>
+      <a href="#install">安装</a>
+      <a href="#download">下载</a>
+      <a href="#roadmap">路线</a>
+    </nav>
+    <a class="btn small primary" data-download href="#">免费下载</a>
+  </div>
+</header>
+
+<main>
+
+<div class="hero wrap">
+  <span class="eyebrow"><span class="dot"></span>Sigma 5.1 · Jello UI · 原生 1.16.5</span>
+  <h1>把 Sigma 5 的<span>灵魂</span><br>搬回 1.16.5</h1>
+  <p class="lead">
+    Sigma CN 是 Sigma 5 在原生 1.16.5 Forge 上的重构版本：保留 Jello 的直角界面语言、模糊背景与完整 HUD 体系，
+    重写了战斗模块的判定与批处理逻辑，并补齐了中文显示与中文输入。
+  </p>
+  <div class="hero-actions">
+    <a class="btn primary" data-download href="#">下载最新版本</a>
+    <a class="btn" data-source href="#">查看源码</a>
+  </div>
+
+  <div class="meta">
+    <div><div class="k">Version</div><div class="v">5.1.0b25pre1</div></div>
+    <div><div class="k">Platform</div><div class="v">Windows / Forge 1.16.5</div></div>
+    <div><div class="k">License</div><div class="v">Free</div></div>
+    <div><div class="k">Source</div><div class="v">GitHub · 开源</div></div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>为实战写的模块</h2>
+      <p>不是把旧代码塞进新壳子。战斗、移动、渲染三条主线都按 1.16.5 的网络与渲染管线重新实现。</p>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="num">01 / COMBAT</div>
+        <h3>批处理放置</h3>
+        <p>Surround 每批只切换一次物品栏，预计算威胁距离与末端水晶位置，按最近威胁排序落块，单 tick 可铺满一整圈。</p>
+      </div>
+      <div class="card">
+        <div class="num">02 / COMBAT</div>
+        <h3>事件驱动晶体</h3>
+        <p>AutoCrystal 与 AutoAnchor 改成状态机 + 延迟补偿双计时，不再靠每 tick 轮询判定，减少无效包与位置回滚。</p>
+      </div>
+      <div class="card">
+        <div class="num">03 / PLAYER</div>
+        <h3>护甲维护</h3>
+        <p>AutoEXP 扫描全身四件护甲，按耐久百分比在经验修补生效时自动投掷经验瓶，头盔没附魔也能正常触发。</p>
+      </div>
+      <div class="card">
+        <div class="num">04 / RENDER</div>
+        <h3>直角界面</h3>
+        <p>所有 HUD 与菜单统一直角与细边框，没有圆角、没有多余阴影，配色与 Sigma 5 保持一致。</p>
+      </div>
+      <div class="card">
+        <div class="num">05 / RENDER</div>
+        <h3>采样模糊</h3>
+        <p>Scoreboard、TabGUI、NameTags、ChestStealer 共用同一套帧缓冲模糊，按区域采样，不会整屏重绘。</p>
+      </div>
+      <div class="card">
+        <div class="num">06 / I18N</div>
+        <h3>中文可用</h3>
+        <p>字形回退到系统字体，菜单、HUD、提示全部能正确显示中文，不再出现方块与加载界面错乱。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="interface">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>界面</h2>
+      <p>ClickGUI、HUD 编辑器、地图与名牌都在同一套渲染层里，拖拽位置即时保存。</p>
+    </div>
+    <div class="shots">
+      <figure class="wide">
+        <img src="images/prev.jpg" alt="Sigma CN 主界面">
+        <figcaption>Jello 主界面 · 模块分栏、主题色、HUD 预览</figcaption>
+      </figure>
+      <figure>
+        <img src="images/interfaces.jpg" alt="界面组件">
+        <figcaption>Maps / Keybind Manager / Alt Manager</figcaption>
+      </figure>
+      <figure>
+        <img src="images/switch.jpg" alt="Classic 与 Jello 双模式">
+        <figcaption>Classic 与 Jello 双模式，可随时切换</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section id="modules">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>模块</h2>
+      <p>下面列出的是本版本实际可用的模块，设置项与绑定在模块面板内直接完成。</p>
+    </div>
+    <div class="columns">
+      <div class="modgroup">
+        <h4>Combat</h4>
+        <ul>
+          <li>KillAura <span>aura</span></li>
+          <li>AutoCrystal <span>crystal</span></li>
+          <li>AutoAnchor <span>anchor</span></li>
+          <li>Surround <span>place</span></li>
+          <li>AutoTrap <span>trap</span></li>
+          <li>Criticals <span>hit</span></li>
+          <li>Velocity <span>kb</span></li>
+          <li>AntiKnockback <span>kb</span></li>
+        </ul>
+      </div>
+      <div class="modgroup">
+        <h4>Movement</h4>
+        <ul>
+          <li>Fly <span>fly</span></li>
+          <li>Speed <span>speed</span></li>
+          <li>LongJump <span>jump</span></li>
+          <li>Step <span>step</span></li>
+          <li>NoSlow <span>slow</span></li>
+          <li>Sprint <span>sprint</span></li>
+        </ul>
+      </div>
+      <div class="modgroup">
+        <h4>Player</h4>
+        <ul>
+          <li>AutoEXP <span>repair</span></li>
+          <li>AutoArmor <span>armor</span></li>
+          <li>ChestStealer <span>chest</span></li>
+          <li>InvManager <span>inv</span></li>
+          <li>AutoPot <span>pot</span></li>
+          <li>AutoTool <span>tool</span></li>
+        </ul>
+      </div>
+      <div class="modgroup">
+        <h4>Render</h4>
+        <ul>
+          <li>ESP <span>box</span></li>
+          <li>NameTags <span>blur</span></li>
+          <li>TargetHUD <span>hud</span></li>
+          <li>InventoryHUD <span>hud</span></li>
+          <li>Waypoints <span>map</span></li>
+          <li>TabGUI <span>tab</span></li>
+          <li>Scoreboard <span>hud</span></li>
+          <li>HandShader <span>shader</span></li>
+        </ul>
+      </div>
+      <div class="modgroup">
+        <h4>World</h4>
+        <ul>
+          <li>Scaffold <span>place</span></li>
+          <li>Tower <span>tower</span></li>
+          <li>Nuker <span>break</span></li>
+          <li>Blink <span>blink</span></li>
+        </ul>
+      </div>
+      <div class="modgroup">
+        <h4>GUI / Misc</h4>
+        <ul>
+          <li>ClickGUI <span>menu</span></li>
+          <li>Classic Mode <span>theme</span></li>
+          <li>HUD Editor <span>drag</span></li>
+          <li>Keybind Manager <span>bind</span></li>
+          <li>Chat Filter <span>chat</span></li>
+          <li>MidClick <span>friend</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>安装</h2>
+      <p>需要正版或离线都能启动的 Forge 1.16.5 环境与 Java 17。</p>
+    </div>
+    <div class="steps">
+      <div class="step">
+        <div class="idx">01</div>
+        <h4>装好 Forge 1.16.5</h4>
+        <p>使用官方 1.16.5 安装器生成 <code>1.16.5-forge</code> 版本，并用 Java 17 启动一次确认能进主菜单。</p>
+      </div>
+      <div class="step">
+        <div class="idx">02</div>
+        <h4>放入 mods</h4>
+        <p>把下载到的 <code>.jar</code> 放进 <code>.minecraft/mods</code>，不要解压，也不要改名成中文路径。</p>
+      </div>
+      <div class="step">
+        <div class="idx">03</div>
+        <h4>启动并配置</h4>
+        <p>进入游戏后按 <code>RSHIFT</code> 打开 ClickGUI，先到 Keybind Manager 绑定开关，再拖拽 HUD 位置。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>下载</h2>
+      <p>版本号与校验信息以 GitHub Release 页面为准，构建产物每次更新都会重新生成。</p>
+    </div>
+    <div class="download">
+      <div class="dl-main">
+        <h3>Sigma CN 5.1.0b25pre1</h3>
+        <p>原生 1.16.5 · Forge · 包含 Classic 与 Jello 两套界面，中文完整支持。</p>
+        <a class="btn primary" data-download href="#">前往下载</a>
+      </div>
+      <div class="dl-side">
+        <div class="dl-row">
+          <div>源码仓库<small>GitHub · main</small></div>
+          <a class="btn small" data-source href="#">打开</a>
+        </div>
+        <div class="dl-row">
+          <div>问题反馈<small>Issues</small></div>
+          <a class="btn small" data-issues href="#">提交</a>
+        </div>
+        <div class="dl-row">
+          <div>版本记录<small>Releases</small></div>
+          <a class="btn small" data-releases href="#">查看</a>
+        </div>
+      </div>
+    </div>
+    <p style="margin-top:22px;color:#6f6a80;font-size:13px">
+      下载地址集中写在页面底部脚本的 <code>SITE.links</code> 里，换域名或换网盘时只需要改一处。
+    </p>
+  </div>
+</section>
+
+<section id="roadmap">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2>路线图</h2>
+      <p>按优先级排列，做完一项发一次 Release。</p>
+    </div>
+    <div class="roadmap">
+      <div class="rm"><b>已完成</b><p>Surround 批处理、AutoEXP 全甲扫描、Classic TargetHUD、InventoryHUD、NameTags 模糊、HandShader 轮廓。</p></div>
+      <div class="rm"><b>下一步</b><p>1.8 PVP 判定层：命中与移动按客户端补帧，先做基础击退与攻击距离，CPVP 放到之后再上。</p></div>
+      <div class="rm"><b>进行中</b><p>Keybind Manager 支持鼠标侧键、模块面板内直接绑定、调色盘不透明度、TabGUI 背景模糊与开合动画。</p></div>
+      <div class="rm"><b>规划中</b><p>ToGo 路径寻路、Maps 全屏地图、ChestStealer Full Silent、ItemGlow 与 CPVP 专用组合。</p></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <div>
+      <div class="brand" style="margin-bottom:10px">
+        <span class="brand-mark">Sigma</span>
+        <span class="brand-sub">CN</span>
+      </div>
+      <p>Sigma 5 · Jello UI · 1.16.5 原生重构。仅用于单人世界与获得授权的服务器。</p>
+      <p style="margin-top:8px">Copyright © 2026 Sigma CN. All Rights Reserved.</p>
+    </div>
+    <div class="links">
+      <a data-source href="#">GitHub</a>
+      <a data-releases href="#">Releases</a>
+      <a data-issues href="#">Issues</a>
+      <a href="#download">Download</a>
+    </div>
+  </div>
+</footer>
+
+<script src="scripts/particles.min.js"></script>
+<script>
+  const SITE = {
+    links: {
+      download: "https://github.com/Tenyze/Sigma-CN/releases/latest",
+      source: "https://github.com/Tenyze/Sigma-CN",
+      releases: "https://github.com/Tenyze/Sigma-CN/releases",
+      issues: "https://github.com/Tenyze/Sigma-CN/issues"
+    }
+  };
+
+  const map = { "download": "download", "source": "source", "releases": "releases", "issues": "issues" };
+  document.querySelectorAll("[data-download],[data-source],[data-releases],[data-issues]").forEach(function (el) {
+    var key = Object.keys(map).find(function (k) { return el.hasAttribute("data-" + k); });
+    if (!key) return;
+    el.setAttribute("href", SITE.links[map[key]]);
+    el.setAttribute("target", "_blank");
+    el.setAttribute("rel", "noopener");
+  });
+
+  if (window.particlesJS) {
+    particlesJS("particles-js", {
+      particles: {
+        number: { value: 64, density: { enable: true, value_area: 900 } },
+        color: { value: "#ffffff" },
+        shape: { type: "circle" },
+        opacity: { value: 0.08, random: true },
+        size: { value: 8, random: true },
+        line_linked: { enable: false },
+        move: { enable: true, speed: 1.4, direction: "none", random: true, out_mode: "out" }
+      },
+      interactivity: { detect_on: "window", events: { onhover: { enable: false }, onclick: { enable: false }, resize: true } },
+      retina_detect: true
+    });
+  }
+</script>
+
+</body>
+</html>
