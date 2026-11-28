@@ -2,7 +2,8 @@ package com.mentalfrostbyte.jello.managers;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte
+        .Client;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.holders.*;

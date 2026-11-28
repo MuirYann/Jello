@@ -28,12 +28,20 @@ public class InputFix extends Module {
     }
 
     public static InputFix getInstance() {
-        if (instance == null && Client.getInstance() != null) {
-            Module module = Client.getInstance().moduleManager.getModuleByClass(InputFix.class);
-            if (module instanceof InputFix) {
-                instance = (InputFix) module;
-            }
+        if (instance != null) {
+            return instance;
         }
+
+        Client client = Client.getInstance();
+        if (client == null || client.moduleManager == null) {
+            return null;
+        }
+
+        Module module = client.moduleManager.getModuleByClass(InputFix.class);
+        if (module instanceof InputFix inputFix) {
+            instance = inputFix;
+        }
+
         return instance;
     }
 
