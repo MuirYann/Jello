@@ -67,6 +67,7 @@ public class InventoryHUD extends Module {
     }
 
     @EventTarget
+    @team.sdhq.eventBus.annotations.priority.HighestPriority
     public void onRender2D(EventRender2DOffset event) {
         if (!this.shouldRender()) {
             return;

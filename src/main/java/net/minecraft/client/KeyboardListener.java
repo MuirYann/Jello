@@ -341,10 +341,6 @@ public class KeyboardListener
     {
         if (windowPointer == this.mc.getMainWindow().getHandle())
         {
-            if (action == 1 && com.mentalfrostbyte.jello.util.system.other.ImeGuard.shouldSwallowEnter(key)) {
-                return;
-            }
-
             if (action == 1 && com.mentalfrostbyte.jello.util.system.other.BindCapture.accept(key)) {
                 return;
             }
@@ -574,8 +570,6 @@ public class KeyboardListener
     {
         if (windowPointer == this.mc.getMainWindow().getHandle())
         {
-            com.mentalfrostbyte.jello.util.system.other.ImeGuard.onChar(codePoint);
-
             if (Client.getInstance().guiManager.getCurrentScreen() != null) {
                 Client.getInstance().guiManager.addTypedChar(codePoint, modifiers);
                 return;

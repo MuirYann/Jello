@@ -99,7 +99,6 @@ public class ModuleManager {
 
 
         this.register(new Chat());
-        this.register(new com.mentalfrostbyte.jello.module.impl.misc.InputFix());
 
 
         this.register(new AutoClicker());        this.register(new AntiKnockback());
