@@ -162,6 +162,10 @@ public class GuiManager {
 
 
     public void handleKeyEvent(int key, int action) {
+        if (action == 1 && com.mentalfrostbyte.jello.util.system.other.ImeGuard.shouldSwallowEnter(key)) {
+            return;
+        }
+
         if (action == 1 || action == 2) {
             this.keysPressed.add(key);
         } else if (action == 0) {
@@ -170,6 +174,7 @@ public class GuiManager {
     }
 
     public void addTypedChar(int codePoint, int modifiers) {
+        com.mentalfrostbyte.jello.util.system.other.ImeGuard.onChar(codePoint);
         this.charsTyped.add(codePoint);
     }
 
