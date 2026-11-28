@@ -14,12 +14,12 @@ import net.minecraft.network.play.client.CUseEntityPacket;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.HigherPriority;
 
-/**
- * Criticals by packet injection: the attack packet is intercepted before it leaves the client, the fake falling
- * movement is pushed out first, and then the attack continues. This is the ordering every working crit module
- * relies on - writing the move packets on a hit event fires them either too early or too late for the server to
- * still see a falling player when the attack lands.
- */
+
+
+
+
+
+
 public class PacketCriticals extends Module {
 
     private final NumberSetting<Float> hurtTime;
@@ -57,7 +57,7 @@ public class PacketCriticals extends Module {
         }
 
         Entity target = use.getEntityFromWorld(mc.world);
-        // Crystals are aura work. Injecting crit moves for them only adds packets the server can flag.
+
         if (target == null || !target.isAlive() || target instanceof EnderCrystalEntity) {
             return;
         }
@@ -102,7 +102,7 @@ public class PacketCriticals extends Module {
         } else if (mode.equals("Hypixel")) {
             sendMove(x, y + 0.0045D, z, true);
             sendMove(x, y + 0.000152121D, z, false);
-            // Falls back to the ground position in two steps so the server sees a real drop, not a teleport.
+
             sendMove(x, y + 0.3D, z, false);
             sendMove(x, y + 0.025D, z, false);
         } else {

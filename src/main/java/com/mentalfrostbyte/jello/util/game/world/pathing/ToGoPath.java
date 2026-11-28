@@ -8,11 +8,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * A route produced by the ToGo path planner.  The class intentionally keeps the
- * route as immutable block positions so the renderer and a future walk
- * controller can consume the same data without fighting over mutable nodes.
- */
+
+
+
+
+
 public final class ToGoPath {
     private final List<BlockPos> points;
     private final boolean complete;
@@ -27,11 +27,11 @@ public final class ToGoPath {
         return new ToGoPath(new ArrayList<>(), false);
     }
 
-    /**
-     * Converts the coarse points returned by PathFinder into block positions and
-     * removes backtracks.  This mirrors the useful part of the Rust client's
-     * PathManager.setPath cleanup without pulling in its native pathfinder.
-     */
+    
+
+
+
+
     public static ToGoPath fromSteps(List<Vector3d> steps, BlockPos goal) {
         if (steps == null || steps.isEmpty()) {
             return empty();
@@ -101,11 +101,11 @@ public final class ToGoPath {
         return this.points.get(Math.min(this.nearest + 1, this.points.size() - 1));
     }
 
-    /**
-     * Rust's PathManager.updatePlayerNear does a coarse scan and then a fine
-     * scan.  Keeping the same shape here avoids jumping backwards when a player
-     * drifts slightly off the route, and is cheap enough to run every tick.
-     */
+    
+
+
+
+
     public int updateNearest(BlockPos player) {
         if (this.points.isEmpty()) {
             return 0;

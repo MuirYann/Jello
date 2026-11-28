@@ -33,19 +33,19 @@ import java.util.Locale;
 import java.util.Random;
 import java.util.Set;
 
-   
-                                     
-  
-                                                                                              
-                                                                                                 
-                                                                                              
-                                                                                                
-                                                               
-  
-                                                                                              
-                                                                                                  
-                                                                                                           
-   
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class InvManager extends Module {
     public static boolean fakeInventoryOpen;
     public static int field23654 = 36;
@@ -92,7 +92,7 @@ public class InvManager extends Module {
     private static final double FITTS_B = 0.08;
     private static final double FITTS_W = 32.0;
 
-    /** Materials a CPVP hotbar is expected to keep topped up. */
+
     private static final Item[] REFILL_ITEMS = new Item[]{
             Items.END_CRYSTAL, Items.OBSIDIAN, Items.RESPAWN_ANCHOR, Items.GLOWSTONE, Items.TOTEM_OF_UNDYING
     };
@@ -279,10 +279,10 @@ public class InvManager extends Module {
         return false;
     }
 
-       
-                                                                                            
-                                                                                             
-       
+
+
+
+
     private boolean shouldDrop(ItemStack stack, int slot) {
         if (stack.isEmpty()) {
             return false;
@@ -296,7 +296,7 @@ public class InvManager extends Module {
             return false;
         }
 
-                                                     
+
         if (item == Items.ELYTRA || item == Items.TOTEM_OF_UNDYING || item == Items.END_CRYSTAL
                 || item == Items.ENCHANTED_GOLDEN_APPLE || item == Items.GOLDEN_APPLE
                 || item == Items.ENDER_PEARL || item == Items.ENDER_EYE
@@ -373,8 +373,8 @@ public class InvManager extends Module {
             return true;
         }
 
-                                                                                                     
-                                                                                               
+
+
         return false;
     }
 
@@ -479,7 +479,7 @@ public class InvManager extends Module {
         return slot == bestSlot;
     }
 
-                                                                                              
+
     private static int slotPriority(int slot) {
         if (slot >= 5 && slot <= 8) {
             return 0;
@@ -504,10 +504,10 @@ public class InvManager extends Module {
         return false;
     }
 
-       
-                                                                                               
-                                                                                                 
-       
+
+
+
+
     private boolean sortHotbar(boolean fakeInv) {
         if (!mc.player.inventory.getItemStack().isEmpty()) {
             return false;
@@ -529,8 +529,8 @@ public class InvManager extends Module {
             return first.getDisplayName().getString().compareToIgnoreCase(second.getDisplayName().getString());
         });
 
-                                                                                              
-                                                                                             
+
+
         if (!this.hotbarNeedsSort(desired)) {
             return !this.fakingInventory;
         }
@@ -631,11 +631,11 @@ public class InvManager extends Module {
         return false;
     }
 
-       
-                                                                                         
-                                                                                   
-                                                                      
-       
+
+
+
+
+
     private boolean matchesEntry(String entry, String path, String display) {
         if (entry == null || entry.isEmpty()) {
             return false;
@@ -658,8 +658,8 @@ public class InvManager extends Module {
             if (entry.isEmpty()) {
                 continue;
             }
-                                                                                              
-                                                                                          
+
+
             entries.add(entry);
             for (String token : entry.split("\\s+")) {
                 if (!token.isEmpty() && !token.equals(entry)) {
@@ -785,12 +785,12 @@ public class InvManager extends Module {
         return this.field23661;
     }
 
-    // ------------------------------------------------------------------ offhand / refill
 
-    /**
-     * Keeps the chosen item in the offhand. Container slot 45 is the offhand; a SWAP click with button 40 moves
-     * the source stack into it and the previous offhand item back to the source slot in one packet.
-     */
+
+    
+
+
+
     private boolean refillOffhand(boolean fakeInv) {
         if (mc.player == null) {
             return false;
@@ -819,10 +819,10 @@ public class InvManager extends Module {
         return true;
     }
 
-    /**
-     * Tops up crystal, obsidian, anchor, glowstone and totem stacks in the hotbar. Only main-inventory stacks are
-     * moved, so a half-used hotbar stack is never shuffled around for no reason.
-     */
+    
+
+
+
     private boolean refillHotbar(boolean fakeInv) {
         if (!this.getBooleanValueFromSettingName("Refill") || mc.player == null) {
             return false;

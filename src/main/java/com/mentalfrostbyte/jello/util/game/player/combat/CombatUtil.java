@@ -39,11 +39,11 @@ public class CombatUtil implements MinecraftUtil {
         mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.OFF_HAND));
     }
 
-       
-                                                                                             
-                                                                                               
-                                                                                                   
-       
+
+
+
+
+
     public static void blockMainHand() {
         mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.MAIN_HAND));
     }

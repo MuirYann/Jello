@@ -11,40 +11,40 @@ import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 
 import java.util.Random;
 
-/**
- * Silent aiming seam for packet placements and digs, plus the visible rotation layer every combat module shares.
- *
- * <p>Two angles live side by side:</p>
- * <ul>
- *   <li><b>Server angle</b> — {@link #look} sends {@code CPlayerPacket.RotationPacket} with the exact target immediately.
- *       Anything the module sends right after (a use packet, an attack) is resolved against it, so the action never
- *       waits for a smooth turn to finish. This is the contract every caller already relies on.</li>
- *   <li><b>Camera angle</b> — when {@code show} is on, the live view walks towards the same target at
- *       {@link #visualSpeed} degrees per tick, holds while the module keeps requesting, then walks back to where the
- *       player was looking. That is what makes the turn visible in third person without snapping the head.</li>
- * </ul>
- *
- * <p>The camera step is deliberately shaped like the turn BlockFly and KillAura do: one bounded step per tick,
- * head yaw kept in sync, and no instant jumps except the packet itself.</p>
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class Rotations {
 
     private static final Minecraft mc = Minecraft.getInstance();
     private static final Random RANDOM = new Random();
 
-    /** Default for {@code show} when the caller does not pass it. Modules expose their own Visual toggle. */
+
     public static boolean visual = false;
 
-    /** How long the camera keeps the requested angle after the last request, before walking back. */
+
     public static long visualHoldMs = 300L;
 
-    /** Camera turn rate, degrees per tick. 30 is roughly a fast human flick; 45 is a snap. */
+
     public static float visualSpeed = 30.0F;
 
-    /** Adds a sub-degree wobble to the camera so the turn does not look machine-perfect. */
+
     public static boolean jitter = false;
 
-    // camera state
+
     private static float savedYaw;
     private static float savedPitch;
     private static float setYaw;
@@ -55,7 +55,7 @@ public final class Rotations {
     private static long visualHoldUntil;
     private static long lastTickAt;
 
-    // server state
+
     private static float serverYaw;
     private static float serverPitch;
     private static boolean hasServerRotation;
@@ -63,7 +63,7 @@ public final class Rotations {
     private Rotations() {
     }
 
-    // ------------------------------------------------------------------ maths
+
 
     public static float[] toRotation(Vector3d from, Vector3d to) {
         double deltaX = to.x - from.x;
@@ -84,7 +84,7 @@ public final class Rotations {
         return toRotation(eye(), target);
     }
 
-    // ------------------------------------------------------------------ aiming
+
 
     public static void look(Vector3d target) {
         look(target, visual);
@@ -114,10 +114,10 @@ public final class Rotations {
         look(yaw, pitch, visual);
     }
 
-    /**
-     * Sends the server angle now and starts (or extends) the camera turn when {@code show} is on. The packet is
-     * never smoothed: a dependent action must see the final angle on the very next byte.
-     */
+    
+
+
+
     public static void look(float yaw, float pitch, boolean show) {
         if (mc.player == null || mc.getConnection() == null) {
             return;
@@ -145,10 +145,10 @@ public final class Rotations {
         }
     }
 
-    /**
-     * Advances the visible camera by one bounded step. Driven once per client tick by {@link Ticker}; the
-     * {@code 4 ms} guard makes the module-side calls that some travellers still make harmless.
-     */
+    
+
+
+
     public static void tickVisual() {
         long now = System.currentTimeMillis();
         if (now - lastTickAt < 4L) {
@@ -192,7 +192,7 @@ public final class Rotations {
         }
     }
 
-    // ------------------------------------------------------------------ server-side view
+
 
     public static float getServerYaw() {
         return hasServerRotation ? serverYaw : liveYaw();
@@ -206,12 +206,12 @@ public final class Rotations {
         return hasServerRotation;
     }
 
-    /** True while the camera is being driven towards a requested angle. */
+
     public static boolean isVisualActive() {
         return saved;
     }
 
-    /** Call on disconnect so the next server never inherits a stale "last sent" angle. */
+
     public static void reset() {
         hasServerRotation = false;
         serverYaw = 0.0F;
@@ -221,7 +221,7 @@ public final class Rotations {
         visualHoldUntil = 0L;
     }
 
-    // ------------------------------------------------------------------ helpers
+
 
     private static Vector3d eye() {
         return mc.player.getEyePosition(1.0F);
@@ -242,7 +242,7 @@ public final class Rotations {
         return mc.player == null ? 0.0F : mc.player.rotationPitch;
     }
 
-    /** Registered by ModuleManager so the camera turns even when no combat module is updating. */
+
     public static final class Ticker {
         @EventTarget
         public void onUpdate(EventUpdate event) {

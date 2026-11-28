@@ -93,7 +93,7 @@ public class OmegaCraftFly extends Module {
             if (this.field23700 > 1) {
                 mc.player.setPosition(mc.player.getPositionVec().x, this.field23702, mc.player.getPositionVec().z);
                 double speed = !mc.gameSettings.keyBindSneak.isKeyDown()
-                        ? 0.405                                                 
+                        ? 0.405
                         : 0.25;
                 MovementUtil.setMotion(event, speed);
                 this.field23700 = 0;

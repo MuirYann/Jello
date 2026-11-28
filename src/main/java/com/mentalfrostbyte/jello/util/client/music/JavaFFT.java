@@ -59,15 +59,15 @@ public class JavaFFT implements Transform {
         return out;
     }
 
-       
-                                                    
-      
-                                         
-                                             
-                                       
-                                   
-                                        
-       
+
+
+
+
+
+
+
+
+
     public void transform(final boolean inverse,
                           final float[] realIn,
                           final float[] imaginaryIn,
@@ -119,7 +119,7 @@ public class JavaFFT implements Transform {
                     ai1 = ai0;
 
                     final int k = j + blockEnd;
-                                                   
+
                     final double tr = ar0 * realOut[k] - ai0 * imaginaryOut[k];
                     final double ti = ar0 * imaginaryOut[k] + ai0 * realOut[k];
 
@@ -134,7 +134,7 @@ public class JavaFFT implements Transform {
             blockEnd = blockSize;
         }
 
-                                          
+
         if (inverse) {
             for (int i = 0; i < numberOfSamples; i++) {
                 realOut[i] /= (float) numberOfSamples;

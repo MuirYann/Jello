@@ -242,9 +242,9 @@ public class Waypoints extends Module {
             RenderUtil.drawRect2((float) marker.x - 1.5F, (float) marker.y - 1.5F, 3.0F, 3.0F, 0xFFFFFFFF);
         }
 
-                                                                                             
-                                                                                            
-                                                                            
+
+
+
         this.drawScreenLabels();
 
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTexture);
@@ -328,7 +328,7 @@ public class Waypoints extends Module {
         }
 
         for (ScreenMarker other : this.screenMarkers) {
-                                                                                        
+
             if (x < other.x + 8 && x + width > other.x - 8
                     && y < other.y + 8 && y + height > other.y - 8) {
                 return false;

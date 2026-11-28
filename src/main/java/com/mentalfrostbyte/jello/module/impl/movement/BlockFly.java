@@ -148,8 +148,8 @@ public class BlockFly extends ModuleWithModuleSettings {
             return;
         }
 
-                                                                                        
-                                                      
+
+
         this.pendingRestoreHotbarSlot = hotbarSlot;
     }
 
@@ -257,7 +257,7 @@ public class BlockFly extends ModuleWithModuleSettings {
                 return;
             }
 
-                                                                                   
+
             if (this.lastSpoofedSlot >= 0) {
                 event.cancelled = true;
                 return;

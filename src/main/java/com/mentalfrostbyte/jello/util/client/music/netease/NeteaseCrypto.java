@@ -9,13 +9,13 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
 
-   
-                                                                           
-  
-                                                                                             
-                                                                                           
-                                                                               
-   
+
+
+
+
+
+
+
 public final class NeteaseCrypto {
     private static final String PRESET_KEY = "0CoJUm6Qyw8W8jud";
     private static final String IV = "0102030405060708";
@@ -31,9 +31,9 @@ public final class NeteaseCrypto {
     private NeteaseCrypto() {
     }
 
-       
-                                                                                         
-       
+
+
+
     public static String[] weapiEncrypt(String json) {
         String secretKey = randomKey(16);
         String params = aesEncrypt(aesEncrypt(json, PRESET_KEY), secretKey);

@@ -15,11 +15,11 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Traps the player in obsidian: a ring at the feet, a ring at chest height and a cap over the head.
- *
- * <p>Structurally the same placement loop as {@link Surround}, plus the head and chest layers.</p>
- */
+
+
+
+
+
 public class SelfTrap extends Module {
 
     public static SelfTrap instance;

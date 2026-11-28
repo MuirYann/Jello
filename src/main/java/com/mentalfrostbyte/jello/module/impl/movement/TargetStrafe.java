@@ -34,12 +34,12 @@ public class TargetStrafe extends Module {
         this.registerSetting(new ModeSetting("AntiVoid", "The way you will avoid the void", 0, "Smart", "Halt", "Command", "None").addObserver(var1 -> this.field23496 = false));
     }
 
-                            
+
     public static Minecraft method16156() {
         return mc;
     }
 
-                            
+
     public static Minecraft method16157() {
         return mc;
     }

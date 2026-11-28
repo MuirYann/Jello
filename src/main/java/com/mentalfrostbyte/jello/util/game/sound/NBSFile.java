@@ -31,12 +31,12 @@ public class NBSFile implements Cloneable {
         );
     }
 
-                      
+
     public NBSFile(float var1, HashMap<Integer, Class9616> var2, short var3, short var4, String var5, String var6, String var7, File var8) {
         this(var1, var2, var3, var4, var5, var6, var7, var8, Class9705.maxId(), new Class8084[0]);
     }
 
-                      
+
     public NBSFile(float var1, HashMap<Integer, Class9616> var2, short var3, short var4, String var5, String var6, String var7, File var8, Class8084[] var9) {
         this(var1, var2, var3, var4, var5, var6, var7, var8, Class9705.maxId(), var9);
     }

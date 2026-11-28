@@ -195,12 +195,12 @@ public class MovementUtil implements MinecraftUtil {
         mc.player.setPosition(posX + moveX, posY, posZ + moveZ);
     }
 
-       
-                                                          
-      
-                                                       
-                                                   
-       
+
+
+
+
+
+
     public static void setMotion(EventMove moveEvent, double motionSpeed) {
         float[] strafe = getDirectionArray();
         float forward = strafe[1];

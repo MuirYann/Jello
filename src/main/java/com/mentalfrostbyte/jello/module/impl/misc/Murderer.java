@@ -52,7 +52,7 @@ public class Murderer extends Module {
 
                     if (!this.murdererSkinName.equalsIgnoreCase(entity.getName().getString())) {
                         if (this.getBooleanValueFromSettingName("Chat Message")) {
-                                                                                                                          
+
                         }
 
                         this.murdererSkinName = entity.getName().getUnformattedComponentText();

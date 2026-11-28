@@ -1,7 +1,7 @@
 package com.mentalfrostbyte.jello.util.game.sound;
 
 public enum NotePitch {
-    NOTE_0(0, 0.4920635F),                                                                  
+    NOTE_0(0, 0.4920635F),
     NOTE_1(1, 0.52380955F),
     NOIE_2(2, 0.5555556F),
     NOTE_3(3, 0.5873016F),

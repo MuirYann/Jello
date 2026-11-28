@@ -35,14 +35,14 @@ import java.util.*;
             ModuleCategory.MISC, ModuleCategory.EXPLOIT, ModuleCategory.MOVEMENT, ModuleCategory.ITEM
     };
     private int totalHeight;
-                                                                                                 
+
     public static int scoreboardOffset;
     private int appliedHeight;
 
-       
-                                                                                       
-                                                                               
-       
+
+
+
+
     public static int getCurrentScoreboardOffset() {
         if (Client.getInstance().clientMode == ClientMode.CLASSIC) {
             return 0;
@@ -67,7 +67,7 @@ import java.util.*;
         int rows = Math.min(15, scores.size());
         int guiScale = Math.max(1, (int) mc.getMainWindow().getGuiScaleFactor());
 
-                                                                                                
+
         int listBottomPixels = this.getActiveModsBottomPixels();
         int targetTop = (listBottomPixels + 4) / guiScale;
 
@@ -84,10 +84,10 @@ import java.util.*;
         return Math.min(desired, maxOffset);
     }
 
-       
-                                                                                         
-                                                                                   
-       
+
+
+
+
     private int getActiveModsBottomPixels() {
         int margin = 10;
         if (this.font == ResourceRegistry.JelloLightFont14) {
@@ -120,7 +120,7 @@ import java.util.*;
                     * QuadraticEasing.easeInOutQuad(transparency, 0.0F, 1.0F, 1.0F);
         }
 
-                                                                                          
+
         return (int) (y + 11.0F);
     }
     public HashMap<Module, Animation> animations = new HashMap<>();
@@ -132,7 +132,7 @@ import java.util.*;
         this.registerSetting(new ModeSetting("Size", "The font size", 0, "Normal", "Small", "Tiny"));
         this.registerSetting(new BooleanSetting("Animations", "Scale in animation", true));
         this.registerSetting(new BooleanSetting("Sound", "Toggle sound", true));
-                                                                                          
+
         for (ModuleCategory category : CATEGORY_FILTERS) {
             this.registerSetting(new BooleanSetting("Show " + category.name(), "Show " + category.name() + " modules", true));
         }
@@ -188,8 +188,8 @@ import java.util.*;
             return;
         }
         if (mc.player != null) {
-                                                                                                 
-                                                  
+
+
             Module customScoreboard = Client.getInstance().moduleManager.getModuleByClass(ScoreboardHUD.class);
             if (customScoreboard != null && customScoreboard.isEnabled()) {
                 appliedHeight = 0;

@@ -8,11 +8,11 @@ import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.musicplayer.elements.MusicTabButton;
 
-   
-                                                                                                  
-                                                                                                    
-                                                                              
-   
+
+
+
+
+
 public class MusicInitializer implements Runnable {
     public final Thumbnails thumbnail;
     public final ColorHelper colorHelper;
@@ -72,7 +72,7 @@ public class MusicInitializer implements Runnable {
         });
     }
 
-                                                                          
+
     private void populate(ScrollableContentPanel queue) {
         if (!queue.getButtonList().getChildren().isEmpty() || this.thumbnail.videoList == null) {
             return;
@@ -80,7 +80,7 @@ public class MusicInitializer implements Runnable {
 
         for (int i = 0; i < this.thumbnail.videoList.size(); i++) {
             YoutubeVideoData song = this.thumbnail.videoList.get(i);
-                                                                       
+
             MusicPlayer.addTrackButton(this.musicPlayer2, queue, this.thumbnail, song, i);
         }
     }

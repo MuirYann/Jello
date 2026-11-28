@@ -327,10 +327,10 @@ public class ToGoPanel extends Element {
                 + waypoint.x + " " + Math.round(waypoint.field35893) + " " + waypoint.z);
     }
 
-    /**
-     * The map only adds waypoints.  Walking is exclusive to the Walk button,
-     * so a right-click never starts AutoWalk by itself.
-     */
+    
+
+
+
     public void startWalking() {
         Minecraft mc = Minecraft.getInstance();
         this.syncSettings();

@@ -443,10 +443,10 @@ public class WaypointsManager extends Manager {
                     var12 = var16.duplicate();
                 }
             } else {
-                // Never block the map render thread on disk I/O for every
-                // missing chunk.  Chunks already captured this session are in
-                // field36372; older regions are filled in by the background
-                // tick loader and appear on the next map revision.
+
+
+
+
                 var12 = this.field36380.duplicate();
             }
 

@@ -55,18 +55,18 @@ public class EntityUtil {
             mc.player.swingArm(Hand.MAIN_HAND);
         }
 
-                                      
+
         mc.getConnection().getNetworkManager().sendNoEventPacket(new CUseEntityPacket(target, mc.player.isSneaking()));
 
-                               
+
         mc.playerController.attackEntity(mc.player, target);
 
-                                         
+
         if (!isOnePointEight) {
             mc.player.resetCooldown();
         }
 
-                                                            
+
         boolean canSwing = mc.player.getCooledAttackStrength(0.5F) > 0.9 || isOnePointEight;
         if (!isOnePointEight && swing && canSwing) {
             mc.player.swingArm(Hand.MAIN_HAND);

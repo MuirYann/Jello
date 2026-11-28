@@ -8,10 +8,10 @@ import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screen.MainMenuHolder;
 
-   
-                                                                                            
-                                                                    
-   
+
+
+
+
 public class MusicPlayerScreen extends Screen {
     private final MusicPlayer musicPlayer;
     private final MusicTabButton closeButton;

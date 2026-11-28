@@ -154,7 +154,7 @@ public class ACRFly extends Module {
             double y = this.field23987;
             mc.player.setPosition(mc.player.getPosX(), y, mc.player.getPosZ());
             mc.player.lastTickPosY = y;
-            mc.player.chasingPosY = y;          
+            mc.player.chasingPosY = y;
             mc.player.prevPosY = y;
         }
     }

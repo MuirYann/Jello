@@ -338,7 +338,7 @@ public class BlockFlyTellyMode extends Module {
     private BlockPos getTargetBlockPos() {
         if (this.edgePos == null) return null;
 
-                                                                                           
+
         return this.getBridgePosition(this.edgePos, this.blocksPlacedThisJump + this.extend.currentValue);
     }
 

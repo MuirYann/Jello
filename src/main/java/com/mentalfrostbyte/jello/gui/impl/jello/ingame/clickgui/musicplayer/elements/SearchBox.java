@@ -159,7 +159,7 @@ public class SearchBox extends AnimatedIconPanel {
 
 
 
-                                              
+
 
                         List<NeteaseApiSearch.NeteaseTrack> tracks =
 
@@ -231,9 +231,9 @@ public class SearchBox extends AnimatedIconPanel {
 
 
 
-                                                                
 
-                                                            
+
+
 
                             YoutubeVideoData videoData = new YoutubeVideoData(
 

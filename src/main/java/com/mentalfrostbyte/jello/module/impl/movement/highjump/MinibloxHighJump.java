@@ -36,7 +36,7 @@ public class MinibloxHighJump extends Module {
         }
         mc.getConnection().getNetworkManager().sendNoEventPacket(new CPlayerPacket.PositionPacket(
                 mc.player.getPosX(),
-                mc.player.getPosY() - 0.000000000000000000000000000000000000000000001,        
+                mc.player.getPosY() - 0.000000000000000000000000000000000000000000001,
                 mc.player.getPosZ(),
                 mc.player.isOnGround()
         ));

@@ -78,9 +78,9 @@ public class NotificationManager extends Manager {
             return;
         }
 
-                                                                                                   
-                                                                                                   
-                                                                                          
+
+
+
         int cardWidth = this.field39923 - this.field39927;
         int cardHeight = this.field39924;
         for (int index = 0; index < this.notifications.size(); index++) {
@@ -107,11 +107,11 @@ public class NotificationManager extends Manager {
         int cardHeight = this.field39924;
         boolean wantBlur = this.isBlurEnabled() && BlurEngine.frameBuff != null;
 
-                                                                                                   
-                                                                                                   
-                                                                                                  
-                                                                                                 
-                     
+
+
+
+
+
         if (wantBlur) {
             for (int index = 0; index < this.notifications.size(); index++) {
                 Notification notification = this.notifications.get(index);
@@ -136,8 +136,8 @@ public class NotificationManager extends Manager {
                     - this.field39925
                     - index * (int) ((float) this.field39924 * this.method31994(index) + (float) this.field39927 * this.method31994(index));
             float var9 = Math.min(1.0F, var6);
-                                                                                             
-                                                     
+
+
             float cardOpacity = wantBlur ? 0.52F : 0.93F;
             int var10 = new Color(0.14F, 0.14F, 0.14F, var9 * cardOpacity).getRGB();
             int var11 = new Color(0.0F, 0.0F, 0.0F, Math.min(var6 * 0.075F, 1.0F)).getRGB();

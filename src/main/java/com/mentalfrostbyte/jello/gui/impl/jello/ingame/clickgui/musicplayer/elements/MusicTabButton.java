@@ -8,11 +8,11 @@ import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import org.newdawn.slick.TrueTypeFont;
 
-   
-                                                                                            
-                                                                                                  
-                                                        
-   
+
+
+
+
+
 public class MusicTabButton extends Button {
 
     public MusicTabButton(CustomGuiScreen screen, String iconName, int x, int y, int width, int height,
@@ -22,7 +22,7 @@ public class MusicTabButton extends Button {
 
     @Override
     public void draw(float partialTicks) {
-                                                                        
+
         if (this.getText() != null) {
             int size = Math.max(9, this.getFont().getHeight() - 4);
             int textColor = RenderUtil2.applyAlpha(this.textColor.getTextColor(), partialTicks);

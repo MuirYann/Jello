@@ -205,7 +205,7 @@ public class ThumbnailButton extends AnimatedIconPanel {
         }
     }
 
-                                                                                                    
+
     private void drawCentered(TrueTypeFont font, String text, int y, int color) {
         if (text == null || text.isEmpty()) {
             return;

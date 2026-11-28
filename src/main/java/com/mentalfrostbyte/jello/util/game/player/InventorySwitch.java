@@ -10,12 +10,12 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.CHeldItemChangePacket;
 
-/**
- * Hotbar and silent-swap helpers for the 1.16.5 inventory layout.
- *
- * <p>Layout facts used here: {@code inventory 0..8} is the hotbar, container slots {@code 36..44} are the same
- * stacks, {@code PlayerInventory#currentItem} is the selected hotbar index.</p>
- */
+
+
+
+
+
+
 public final class InventorySwitch {
 
     private static final Minecraft mc = Minecraft.getInstance();
@@ -26,7 +26,7 @@ public final class InventorySwitch {
     private InventorySwitch() {
     }
 
-    // ------------------------------------------------------------------ lookup
+
 
     public static ItemStack hotbarStack(int slot) {
         return mc.player.inventory.getStackInSlot(slot);
@@ -55,7 +55,7 @@ public final class InventorySwitch {
         return -1;
     }
 
-    /** Returns a <em>container</em> slot id, suitable for {@link #silentSwap}. */
+
     public static int findItemContainerSlot(Item item) {
         for (int slot = 0; slot < 36; slot++) {
             ItemStack stack = mc.player.inventory.getStackInSlot(slot);
@@ -93,10 +93,10 @@ public final class InventorySwitch {
         return count;
     }
 
-    /**
-     * Any hotbar block that is not a shift-block and not a cobweb, i.e. the generic filler Blocker / AutoPush
-     * place with. Returns a hotbar index 0..8.
-     */
+    
+
+
+
     public static int findOrdinaryBlock() {
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = hotbarStack(slot);
@@ -132,7 +132,7 @@ public final class InventorySwitch {
         return stack != null && stack.getItem() == item;
     }
 
-    // ------------------------------------------------------------------ switching
+
 
     public static void switchToSlot(int hotbarSlot) {
         if (hotbarSlot < 0 || hotbarSlot > 8) {
@@ -142,10 +142,10 @@ public final class InventorySwitch {
         mc.getConnection().sendPacket(new CHeldItemChangePacket(hotbarSlot));
     }
 
-    /**
-     * Swaps {@code containerSlot} into {@code hotbarSlot} through a SWAP click, which the server performs instantly
-     * and quietly. Remember to call {@link #swapBack()} afterwards.
-     */
+    
+
+
+
     public static void silentSwap(int containerSlot, int hotbarSlot) {
         if (containerSlot < 0) {
             return;

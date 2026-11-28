@@ -22,23 +22,23 @@ public class VerusTestDisabler extends Module {
         super(ModuleCategory.EXPLOIT, "VerusTest", "Testing Verus disabler.");
     }
 
-                  
-                                                             
-                                                                         
-                                                                                    
-                                                 
-                         
-               
-                                                        
-                                                                                                      
-                                                  
-                                                      
-                              
-                     
-                                                       
-               
-           
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     @EventTarget
     public void onLoadWorld(EventLoadWorld __) {
         transactionPackets.clear();
@@ -92,6 +92,6 @@ public class VerusTestDisabler extends Module {
             transactionPackets.clear();
         }
 
-                                                 
+
     }
 }

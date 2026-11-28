@@ -17,14 +17,14 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 
-   
-                             
-  
-                                                                                            
-                                                                                                
-                                                                                             
-                                               
-   
+
+
+
+
+
+
+
+
 public class KeyManager {
     private final LinkedHashSet<Bound> boundables = new LinkedHashSet<>();
 
@@ -105,17 +105,17 @@ public class KeyManager {
             if (!bound.hasTarget() || bound.getKeybind() <= 0) {
                 continue;
             }
-                                                                                          
-                                                                               
+
+
             this.method13727(bound.getTarget());
             this.boundables.add(bound);
         }
     }
 
-       
-                                                                                               
-                                                            
-       
+
+
+
+
     public List<Bound> getBindedObjects(int key) {
         List<Bound> result = new ArrayList<>();
         if (key <= 0) {

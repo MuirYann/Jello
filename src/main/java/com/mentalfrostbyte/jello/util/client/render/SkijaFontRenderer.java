@@ -15,14 +15,14 @@ import java.io.ByteArrayInputStream;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-   
-                                                                                                    
-                                                     
-  
-                                                                                                   
-                                                                                               
-                                                                                  
-   
+
+
+
+
+
+
+
+
 public final class SkijaFontRenderer {
     public enum FontWeight { LIGHT, MEDIUM, REGULAR }
 

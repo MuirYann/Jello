@@ -16,15 +16,15 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Breaks the obsidian cage around a target so the crystal modules have something to work with.
- *
- * <p>Three layers, cheapest first: the cell the target is standing in (Burrow), the cell at head height
- * (Face), the cell below the feet (Down). If those are already air, it walks the four horizontal neighbours and
- * mines any wall whose upper half is open, which is the block that stops a crystal from reaching the target's
- * side. Every break is handed to {@link PacketMine}, so the city is dug with the same packet timing as a
- * manual packet-mine instead of fighting it for the same click.</p>
- */
+
+
+
+
+
+
+
+
+
 public class AutoCity extends Module {
 
     private final NumberSetting<Float> targetRange;
@@ -69,7 +69,7 @@ public class AutoCity extends Module {
         }
     }
 
-    /** True while PacketMine is already working on a cell within three blocks of the target. */
+
     private boolean isAlreadyDigging(BlockPos center) {
         BlockPos current = PacketMine.getBreakPos();
         if (current == null) {
@@ -111,10 +111,10 @@ public class AutoCity extends Module {
         return false;
     }
 
-    /**
-     * Walks the four horizontal sides and mines the nearest obsidian wall whose top half is air, so a crystal
-     * placed against that wall can see the target instead of being blocked by the cage.
-     */
+    
+
+
+
     private boolean breakSurround(BlockPos center) {
         if (!this.surround.getCurrentValue()) {
             return false;
@@ -161,7 +161,7 @@ public class AutoCity extends Module {
         return new Vector3d(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
     }
 
-    /** Blocks a target actually burrows in; bedrock is deliberate so a cage floor is never queued forever. */
+
     private static boolean isCityBlock(Block block) {
         return block == Blocks.OBSIDIAN
                 || block == Blocks.CRYING_OBSIDIAN

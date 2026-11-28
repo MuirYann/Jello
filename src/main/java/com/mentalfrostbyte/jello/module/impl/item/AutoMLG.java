@@ -133,7 +133,7 @@ public class AutoMLG extends Module {
             }
         }
 
-        if (Client.getInstance().playerTracker.getMode() > 1) {        
+        if (Client.getInstance().playerTracker.getMode() > 1) {
             for (int var5 = 9; var5 < 36; var5++) {
                 if (mc.player.container.getSlot(var5).getHasStack()) {
                     ItemStack var6 = mc.player.container.getSlot(var5).getStack();

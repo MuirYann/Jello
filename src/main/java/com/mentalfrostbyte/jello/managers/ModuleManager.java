@@ -36,7 +36,7 @@ public class ModuleManager {
     private KeyManager keyManager;
     private List<Module> modules = new ArrayList<>();
 
-    /** Drives the visible rotation layer even when no combat module is ticking. */
+
     private static final com.mentalfrostbyte.jello.util.game.player.Rotations.Ticker ROTATION_TICKER =
             new com.mentalfrostbyte.jello.util.game.player.Rotations.Ticker();
 
@@ -63,7 +63,7 @@ public class ModuleManager {
     }
 
     public void register(ClientMode clientMode) {
-              
+
         if (clientMode == ClientMode.JELLO) {
             this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.ActiveMods());
         this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.Notifications());
@@ -97,10 +97,10 @@ public class ModuleManager {
             this.register(new com.mentalfrostbyte.jello.module.impl.render.classic.ESP());
         }
 
-                                            
+
         this.register(new Chat());
 
-                 
+
         this.register(new AutoClicker());        this.register(new AntiKnockback());
         this.register(new Criticals());
         this.register(new Teams());
@@ -128,7 +128,7 @@ public class ModuleManager {
         this.register(new BowAimbot());
         this.register(new InfiniteAura());
         this.register(new MitigationDetector());
-                 
+
         this.register(new AntiBlind());
         this.register(new DVDSimulator());
         this.register(new FPSBooster());
@@ -148,7 +148,7 @@ public class ModuleManager {
         this.register(new Freecam());
         this.register(new ChestESP());
         this.register(new Cape());
-                
+
         this.register(new Weather());
         this.register(new FakeLag());
         this.register(new AntiVanish());
@@ -163,7 +163,7 @@ public class ModuleManager {
         this.register(new NewChunks());
         this.register(new AntiCactus());
         this.register(new Auto32k());
-               
+
         this.register(new GamePlay());
         this.register(new ChatCleaner());
         this.register(new ChatFilter());
@@ -182,7 +182,7 @@ public class ModuleManager {
         this.register(new PortalGodMode());
         this.register(new DebugSpeed());
         this.register(new AutoReconnect());
-                 
+
         this.register(new AutoSprint());
         this.register(new NoFall());
         this.register(new Blink());
@@ -199,7 +199,7 @@ public class ModuleManager {
         this.register(new InvMove());
         this.register(new FastEat());
         this.register(new XCarry());
-               
+
         this.register(new AutoArmor());
         this.register(new AutoMLG());
         this.register(new AutoTools());
@@ -209,7 +209,7 @@ public class ModuleManager {
         this.register(new AutoPotion());
         this.register(new AutoSoup());
         this.register(new AutoGapple());
-                   
+
         this.register(new CorrectMovement());
         this.register(new ClickTP());
         this.register(new Speed());

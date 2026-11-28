@@ -40,20 +40,20 @@ public class Aimbot extends ModuleWithModuleSettings {
                                     if (entity instanceof ArmorStandEntity)
                                         continue;
                                     if (!this.getBooleanValueFromSettingName("Players") && entity instanceof PlayerEntity) {
-                                        
+
                                     } else if (entity instanceof PlayerEntity && Client.getInstance().botManager.isBot(entity)) {
-                                        
+
                                     } else if (!this.getBooleanValueFromSettingName("Invisible") && entity.isInvisible()) {
-                                        
+
                                     } else if (!this.getBooleanValueFromSettingName("Animals/Monsters") && !(entity instanceof PlayerEntity)) {
-                                        
+
                                     } else if (mc.player.getRidingEntity() != null && mc.player.getRidingEntity().equals(entity)) {
-                                        
+
                                     } else if (!entity.isInvulnerable()) {
                                         if (entity instanceof PlayerEntity
                                                 && CombatUtil.arePlayersOnSameTeam((PlayerEntity) entity)
                                                 && Client.getInstance().moduleManager.getModuleByClass(Teams.class).isEnabled()) {
-                                            
+
                                         } else if (target == null || mc.player.getDistance(entity) < mc.player.getDistance(target)) {
                                             target = entity;
                                         }

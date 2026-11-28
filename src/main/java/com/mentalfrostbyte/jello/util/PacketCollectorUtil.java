@@ -19,10 +19,10 @@ public class PacketCollectorUtil {
         };
 
         Set<Class<? extends IPacket>> allPackets = new HashSet<>(Set.of());
-                                               
-                                                                     
-                                                                          
-           
+
+
+
+
         try (ScanResult scanResult = new ClassGraph().acceptPackages("net.minecraft.network.play", "net.minecraft.network.play.server")
                 .scan()) {
 

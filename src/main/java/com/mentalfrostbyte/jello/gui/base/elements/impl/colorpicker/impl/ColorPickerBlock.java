@@ -64,8 +64,8 @@ public class ColorPickerBlock extends Element {
                 Color.HSBtoRGB(this.field21347, this.field21348, this.field21349),
                 partialTicks
         );
-                                                                                             
-                                         
+
+
         RenderUtil.method11428(
                 (float) this.getXA(),
                 (float) this.getYA(),

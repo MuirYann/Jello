@@ -107,8 +107,8 @@ public class AutoArmor extends Module {
             this.timer.start();
         }
 
-                                                                                                 
-                                                                           
+
+
         field23798 = false;
 
         this.updateElytraMode();
@@ -126,8 +126,8 @@ public class AutoArmor extends Module {
             this.fakeInventoryOpen = false;
         }
 
-                                                                                            
-                                                                                       
+
+
         if (InvManager.fakeInventoryOpen && !(mc.currentScreen instanceof InventoryScreen)) {
             return;
         }
@@ -139,8 +139,8 @@ public class AutoArmor extends Module {
             return;
         }
 
-                                                                                                 
-                                                                            
+
+
         if (this.fakeInventoryOpen) {
             InvManagerUtil.flushQueuedWindowClicks();
             mc.getConnection().sendPacket(new CCloseWindowPacket(mc.player.container.windowId));
@@ -164,13 +164,13 @@ public class AutoArmor extends Module {
         this.field23800 = mc.player.isJumping;
     }
 
-       
-                                                                                             
-                                                                                             
-       
+
+
+
+
     private boolean equipNextPiece(boolean fakeInv) {
-                                                                                          
-                                                                                              
+
+
         if (!mc.player.inventory.getItemStack().isEmpty()) {
             return false;
         }
@@ -193,7 +193,7 @@ public class AutoArmor extends Module {
             float bestScore = currentScore;
             boolean bestFromHotbar = false;
 
-                                                                                                     
+
             if (wantElytra && !currentElytra) {
                 for (int slot = 9; slot < 45; slot++) {
                     ItemStack candidate = mc.player.container.getSlot(slot).getStack();
@@ -231,7 +231,7 @@ public class AutoArmor extends Module {
                 continue;
             }
 
-                                                   
+
             if (currentElytra && wantElytra) {
                 continue;
             }
@@ -245,10 +245,10 @@ public class AutoArmor extends Module {
             }
 
             if (!current.isEmpty()) {
-                                                                                               
-                                                                                              
-                                                                                               
-                                                                           
+
+
+
+
                 this.pickupSwap(bestSlot, armorSlot);
                 this.timer.reset();
                 this.clickCount++;
@@ -256,7 +256,7 @@ public class AutoArmor extends Module {
             }
 
             if (bestFromHotbar) {
-                                                                                                      
+
                 this.pickupSwap(bestSlot, armorSlot);
             } else {
                 InvManagerUtil.clickSlot(mc.player.container.windowId, bestSlot, 0, ClickType.QUICK_MOVE, mc.player, true);
@@ -339,7 +339,7 @@ public class AutoArmor extends Module {
         return delay <= 0.0F || this.timer.getElapsedTime() >= (double) delay * 1000.0D;
     }
 
-                                                                                     
+
     @Deprecated
     public boolean method16618(EquipmentSlotType type) {
         for (int slot = 9; slot < 45; slot++) {

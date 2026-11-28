@@ -108,9 +108,9 @@ public class BlurEngine {
 
     public static void endBlur() {
         if (frameBuff != null) {
-                                                                                                 
-                                                                                              
-                                                                          
+
+
+
             GL11.glMatrixMode(GL11.GL_PROJECTION);
             GL11.glPushMatrix();
             GL11.glMatrixMode(GL11.GL_MODELVIEW);

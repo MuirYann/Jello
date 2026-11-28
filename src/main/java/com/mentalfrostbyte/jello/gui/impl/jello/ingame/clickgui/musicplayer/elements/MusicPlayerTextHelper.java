@@ -16,32 +16,32 @@ import java.awt.image.BufferedImage;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-   
-                                                                                
-      
-                                                                                   
-                                                                                
-                                                                                  
-      
-                                                                                   
-                                                                                  
-                                             
-   
+
+
+
+
+
+
+
+
+
+
+
 public final class MusicPlayerTextHelper {
 
-                                                      
+
     private static final Font TAB_AWT_FONT = pickCjkFont(14);
-                                                     
+
     private static final Font TAB_AWT_FONT_2X = pickCjkFont(28);
-                                                             
+
     private static final Font TITLE_AWT_FONT = pickCjkFont(25);
-                                                            
+
     private static final Font TITLE_AWT_FONT_2X = pickCjkFont(50);
 
-                                                                               
+
     private static final int MAX_CACHE_SIZE = 128;
 
-                                                                   
+
     private static final Map<String, CachedText> textCache =
             new LinkedHashMap<String, CachedText>(MAX_CACHE_SIZE, 0.75f, true) {
                 @Override
@@ -57,12 +57,12 @@ public final class MusicPlayerTextHelper {
     private MusicPlayerTextHelper() {
     }
 
-                                                                           
 
-       
-                                                                                 
-                                                                                        
-       
+
+
+
+
+
     public static boolean containsNonAscii(String text) {
         if (text == null) {
             return false;
@@ -75,17 +75,17 @@ public final class MusicPlayerTextHelper {
         return false;
     }
 
-       
-                                                                
-       
+
+
+
     public static void drawTabText(float x, float y, String text, int color,
                                    FontSizeAdjust widthAdjust, FontSizeAdjust heightAdjust) {
         drawText(TAB_AWT_FONT, TAB_AWT_FONT_2X, 14, x, y, text, color, widthAdjust, heightAdjust);
     }
 
-       
-                                                                               
-       
+
+
+
     public static float getTabTextWidth(String text) {
         if (text == null || text.isEmpty()) {
             return 0.0F;
@@ -103,15 +103,15 @@ public final class MusicPlayerTextHelper {
         return measureTextWidth(renderFont, text) * scale;
     }
 
-       
-                                                                        
-       
+
+
+
     public static void drawTitleText(float x, float y, String text, int color) {
         drawText(TITLE_AWT_FONT, TITLE_AWT_FONT_2X, 25, x, y, text, color,
                 FontSizeAdjust.NEGATE_AND_DIVIDE_BY_2, FontSizeAdjust.field14489);
     }
 
-                                                                           
+
 
     private static void drawText(Font font, Font hiResFont, int fontSize, float x, float y,
                                  String text, int color,
@@ -124,13 +124,13 @@ public final class MusicPlayerTextHelper {
         Font renderFont = useHiRes ? hiResFont : font;
         float scale = useHiRes ? 1.0F / GuiManager.scaleFactor : 1.0F;
 
-                                                
+
         String cacheKey = buildCacheKey(text, fontSize, useHiRes);
         CachedText cached = textCache.get(cacheKey);
         if (cached == null) {
             cached = renderToTexture(renderFont, text);
             if (cached == null) {
-                return;                                      
+                return;
             }
             textCache.put(cacheKey, cached);
         }
@@ -138,7 +138,7 @@ public final class MusicPlayerTextHelper {
         float displayWidth = cached.imgWidth * scale;
         float displayHeight = cached.imgHeight * scale;
 
-                                  
+
         float offsetX = switch (widthAdjust) {
             case NEGATE_AND_DIVIDE_BY_2 -> -displayWidth / 2.0F;
             case WIDTH_NEGATE -> -displayWidth;
@@ -153,10 +153,10 @@ public final class MusicPlayerTextHelper {
         float drawX = (float) Math.round(x + offsetX);
         float drawY = (float) Math.round(y + offsetY);
 
-                                                                                    
-                                                                                         
-                                                                                        
-                                                        
+
+
+
+
         RenderUtil.drawImage(drawX, drawY, displayWidth, displayHeight, cached.texture, color);
     }
 
@@ -174,12 +174,12 @@ public final class MusicPlayerTextHelper {
         return Math.max(textWidth + 2, 1);
     }
 
-       
-                                                                                   
-                                                          
-       
+
+
+
+
     private static CachedText renderToTexture(Font font, String text) {
-                        
+
         BufferedImage measure = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB);
         Graphics2D gMeasure = measure.createGraphics();
         gMeasure.setFont(font);
@@ -191,11 +191,11 @@ public final class MusicPlayerTextHelper {
         if (textWidth <= 0) textWidth = 1;
         if (textHeight <= 0) textHeight = 1;
 
-                                                                                 
+
         int imgW = textWidth + 2;
         int imgH = textHeight;
 
-                                                            
+
         BufferedImage image = new BufferedImage(imgW, imgH, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g2d = image.createGraphics();
         g2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -205,7 +205,7 @@ public final class MusicPlayerTextHelper {
         g2d.drawString(text, 0, fm.getAscent());
         g2d.dispose();
 
-                                                                                          
+
         Texture texture = SafeTextureUploader.upload(
                 "musictext_" + text.hashCode() + "_" + font.getSize(), image);
         if (texture == null) {
@@ -215,10 +215,10 @@ public final class MusicPlayerTextHelper {
         return new CachedText(texture, imgW, imgH);
     }
 
-       
-                                                                                   
-                                                                  
-       
+
+
+
+
     private static Font pickCjkFont(int size) {
         String[] candidates = {"Microsoft YaHei", "SimHei", "NSimSun", "Dialog"};
         GraphicsEnvironment ge = GraphicsEnvironment.getLocalGraphicsEnvironment();
@@ -231,11 +231,11 @@ public final class MusicPlayerTextHelper {
                 }
             }
         }
-                            
+
         return new Font(Font.SANS_SERIF, Font.PLAIN, size);
     }
 
-                                                                           
+
 
     private static final class CachedText {
         final Texture texture;
@@ -252,7 +252,7 @@ public final class MusicPlayerTextHelper {
             try {
                 texture.release();
             } catch (Exception ignored) {
-                                      
+
             }
         }
     }

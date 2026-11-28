@@ -17,7 +17,7 @@ public class UnfullPhase extends Module {
     public UnfullPhase() {
         super(ModuleCategory.MOVEMENT, "Unfull", "Weird Hypixel VClip for some blocks");
     }
-    
+
     @EventTarget
     public void onWalkingUpdate(EventUpdate event) {
         if (this.isEnabled()) {
@@ -34,7 +34,7 @@ public class UnfullPhase extends Module {
             }
         }
     }
-    
+
     @EventTarget
     public void onBlockCollision(EventBlockCollision event) {
         if (this.isEnabled()) {

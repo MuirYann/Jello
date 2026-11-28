@@ -59,7 +59,7 @@ public class Thumbnails {
                             imageUri = jpgFile.toURI().toString();
                         }
 
-                                                                                       
+
                         System.out.println(
                                 "Adding local track: " + fileName + ", Cover: " + (imageUri != null ? "Yes" : "No"));
                         YoutubeVideoData videoData = new YoutubeVideoData(audioUri, baseName, imageUri);
@@ -73,14 +73,14 @@ public class Thumbnails {
                 System.out.println("Music path is not a directory!");
             }
 
-                                                       
+
             this.loadBundledTracks();
             return;
         }
 
-                                    
-                                          
-                                          
+
+
+
         if (this.contentType == YoutubeContentType.NETEASE) {
             System.out.println("Loading Netease Cloud Music list: " + this.name);
             try {
@@ -100,7 +100,7 @@ public class Thumbnails {
                     tracks = NeteaseApiSearch.search(this.name, 30, 0);
                 }
 
-                                      
+
                 if (tracks.isEmpty() && ("netease_hot".equals(this.videoId) || "netease_new".equals(this.videoId))) {
                     String keyword = "netease_hot".equals(this.videoId) ? "热歌榜" : "新歌榜";
                     System.out.println("[Thumbnails] Playlist API returned empty, falling back to search: " + keyword);
@@ -108,13 +108,13 @@ public class Thumbnails {
                 }
 
                 for (NeteaseApiSearch.NeteaseTrack track : tracks) {
-                                                                       
-                                                            
+
+
                     String coverUrl = (track.coverUrl != null && !track.coverUrl.isEmpty())
                             ? normalizeCoverUrl(track.coverUrl)
                             : null;
-                                                      
-                                                             
+
+
                     YoutubeVideoData videoData = new YoutubeVideoData(
                             "netease://" + track.id,
                             track.getDisplayTitle(),
@@ -134,14 +134,14 @@ public class Thumbnails {
             return;
         }
 
-                                              
+
         System.out.println("Unsupported content type: " + this.contentType);
     }
 
     private void loadBundledTracks() {
         System.out.println("Scanning for bundled music in classpath resources...");
         try {
-                                               
+
             InputStream manifestStream = Thumbnails.class.getClassLoader()
                     .getResourceAsStream("bundled_music/manifest.txt");
             if (manifestStream == null) {
@@ -149,7 +149,7 @@ public class Thumbnails {
                 return;
             }
 
-                                                                              
+
             java.util.Properties manifest = new java.util.Properties();
             java.io.BufferedReader reader = new java.io.BufferedReader(
                     new java.io.InputStreamReader(manifestStream, java.nio.charset.StandardCharsets.UTF_8));
@@ -166,7 +166,7 @@ public class Thumbnails {
             reader.close();
             manifestStream.close();
 
-                                                         
+
             java.util.Set<String> baseNames = new java.util.LinkedHashSet<>();
             for (String key : manifest.stringPropertyNames()) {
                 if (key.endsWith(".mp3")) {
@@ -174,7 +174,7 @@ public class Thumbnails {
                 }
             }
 
-                                                                
+
             File tempDir = new File(System.getProperty("java.io.tmpdir"), "sigma_bundled_music");
             if (!tempDir.exists()) {
                 tempDir.mkdirs();
@@ -183,13 +183,13 @@ public class Thumbnails {
             for (String baseName : baseNames) {
                 String mp3Key = baseName + ".mp3";
                 String displayName = manifest.getProperty(mp3Key, mp3Key);
-                                                               
+
                 String title = displayName;
                 if (title.lastIndexOf('.') > 0) {
                     title = title.substring(0, title.lastIndexOf('.'));
                 }
 
-                                           
+
                 File tempMp3 = new File(tempDir, baseName + ".mp3");
                 if (!tempMp3.exists()) {
                     InputStream mp3Stream = Thumbnails.class.getClassLoader()
@@ -205,7 +205,7 @@ public class Thumbnails {
 
                 String audioUri = tempMp3.toURI().toString();
 
-                                            
+
                 String imageUri = null;
                 String pngKey = baseName + ".png";
                 InputStream pngStream = Thumbnails.class.getClassLoader()
@@ -220,7 +220,7 @@ public class Thumbnails {
                     pngStream.close();
                 }
 
-                                     
+
                 String lrcKey = baseName + ".lrc";
                 InputStream lrcStream = Thumbnails.class.getClassLoader()
                         .getResourceAsStream("bundled_music/" + lrcKey);
@@ -255,10 +255,10 @@ public class Thumbnails {
         }
     }
 
-       
-                                           
-                                      
-       
+
+
+
+
     private static String normalizeCoverUrl(String coverUrl) {
         if (coverUrl == null) return null;
         String normalized = coverUrl.trim();

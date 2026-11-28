@@ -135,14 +135,14 @@ public class RenderUtil implements MinecraftUtil {
         }
     }
 
-    /**
-     * Flat filled quad on the XZ plane at height {@code y}, spanning {@code [x0,x1]} by {@code [z0,z1]}. Drawn
-     * from both sides so it is readable from above and below; the caller owns depth/blend state.
-     */
-    /**
-     * Camera-facing progress bar. The right vector comes from the current view yaw, so the bar always faces the
-     * player instead of collapsing to a line when seen edge-on. {@code ratio} fills from the left edge.
-     */
+    
+
+
+
+    
+
+
+
     public static void fillBarBillboard(double cx, double cy, double cz, double halfW, double halfH,
                                         float ratio, int trackColor, int fillColor) {
         double yaw = Math.toRadians(Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getYaw());
@@ -358,22 +358,22 @@ public class RenderUtil implements MinecraftUtil {
         }
     }
 
-       
-                                                                                                
-                                                                                                    
-      
-                                              
-                                              
-                                                     
-                                                   
-                                                   
-       
-       
-                                                                                             
-                                                                                                
-                                                                                                  
-                                                        
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     public static float[] projectToPixels(float x, float y) {
         float[] projection = new float[16];
         float[] modelview = new float[16];
@@ -422,10 +422,10 @@ public class RenderUtil implements MinecraftUtil {
         drawRect(var0 + var8, var6 - var8, var4 - var8, var6, var11);
     }
 
-       
-                                                                                              
-                                                                                    
-       
+
+
+
+
     public static void startScissorPixels(int x, int y, int right, int bottom) {
         applyScissor(x, y, right, bottom);
     }
@@ -434,22 +434,22 @@ public class RenderUtil implements MinecraftUtil {
         startScissorPixels(x, y, right, bottom);
     }
 
-       
-                                                                                         
-                                                                                                 
-                                                                                                   
-      
-                                                                                                
-                                                                                                    
-      
-                                                           
-       
+
+
+
+
+
+
+
+
+
+
     public static boolean drawSampledBlur(int x, int y, int width, int height) {
         if (BlurEngine.frameBuff == null || width <= 0 || height <= 0) {
             return false;
         }
 
-                                                                                       
+
         BlurEngine.drawBlur(x, y, width, height);
 
         float[] cornerA = projectToPixels((float) x, (float) y);
@@ -473,10 +473,10 @@ public class RenderUtil implements MinecraftUtil {
                 width,
                 height,
                 (float) pixelX,
-                                                                                          
-                                                                                             
-                                                                                         
-                                                                                           
+
+
+
+
                 (float) (framebufferHeight - pixelY),
                 pixelWidth,
                 -pixelHeight,
@@ -533,9 +533,9 @@ public class RenderUtil implements MinecraftUtil {
 
     public static void startScissor(int x, int y, int width, int height, boolean scale) {
         if (!scale) {
-                                                                                             
-                                                                                             
-                                                                                      
+
+
+
             x = (int) ((float) x * GuiManager.scaleFactor);
             y = (int) ((float) y * GuiManager.scaleFactor);
             width = (int) ((float) width * GuiManager.scaleFactor);
@@ -575,7 +575,7 @@ public class RenderUtil implements MinecraftUtil {
         RenderSystem.enableBlend();
         RenderSystem.disableTexture();
 
-                                                       
+
         RenderSystem.blendFuncSeparate(
                 GlStateManager.SourceFactor.SRC_ALPHA,
                 GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
@@ -598,10 +598,10 @@ public class RenderUtil implements MinecraftUtil {
     }
 
 
-       
-                                                                                                 
-                                                                                                   
-       
+
+
+
+
     public static void drawHybridString(org.newdawn.slick.TrueTypeFont font, float x, float y, String text, int color) {
         if (text == null || text.isEmpty()) {
             return;
@@ -643,21 +643,21 @@ public class RenderUtil implements MinecraftUtil {
         drawImage(x, y, width, height, texture, color, tlX, tlY, siW, siH, true);
     }
 
-       
-                                                    
-      
-                                                                                   
-                                                                                   
-                                                     
-                                                      
-                                                       
-                                                                                        
-                                                                                                          
-                                                                                                          
-                                                         
-                                                          
-                                                                              
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     public static void drawImage(float x, float y, float width, float height, Texture texture, int color, float tlX, float tlY, float siW, float siH, boolean linearFiltering) {
         if (texture != null) {
             RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
@@ -1177,17 +1177,17 @@ public class RenderUtil implements MinecraftUtil {
         drawFilledArc(var0, var1, var2, var3, var4, var4, var5);
     }
 
-       
-                                                                                            
-      
-                                                                   
-                                                                   
-                                                               
-                                                             
-                                                          
-                                                        
-                                                             
-       
+
+
+
+
+
+
+
+
+
+
+
     public static void drawFilledArc(float x, float y, float startAngle, float endAngle, float hRadius, float vRadius, int color) {
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
@@ -1322,16 +1322,16 @@ public class RenderUtil implements MinecraftUtil {
         RenderSystem.enableTexture();
     }
 
-       
-                                                    
-      
-                                                          
-                                                          
-                                                           
-                                                           
-                                                           
-                                                             
-       
+
+
+
+
+
+
+
+
+
+
     public static void drawQuad(int x1, int y1, int x2, int y2, int color, int color2, int color3, int color4) {
         float a1 = (float) (color >> 24 & 0xFF) / 255.0F;
         float r1 = (float) (color >> 16 & 0xFF) / 255.0F;
@@ -1368,15 +1368,15 @@ public class RenderUtil implements MinecraftUtil {
         RenderSystem.enableTexture();
     }
 
-       
-                                                            
-      
-                                                                              
-                                                                              
-                                               
-                                                                  
-                                                                          
-       
+
+
+
+
+
+
+
+
+
     public static void renderCategoryBox(float x, float y, float size, int color, int outlineColor) {
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
@@ -1427,25 +1427,25 @@ public class RenderUtil implements MinecraftUtil {
         }
     }
 
-       
-                                                               
-                                                                                                  
-                                                                                    
-                                                                                
-          
-                                                    
-                                                   
-                                  
-                                  
-                                           
-                                                     
-                                    
-                                                                         
-          
-                                                                                  
-                                                                                        
-                                                                           
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     public static void initStencilBuffer() {
         GL11.glPushMatrix();
         resetDepthBuffer();
@@ -1459,21 +1459,21 @@ public class RenderUtil implements MinecraftUtil {
         stencilOpInProgress = true;
     }
 
-       
-                                                                           
-                                                                           
-                                                                       
-                                                             
-          
-                                                    
-                                                               
-                                   
-                                                                             
-                                                   
-          
-                                                                            
-                                                             
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
     public static void restorePreviousStencilBuffer() {
         GL11.glStencilMask(-1);
         GL11.glDisable(GL11.GL_STENCIL_TEST);
@@ -1571,15 +1571,15 @@ public class RenderUtil implements MinecraftUtil {
         FloatBuffer modelViewMatrix = BufferUtils.createFloatBuffer(16);
         FloatBuffer projectionMatrix = BufferUtils.createFloatBuffer(16);
 
-                                                       
+
         GL11.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, modelViewMatrix);
         GL11.glGetFloatv(GL11.GL_PROJECTION_MATRIX, projectionMatrix);
         GL11.glGetIntegerv(GL11.GL_VIEWPORT, viewport);
 
-                                                              
+
         boolean isSuccessful = projectToScreen((float) x, (float) y, (float) z, modelViewMatrix, projectionMatrix, viewport, screenCoords);
 
-                                                                             
+
         return !isSuccessful
                 ? null
                 : new double[]{
@@ -1606,24 +1606,24 @@ public class RenderUtil implements MinecraftUtil {
         float[] inVector = PlayerUtil.field24951;
         float[] outVector = PlayerUtil.field24952;
 
-                                                 
+
         inVector[0] = x;
         inVector[1] = y;
         inVector[2] = z;
         inVector[3] = 1.0F;
 
-                                                         
+
         transformVector(modelMatrix, inVector, outVector);
         transformVector(projectionMatrix, outVector, inVector);
 
-                                                                      
+
         if ((double) inVector[3] != 0.0) {
             inVector[3] = 1.0F / inVector[3] * 0.5F;
             inVector[0] = inVector[0] * inVector[3] + 0.5F;
             inVector[1] = inVector[1] * inVector[3] + 0.5F;
             inVector[2] = inVector[2] * inVector[3] + 0.5F;
 
-                                                           
+
             screenCoords.put(0, inVector[0] * (float) viewport.get(viewport.position() + 2) + (float) viewport.get(viewport.position()));
             screenCoords.put(1, inVector[1] * (float) viewport.get(viewport.position() + 3) + (float) viewport.get(viewport.position() + 1));
             screenCoords.put(2, inVector[2]);

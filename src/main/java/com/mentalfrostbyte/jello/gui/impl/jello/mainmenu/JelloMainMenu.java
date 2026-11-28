@@ -47,8 +47,8 @@ public class JelloMainMenu extends CustomGuiScreen {
         int var17 = 0;
         String prod = "© Sigma PROD - Command PROD";
         StringBuilder clientInfo = new StringBuilder().append("Jello for Sigma CN ");
-                                                                                              
-                                                                                          
+
+
         String versionRange = "1.8-1.21.11";
         this.addToList(
                 this.singleplayerButton = new MainMenuButton(

@@ -33,8 +33,8 @@ public class ChatFilter extends Module {
 
                             String firstChar = word.substring(0, 1);
                             String remainingChars = word.substring(1);
-                                                                       
-                                                                                 
+
+
                             modifiedMessage.append(firstChar).append(miniblox.currentValue ? "\\" : "\uf8ff").append(remainingChars);
                         } else {
                             modifiedMessage.append(word);

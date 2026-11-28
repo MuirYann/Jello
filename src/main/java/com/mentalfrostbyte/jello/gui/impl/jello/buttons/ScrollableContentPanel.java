@@ -53,10 +53,10 @@ public class ScrollableContentPanel extends AnimatedIconPanel {
       return this.scrollBar != null ? this.scrollBar.offset : 0;
    }
 
-      
-                                                                                             
-                                                
-      
+
+
+
+
    public int field21207 = 0;
 
    public CustomGuiScreen getButton() {

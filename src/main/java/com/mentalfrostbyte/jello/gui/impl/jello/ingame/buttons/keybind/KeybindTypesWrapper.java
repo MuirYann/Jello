@@ -1,6 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.keybind;
 
-                       
+
 public class KeybindTypesWrapper {
    public static final int[] values = new int[KeybindTypes.values().length];
 

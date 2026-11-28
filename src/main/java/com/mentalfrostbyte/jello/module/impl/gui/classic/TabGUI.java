@@ -274,12 +274,12 @@ public class TabGUI extends Module {
 
     public static KeyAction mapKeyToAction(int keyCode) {
         switch (keyCode) {
-            case 257:             
+            case 257:
                 return KeyAction.EnterKey;
-            case 258:           
-            case 259:                 
-            case 260:              
-            case 261:              
+            case 258:
+            case 259:
+            case 260:
+            case 261:
             default:
                 return null;
             case 262:

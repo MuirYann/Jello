@@ -18,13 +18,13 @@ import team.sdhq.eventBus.annotations.EventTarget;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Crystal blocker: caps the cells around you where a crystal could be placed right now, before the enemy does.
- *
- * <p>Port of Alien's {@code Face / BevelCev} passes. The {@code Burrow / Feet} passes are intentionally absent:
- * they only add blocks while the position is being mined by {@code PacketMine}, and duplicating that mining
- * bookkeeping here is worse than useless.</p>
- */
+
+
+
+
+
+
+
 public class Blocker extends Module {
 
     public static Blocker instance;

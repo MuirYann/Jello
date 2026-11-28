@@ -11,9 +11,9 @@ import com.mentalfrostbyte.jello.util.game.player.MovementUtil;
 import net.minecraft.potion.Effects;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-                                                           
+
 public class HypixelNewSpeed extends Module {
-                                              
+
     private int fallTicks;
 
     public HypixelNewSpeed() {

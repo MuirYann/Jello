@@ -20,12 +20,12 @@ import team.sdhq.eventBus.annotations.EventTarget;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Traps the enemy in obsidian: legs, chest ring, head cap, anti-step and the surrounding cells.
- *
- * <p>Port of Alien's {@code AutoTrap}. The {@code HeadMode} (anchor / web / concrete) selection is collapsed to
- * obsidian; the helper-face fallback and the {@code Extend} recursion are kept.</p>
- */
+
+
+
+
+
+
 public class AutoTrap extends Module {
 
     public static AutoTrap instance;
@@ -57,7 +57,7 @@ public class AutoTrap extends Module {
     private final List<BlockPos> trapList = new ArrayList<BlockPos>();
     private final List<BlockPos> placeList = new ArrayList<BlockPos>();
     private int progress;
-    /** Every cell this trap pass has tried to fill, so the bar can show how much of the cage is done. */
+
     private final List<BlockPos> planned = new ArrayList<BlockPos>();
     private BlockPos lastTrapPos;
 
@@ -138,12 +138,12 @@ public class AutoTrap extends Module {
         }
     }
 
-    /** Cells this trap pass planned, used by the 2D HUD bar. */
+
     public int plannedCells() {
         return this.planned.size();
     }
 
-    /** Planned cells that are already solid. */
+
     public int filledCells() {
         if (mc.world == null) {
             return 0;
@@ -275,7 +275,7 @@ public class AutoTrap extends Module {
         timer.reset();
     }
 
-    /** Nearest neighbour of {@code pos} that can be clicked to place into {@code pos}. */
+
     private BlockPos getHelper(BlockPos pos) {
         if (!helper.getCurrentValue()) {
             return null;

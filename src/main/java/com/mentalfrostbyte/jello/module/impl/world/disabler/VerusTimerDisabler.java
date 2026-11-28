@@ -26,7 +26,7 @@ public class VerusTimerDisabler extends Module {
     @EventTarget
     public void onSendPacket(EventSendPacket event) {
         if (mc.player == null) return;
-		                                                
+
 		if (event.packet instanceof CKeepAlivePacket) {
 			event.cancelled = true;
 		}
@@ -34,12 +34,12 @@ public class VerusTimerDisabler extends Module {
 			if (packet.getUid() % 30 != 0) event.cancelled = true;
 		}
 
-		                                                                     
+
 		if (event.packet instanceof CPlayerPacket packet) {
 			long currentTime = System.currentTimeMillis();
 			long MOVEMENT_THRESHOLD_MS = 38;
 			if (currentTime - lastPlayerPacketTime < MOVEMENT_THRESHOLD_MS) {
-				event.cancelled = true;                                                  
+				event.cancelled = true;
 				packets.add(packet);
 			}
 			lastPlayerPacketTime = currentTime;
@@ -53,7 +53,7 @@ public class VerusTimerDisabler extends Module {
         if (mc.player == null) return;
         for (IPacket<?> packet : packets)
 			mc.player.connection.getNetworkManager().sendNoEventPacket(packet);
-                                          
+
         packets.clear();
     }
 }

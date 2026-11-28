@@ -11,12 +11,12 @@ import java.util.concurrent.ThreadLocalRandom;
 public class RotationUtils {
     private static final Minecraft mc = Minecraft.getInstance();
 
-       
-                                                                                              
-                                                                                               
-                                                                                              
-                                                                                     
-       
+
+
+
+
+
+
     private static final double FACE_MARGIN_HORIZONTAL = 0.18;
     private static final double FACE_MARGIN_VERTICAL = 0.28;
 
@@ -228,27 +228,27 @@ public class RotationUtils {
         return calculateBoundingBoxPosition(var0, Vector3d.ZERO);
     }
 
-       
-                                                                                 
-       
+
+
+
     public static double getFaceMarginHorizontal(AxisAlignedBB var0) {
         return Math.min(FACE_MARGIN_HORIZONTAL, Math.min(var0.getXSize(), var0.getZSize()) * 0.30);
     }
 
-       
-                                                                                               
-       
+
+
+
     public static double getFaceMarginVertical(AxisAlignedBB var0) {
         return Math.min(FACE_MARGIN_VERTICAL, var0.getYSize() * 0.25);
     }
 
-       
-                                                                                              
-                                                                                            
-                                                                                              
-                                                                                          
-                                  
-       
+
+
+
+
+
+
+
     public static Vector3d calculateBoundingBoxPosition(AxisAlignedBB var0, Vector3d aimOffset) {
         double var1 = getFaceMarginHorizontal(var0);
         double var2 = getFaceMarginVertical(var0);
@@ -267,10 +267,10 @@ public class RotationUtils {
         return new Vector3d(var9, var10, var11);
     }
 
-       
-                                                                                            
-                                      
-       
+
+
+
+
     private static double clampInside(double value, double lo, double hi, double offset) {
         return Math.max(lo, Math.min(hi, value + offset));
     }
@@ -357,14 +357,14 @@ public class RotationUtils {
         double interiorMaxY = target.boundingBox.maxY - marginVertical;
         double interiorHeight = interiorMaxY - interiorMinY;
 
-                                                                                             
-                                                          
+
+
         double[] heights = new double[]{
                 target.getPosY() + target.getEyeHeight(),
                 interiorMinY + interiorHeight * 0.55,
                 interiorMinY + interiorHeight * 0.15};
 
-                                                                                        
+
         double adjustmentX = Math.max(0.0, target.boundingBox.getXSize() / 2.0 - marginHorizontal) * 0.75;
         double adjustmentZ = Math.max(0.0, target.boundingBox.getZSize() / 2.0 - marginHorizontal) * 0.75;
 

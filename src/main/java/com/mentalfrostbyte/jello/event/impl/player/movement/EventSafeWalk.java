@@ -24,7 +24,7 @@ public class EventSafeWalk extends CancellableEvent {
     }
 
     public enum Situation {
-        DEFAULT,                                      
+        DEFAULT,
         PLAYER,
         SAFE
     }

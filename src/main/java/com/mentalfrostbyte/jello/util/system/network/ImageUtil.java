@@ -272,10 +272,10 @@ public class ImageUtil {
         return bis;
     }
 
-       
-                                                                                                 
-                                       
-       
+
+
+
+
     public static BufferedImage resizeCover(BufferedImage image, int size) {
         return resizeCover(image, size, size);
     }

@@ -275,7 +275,7 @@ public class MainMenuScreen extends Screen {
     @Override
     public void keyPressed(int keyCode) {
         super.keyPressed(keyCode);
-        if (keyCode == 256) {             
+        if (keyCode == 256) {
             this.goOut();
         }
     }

@@ -30,7 +30,7 @@ public class JelloPortalScreen extends MultiplayerScreen {
     @Override
     public void init() {
         super.init();
-                            
+
         SliderPercentageOption versionSelector = new SliderPercentageOption(
                 "jello.portaloption",
                 0.0,
@@ -53,8 +53,8 @@ public class JelloPortalScreen extends MultiplayerScreen {
 
     @Override
     public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
-                                                                                                
-                                                                       
+
+
         super.render(matrices, mouseX, mouseY, delta);
         minecraft.fontRenderer.drawStringWithShadow(matrices, "Jello Portal:", (float) this.width / 2 - 30, 13,
                 RenderUtil.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.5F));
@@ -77,7 +77,7 @@ public class JelloPortalScreen extends MultiplayerScreen {
     private ProtocolVersion getVersion(int index) {
         List<ProtocolVersion> availableVersions = getAvailableVersions();
         if (index < 0 || index >= availableVersions.size()) {
-            return ProtocolInfo.R1_16_4.protocolVersion();                    
+            return ProtocolInfo.R1_16_4.protocolVersion();
         }
         return availableVersions.get(index);
     }

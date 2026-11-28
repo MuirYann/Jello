@@ -1,184 +1,184 @@
 package com.mentalfrostbyte.jello.util.system.math.vector;
 
-   
-                                                              
-   
+
+
+
 public class Vector2m {
-      
-                                     
-      
+
+
+
    public final double x;
 
-      
-                                     
-      
+
+
+
    public final double y;
 
-      
-                                                                     
-     
-                               
-                               
-      
+
+
+
+
+
+
    public Vector2m(double x, double y) {
       this.x = x;
       this.y = y;
    }
 
-      
-                                                                     
-     
-                               
-                               
-      
+
+
+
+
+
+
    public Vector2m(int x, int y) {
       this.x = x;
       this.y = y;
    }
 
-      
-                                                                     
-     
-                               
-                               
-      
+
+
+
+
+
+
    public Vector2m(float x, float y) {
       this.x = x;
       this.y = y;
    }
 
-      
-                                                            
-     
-                                        
-      
+
+
+
+
+
    public Vector2m(Vector2m from) {
       this.x = from.x;
       this.y = from.y;
    }
 
-      
-                                                          
-      
+
+
+
    public Vector2m() {
       this.x = 0.0;
       this.y = 0.0;
    }
 
-      
-                                              
-     
-                              
-      
+
+
+
+
+
    public double getX() {
       return this.x;
    }
 
-      
-                                                    
-     
-                                      
-      
+
+
+
+
+
    public int roundX() {
       return (int)Math.round(this.x);
    }
 
-      
-                                                                                                   
-     
-                                   
-                                                              
-      
+
+
+
+
+
+
    public Vector2m withX(double x) {
       return new Vector2m(x, this.y);
    }
 
-      
-                                                                                                   
-     
-                                   
-                                                              
-      
+
+
+
+
+
+
    public Vector2m withX(int x) {
       return new Vector2m(x, this.y);
    }
 
-      
-                                              
-     
-                              
-      
+
+
+
+
+
    public double getY() {
       return this.y;
    }
 
-      
-                                                    
-     
-                                      
-      
+
+
+
+
+
    public int roundY() {
       return (int)Math.round(this.y);
    }
 
-      
-                                                                                         
-     
-                                   
-                                                            
-      
+
+
+
+
+
+
    public Vector2m withY(double y) {
       return new Vector2m(this.x, y);
    }
 
-      
-                                                                                         
-     
-                                   
-                                                            
-      
+
+
+
+
+
+
    public Vector2m withY(int y) {
       return new Vector2m(this.x, y);
    }
 
-      
-                                                                          
-     
-                                 
-                                                             
-      
+
+
+
+
+
+
    public Vector2m add(Vector2m of) {
       return new Vector2m(this.x + of.x, this.y + of.y);
    }
 
-      
-                                                                                   
-     
-                                      
-                                      
-                                                                  
-      
+
+
+
+
+
+
+
    public Vector2m add(double x, double y) {
       return new Vector2m(this.x + x, this.y + y);
    }
 
-      
-                                                                                   
-     
-                                      
-                                      
-                                                                  
-      
+
+
+
+
+
+
+
    public Vector2m add(int x, int y) {
       return new Vector2m(this.x + (double)x, this.y + (double)y);
    }
 
-      
-                                                                           
-     
-                                         
-                                                                  
-      
+
+
+
+
+
+
    public Vector2m addAll(Vector2m... vectorsIn) {
       double x = this.x;
       double y = this.y;
@@ -191,44 +191,44 @@ public class Vector2m {
       return new Vector2m(x, y);
    }
 
-      
-                                                                             
-     
-                                       
-                                                                         
-      
+
+
+
+
+
+
    public Vector2m subtract(Vector2m vec) {
       return new Vector2m(this.x - vec.x, this.y - vec.y);
    }
 
-      
-                                                                                          
-     
-                                           
-                                           
-                                                                              
-      
+
+
+
+
+
+
+
    public Vector2m subtract(double x, double y) {
       return new Vector2m(this.x - x, this.y - y);
    }
 
-      
-                                                                                          
-     
-                                           
-                                           
-                                                                              
-      
+
+
+
+
+
+
+
    public Vector2m subtract(int x, int y) {
       return new Vector2m(this.x - (double)x, this.y - (double)y);
    }
 
-      
-                                                                              
-     
-                                              
-                                                                          
-      
+
+
+
+
+
+
    public Vector2m subtractAll(Vector2m... vectorsIn) {
       double x = this.x;
       double y = this.y;
@@ -241,44 +241,44 @@ public class Vector2m {
       return new Vector2m(x, y);
    }
 
-      
-                                                                            
-     
-                                          
-                                                                 
-      
+
+
+
+
+
+
    public Vector2m multiply(Vector2m vec) {
       return new Vector2m(this.x * vec.x, this.y * vec.y);
    }
 
-      
-                                                                                         
-     
-                                              
-                                              
-                                                                      
-      
+
+
+
+
+
+
+
    public Vector2m multiply(double x, double y) {
       return new Vector2m(this.x * x, this.y * y);
    }
 
-      
-                                                                                         
-     
-                                              
-                                              
-                                                                      
-      
+
+
+
+
+
+
+
    public Vector2m multiply(int x, int y) {
       return new Vector2m(this.x * (double)x, this.y * (double)y);
    }
 
-      
-                                                                             
-     
-                                                 
-                                                                  
-      
+
+
+
+
+
+
    public Vector2m multiplyAll(Vector2m... vectorsIn) {
       double x = this.x;
       double y = this.y;
@@ -291,122 +291,122 @@ public class Vector2m {
       return new Vector2m(x, y);
    }
 
-      
-                                                                        
-     
-                                                
-                               
-      
+
+
+
+
+
+
    public Vector2m scale(double scalar) {
       return new Vector2m(this.x * scalar, this.y * scalar);
    }
 
-      
-                                                                            
-     
-                                                   
-                                                       
-      
+
+
+
+
+
+
    public Vector2m multiply(float scalar) {
       return new Vector2m(this.x * (double)scalar, this.y * (double)scalar);
    }
 
-      
-                                                                            
-     
-                                                   
-                                                       
-      
+
+
+
+
+
+
    public Vector2m multiply(int scalar) {
       return new Vector2m(this.x * (double)scalar, this.y * (double)scalar);
    }
 
-      
-                                                                         
-     
-                                             
-                                                                  
-      
+
+
+
+
+
+
    public Vector2m divide(Vector2m vectorIn) {
       return new Vector2m(this.x / vectorIn.x, this.y / vectorIn.y);
    }
 
-      
-                                                                                      
-     
-                                            
-                                            
-                                                                       
-      
+
+
+
+
+
+
+
    public Vector2m divide(double x, double y) {
       return new Vector2m(this.x / x, this.y / y);
    }
 
-      
-                                                                                      
-     
-                                            
-                                            
-                                                                       
-      
+
+
+
+
+
+
+
    public Vector2m divide(int x, int y) {
       return new Vector2m(this.x / (double)x, this.y / (double)y);
    }
 
-      
-                                                                         
-     
-                                                 
-                                                        
-      
+
+
+
+
+
+
    public Vector2m divide(int scalar) {
       return new Vector2m(this.x / (double)scalar, this.y / (double)scalar);
    }
 
-      
-                                                                         
-     
-                                                 
-                                                        
-      
+
+
+
+
+
+
    public Vector2m divide(double scalar) {
       return new Vector2m(this.x / scalar, this.y / scalar);
    }
 
-      
-                                                                         
-     
-                                                 
-                                                        
-      
+
+
+
+
+
+
    public Vector2m divide(float scalar) {
       return new Vector2m(this.x / (double)scalar, this.y / (double)scalar);
    }
 
-      
-                                           
-     
-                                          
-      
+
+
+
+
+
    public double magnitude() {
       return Math.sqrt(this.x * this.x + this.y * this.y);
    }
 
-      
-                                                   
-     
-                                                  
 
-      
-                                                   
-     
-                                                           
-                                                                
-                                                                
-                                                                 
-                                                                 
-                                                               
-      
+
+
+
+
+
+
+
+
+
+
+
+
+
+
    public Vector2m rotateAroundPoint(double angleDegrees, double centerX, double centerZ, double offsetX, double offsetZ) {
       angleDegrees = Math.toRadians(angleDegrees);
       double centeredX = this.x - centerX;
@@ -415,10 +415,10 @@ public class Vector2m {
       double rotatedY = centeredX * Math.sin(angleDegrees) + centeredZ * Math.cos(angleDegrees);
       return new Vector2m(rotatedX + centerX + offsetX, rotatedY + centerZ + offsetZ);
    }
-      
-                                              
-                                                                                            
-      
+
+
+
+
    public boolean isProportionalTo(Vector2m vectorIn) {
       if (this.x == 0.0 && this.y == 0.0) {
          return true;
@@ -449,32 +449,32 @@ public class Vector2m {
       }
    }
 
-      
-                                                           
-      
+
+
+
    public Class8829 toClass8829() {
       return new Class8829(this);
    }
 
-      
-                                                                                         
-      
+
+
+
    public Vector3m toVec3() {
       return new Vector3m(this.x, 0.0, this.y);
    }
 
-      
-                                                       
-                                                          
-      
+
+
+
+
    public Vector3m toVec3(double y) {
       return new Vector3m(this.x, y, this.y);
    }
 
-      
-                                        
-                                          
-      
+
+
+
+
    @Override
    public boolean equals(Object to) {
       if (!(to instanceof Vector2m other)) {
@@ -484,36 +484,36 @@ public class Vector2m {
       }
    }
 
-      
-                                          
-      
+
+
+
    @Override
    public int hashCode() {
       return new Double(this.x).hashCode() >> 13 ^ new Double(this.y).hashCode();
    }
 
-      
-                                               
-      
+
+
+
    @Override
    public String toString() {
       return "(" + this.x + ", " + this.y + ")";
    }
 
-      
-                               
-                                
-                                                                  
-      
+
+
+
+
+
    public static Vector2m min(Vector2m a, Vector2m b) {
       return new Vector2m(Math.min(a.x, b.x), Math.min(a.y, b.y));
    }
 
-      
-                               
-                                
-                                                                  
-      
+
+
+
+
+
    public static Vector2m max(Vector2m a, Vector2m b) {
       return new Vector2m(Math.max(a.x, b.x), Math.max(a.y, b.y));
    }

@@ -162,10 +162,10 @@ public class Resources {
 
     public static InputStream readInputStream(String fileName) {
         try {
-                                                               
+
             String assetPath = "assets/minecraft/" + fileName;
 
-                                                                       
+
             InputStream resourceStream = Client.class.getClassLoader().getResourceAsStream(assetPath);
 
             if (resourceStream != null) {
@@ -216,10 +216,10 @@ public class Resources {
         }
     }
 
-       
-                                                                                               
-                                                                                                  
-       
+
+
+
+
     public static Texture getPanoramaPNG() {
         if (panoramaPNG == null) {
             panoramaPNG = createScaledAndProcessedTexture1(

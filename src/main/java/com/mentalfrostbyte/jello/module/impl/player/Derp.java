@@ -26,7 +26,7 @@ public class Derp extends Module {
     }
 
     @EventTarget
-    public void onUpdate(EventMotion event) {       
+    public void onUpdate(EventMotion event) {
         if (this.isEnabled() && event.isPre()) {
             if (this.getBooleanValueFromSettingName("Sneak")) {
                 if (this.releaseShift) {

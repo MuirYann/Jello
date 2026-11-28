@@ -17,14 +17,14 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * AutoPush: shoves a boxed-in enemy out of their hole with a piston fired by a redstone block.
- *
- * <p>Port of Alien's {@code AutoPush}. The multi-branch search (three offset rings, head-space check, power-first
- * ordering) is condensed to the core case: place the piston beside the target facing them, then fire it. The
- * piston's facing in 1.16.5 is derived from the placer's horizontal look, so a silent rotation aims the yaw
- * before the click and {@code clickBlock} is issued without an extra rotation.</p>
- */
+
+
+
+
+
+
+
+
 public class AutoPush extends Module {
 
     public static AutoPush instance;
@@ -150,7 +150,7 @@ public class AutoPush extends Module {
         return true;
     }
 
-    /** At least one horizontal neighbour of the target's feet is solid. */
+
     private boolean isBoxedIn(PlayerEntity enemy) {
         BlockPos feet = new BlockPos(enemy.getPosX(), enemy.getPosY(), enemy.getPosZ());
         for (Direction direction : Direction.Plane.HORIZONTAL) {
@@ -161,7 +161,7 @@ public class AutoPush extends Module {
         return false;
     }
 
-    /** Horizontal yaw that makes a freshly placed piston face {@code direction}. */
+
     private static float yawOf(Direction direction) {
         switch (direction) {
             case EAST:

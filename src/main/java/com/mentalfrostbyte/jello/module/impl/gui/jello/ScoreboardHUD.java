@@ -26,10 +26,10 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
-   
-                                                                                             
-                                                                   
-   
+
+
+
+
 public class ScoreboardHUD extends Module {
     private int blurX;
     private int blurY;
@@ -114,7 +114,7 @@ public class ScoreboardHUD extends Module {
 
         float guiScale = (float) mc.getMainWindow().getGuiScaleFactor();
         matrices.scale(guiScale, guiScale, 1.0F);
-                                                                                             
+
         if (ActiveMods.getCurrentScoreboardOffset() != 0) {
             matrices.translate(0.0F, (float) ActiveMods.getCurrentScoreboardOffset(), 0.0F);
         }

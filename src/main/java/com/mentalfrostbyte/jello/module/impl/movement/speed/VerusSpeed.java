@@ -16,15 +16,15 @@ import team.sdhq.eventBus.annotations.EventTarget;
 
 import java.util.Objects;
 
-   
-                                       
-   
+
+
+
 public class VerusSpeed extends Module {
     private final ModeSetting mode;
     private final NumberSetting<Float> damageBoostTime;
     private final NumberSetting<Double> timer;
     private final BooleanSetting doTimer;
-                                               
+
     public TimerUtil damageTimer = new TimerUtil();
     public VerusSpeed() {
         super(ModuleCategory.MOVEMENT, "Verus", "Speed for Verus.");

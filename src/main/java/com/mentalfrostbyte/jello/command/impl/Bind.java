@@ -89,7 +89,7 @@ public class Bind extends Command {
             }
         }
 
-        return -2;             
+        return -2;
     }
 
     public Module getModuleByName(String name) {
@@ -98,7 +98,7 @@ public class Bind extends Command {
         for (Module mod : Client.getInstance().moduleManager.getModuleMap().values()) {
             String modName = mod.getName()
                     .replaceAll("§.", "")
-                    .replaceAll("\\s+", "")     
+                    .replaceAll("\\s+", "")
                     .toLowerCase();
 
             if (modName.equals(input)) {

@@ -11,10 +11,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.URL;
 
-                                    
+
 public class NetworkUtil {
 
-                                        
+
     public static int getPlayerResponseTime() {
         for (NetworkPlayerInfo networkPlayer : Minecraft.getInstance().getConnection().getPlayerInfoMap()) {
             if (networkPlayer.getGameProfile().getId().equals(Minecraft.getInstance().player.getUniqueID()) && !Minecraft.getInstance().isIntegratedServerRunning()) {
@@ -27,17 +27,17 @@ public class NetworkUtil {
 
     public static boolean download(boolean finished) {
         if (!finished) {
-                                    
+
             Util.OS osType = Util.getOSType();
             if (osType == Util.OS.WINDOWS || osType == Util.OS.OSX || osType == Util.OS.LINUX) {
-                                                     
+
                 File musicDir = new File(Client.getInstance().file + "/music/");
                 if (!musicDir.exists() && !musicDir.mkdirs()) {
                     System.out.println("Failed to create music directory.");
                     return false;
                 }
 
-                                                          
+
                 String fileName = osType == Util.OS.WINDOWS ? "yt-dlp.exe"
                         : osType == Util.OS.LINUX ? "yt-dlp_linux"
                         : "yt-dlp_macos";
@@ -45,11 +45,11 @@ public class NetworkUtil {
                 File targetFile = new File(musicDir, fileName);
 
                 try {
-                                               
+
                     String urlString = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/" + fileName;
                     System.out.println("Downloading yt-dlp from: " + urlString);
 
-                                        
+
                     try (BufferedInputStream in = new BufferedInputStream(new URL(urlString).openStream());
                          FileOutputStream fileOutputStream = new FileOutputStream(targetFile)) {
                         byte[] dataBuffer = new byte[1024];
@@ -59,7 +59,7 @@ public class NetworkUtil {
                         }
                     }
 
-                                                   
+
                     finished = true;
                     System.out.println("Finished downloading yt-dlp to " + targetFile.getAbsolutePath());
                 } catch (IOException e) {

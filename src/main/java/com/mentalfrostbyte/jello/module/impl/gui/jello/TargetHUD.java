@@ -35,11 +35,11 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Random;
 
-   
-                                                                                          
-                                                                                             
-                                                                        
-   
+
+
+
+
+
 public class TargetHUD extends Module {
     private static final int CARD_W = 210;
     private static final int CARD_H = 62;
@@ -68,7 +68,7 @@ public class TargetHUD extends Module {
     private float cardY;
     private float renderScale = 1.0F;
     private boolean hasLayout;
-    /** Extra card height used by the 2D trap / anchor progress strip. */
+
     private int cardExtra;
 
     private float followScreenX;
@@ -169,9 +169,9 @@ public class TargetHUD extends Module {
             this.target = this.lastTarget;
         }
 
-                                                                                          
-                                                                                             
-                                                
+
+
+
         if (this.target == null && this.getBooleanValueFromSettingName("FollowTarget")
                 && this.lastTarget != null && this.lastTarget.isAlive()
                 && this.lastTarget != mc.player && this.lastTarget.getDistance(mc.player) <= 64.0F) {
@@ -259,12 +259,12 @@ public class TargetHUD extends Module {
         }
 
         float shakeX = this.shake > 0.0F ? (float) Math.sin(System.nanoTime() / 4_000_000.0D) * this.shake : 0.0F;
-                                                                                   
-                                                                                                  
+
+
         float slide = (1.0F - this.switchAnim) * ((float) (CARD_H + this.cardExtra) * this.renderScale + 8.0F);
         this.cardX = this.panelX + shakeX;
-                                                                                             
-                                                                                
+
+
         this.cardY = Math.max(0.0F, this.panelY - slide);
         this.hasLayout = true;
     }
@@ -345,7 +345,7 @@ public class TargetHUD extends Module {
         this.drawCombatProgress(alpha, shown);
     }
 
-    /** Height the card needs for the trap / anchor strip; zero when neither module owns this target. */
+
     private int progressHeight(LivingEntity shown) {
         if (shown == null) {
             return 0;
@@ -361,7 +361,7 @@ public class TargetHUD extends Module {
         return 0;
     }
 
-    /** 2D strip under the health bar: cage fill for AutoTrap, three-phase meter for AutoAnchor. */
+
     private void drawCombatProgress(int alpha, LivingEntity shown) {
         if (this.cardExtra <= 0) {
             return;
@@ -416,7 +416,7 @@ public class TargetHUD extends Module {
             return;
         }
 
-                                                                                      
+
         double mouseX = mc.mouseHelper.getMouseX();
         double mouseY = mc.mouseHelper.getMouseY();
         boolean down = GLFW.glfwGetMouseButton(mc.getMainWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
@@ -445,7 +445,7 @@ public class TargetHUD extends Module {
         this.wasMouseDown = down;
     }
 
-    /** Target of whichever crystal-family module currently owns one; null when none is active. */
+
     private LivingEntity crystalTarget(Minecraft mc) {
         PlayerEntity crystal = com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance != null
                 && com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.isEnabled()
@@ -474,7 +474,7 @@ public class TargetHUD extends Module {
         return this.alivePlayer(web, mc) ? web : null;
     }
 
-    /** Damage the crystal aura expects to deal to this target right now; 0 when it is not the crystal target. */
+
     private float crystalDamage(LivingEntity shown) {
         if (com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance == null
                 || !com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.isEnabled()

@@ -29,7 +29,7 @@ public class Module {
     public boolean enabled;
     public boolean allowed;
     private boolean hiddenFromClickGui = false;
-                                              
+
     private boolean availableOnClassic = true;
     private Module someMod = null;
 
@@ -278,7 +278,7 @@ public class Module {
         }
     }
 
-                                                                                                                 
+
     public boolean shouldNotifyToggle() {
         return true;
     }

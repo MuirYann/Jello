@@ -81,8 +81,8 @@ public class GuiManager {
     private Screen screen;
 
     public GuiManager() {
-                                                           
-                                                                                                  
+
+
         arrowCursor = GLFW.glfwCreateStandardCursor(GLFW.GLFW_ARROW_CURSOR);
         pointingHandCursor = GLFW.glfwCreateStandardCursor(GLFW.GLFW_POINTING_HAND_CURSOR);
         iBeamCursor = GLFW.glfwCreateStandardCursor(GLFW.GLFW_IBEAM_CURSOR);
@@ -158,9 +158,9 @@ public class GuiManager {
         screenToScreenName.put(SpotlightHolder.class, "Spotlight");
     }
 
-       
-                                                            
-    
+
+
+
     public void handleKeyEvent(int key, int action) {
         if (action == 1 || action == 2) {
             this.keysPressed.add(key);
@@ -283,7 +283,7 @@ public class GuiManager {
                 RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
                 AbstractGui.blit(new MatrixStack(), var3, var4, 0, 0, (int) 170.0F, (int) 104.0F, (int) 170.0F, (int) 104.0F);
 
-                               
+
                 RenderSystem.disableBlend();
             }
 

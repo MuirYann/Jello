@@ -4,10 +4,10 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.impl.others.ChatUtil;
 import net.minecraft.client.Minecraft;
 
-/**
- * Small, user-facing ToGo log.  Keep it intentionally cheap: no formatting
- * framework, no per-tick chat spam, only state transitions and route results.
- */
+
+
+
+
 public final class ToGoLog {
     private static boolean enabled = true;
 

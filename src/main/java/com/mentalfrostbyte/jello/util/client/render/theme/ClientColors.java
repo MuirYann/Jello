@@ -28,7 +28,7 @@ public enum ClientColors {
         this.color = color;
     }
 
-                                                                  
+
     public static void setDarkMode(boolean enabled) {
         darkMode = enabled;
     }
@@ -37,11 +37,11 @@ public enum ClientColors {
         return darkMode;
     }
 
-       
-                                                                                        
-                                                                                           
-                                                                       
-       
+
+
+
+
+
     public static int resolve(int color) {
         switch (color) {
             case 0xFF010101:
@@ -78,9 +78,9 @@ public enum ClientColors {
             return this.color;
         }
 
-                                                                                     
-                                                                                           
-                                                                      
+
+
+
         return switch (this) {
             case DEEP_TEAL -> 0xFFF1F2F5;
             case LIGHT_GREYISH_BLUE -> 0xFF14161A;

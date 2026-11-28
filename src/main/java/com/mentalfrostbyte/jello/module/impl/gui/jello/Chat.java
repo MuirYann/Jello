@@ -6,15 +6,15 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 
-   
-                                                                     
-  
-                                                                                              
-                                                                                                
-                                                                                               
-                                                                                                
-                   
-   
+
+
+
+
+
+
+
+
+
 public class Chat extends Module {
     private static Chat instance;
 
@@ -39,9 +39,9 @@ public class Chat extends Module {
         instance = this;
     }
 
-       
-                                                                                               
-       
+
+
+
     public static Chat getInstance() {
         if (Client.getInstance().moduleManager != null) {
             Module module = Client.getInstance().moduleManager.getModuleByClass(Chat.class);

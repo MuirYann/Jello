@@ -8,10 +8,10 @@ import com.mentalfrostbyte.jello.managers.util.command.ChatCommandExecutor;
 import com.mentalfrostbyte.jello.managers.util.command.CommandException;
 import net.minecraft.client.Minecraft;
 
-   
-                                                                                           
-                                                    
-   
+
+
+
+
 public class BackSwitchMenu extends Command {
     public BackSwitchMenu() {
         super("backswitchmenu", "Open the client switch menu");
@@ -24,7 +24,7 @@ public class BackSwitchMenu extends Command {
         }
 
         Minecraft minecraft = Minecraft.getInstance();
-                                                                                         
+
         if (minecraft.currentScreen != null) {
             minecraft.displayGuiScreen(null);
         }

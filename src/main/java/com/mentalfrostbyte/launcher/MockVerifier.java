@@ -1,7 +1,7 @@
-  
-                                                                                     
-                                                                                
-   
+
+
+
+
 package com.mentalfrostbyte.launcher;
 
 import javax.swing.*;

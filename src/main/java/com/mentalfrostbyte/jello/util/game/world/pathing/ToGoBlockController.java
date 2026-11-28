@@ -12,14 +12,14 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.RayTraceResult;
 
-/**
- * Small, self-contained walk helpers for ToGo.
- *
- * <p>These actions are deliberately "vanilla actions": mine the block in the
- * way with the player controller and place a block with BlockFly's already
- * existing placement helper.  No packet spoofing or reach changes are added
- * here; bypass quality remains the caller's responsibility.</p>
- */
+
+
+
+
+
+
+
+
 public final class ToGoBlockController {
     private static final Minecraft mc = Minecraft.getInstance();
 

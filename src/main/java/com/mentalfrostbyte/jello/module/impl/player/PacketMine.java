@@ -47,41 +47,41 @@ import team.sdhq.eventBus.annotations.EventTarget;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Packet-driven block mining for 1.16.5.
- *
- * <h2>What the server actually does</h2>
- * ({@code server/management/PlayerInteractionManager}, read line by line)</p>
- * <ul>
- *   <li>{@code START_DESTROY_BLOCK}: records {@code destroyPos} and {@code initialDamage = ticks}. If another
- *       position is currently being destroyed the server aborts that one, so a stray START anywhere else kills
- *       the progress of the real target.</li>
- *   <li>Every tick while {@code isDestroyingBlock}: progress {@code = relativeHardness * (ticks - initialDamage + 1)}.
- *       At {@code >= 1.0} the block breaks by itself. Nothing has to be sent for that.</li>
- *   <li>{@code STOP_DESTROY_BLOCK}: if the same {@code destroyPos} and progress {@code >= 0.7} the block breaks
- *       immediately, otherwise it is parked in {@code receivedFinishDiggingPacket} and re-checked next tick. Either
- *       way the tool that counts is the one held <b>when the server processes the STOP</b>.</li>
- *   <li>Range: the position has to be within 6 blocks of {@code feet + 1.5}, not of the eyes.</li>
- * </ul>
- *
- * <p>Consequences implemented below: the timer measures progress in server ticks, not wall-clock ms; the tool swap
- * wraps the STOP packet; the "second position" of {@code DoubleBreak} is the same position as the first one (so the
- * server keeps its progress instead of aborting it); and the range check mirrors the server formula.</p>
- */
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class PacketMine extends Module {
 
     public static PacketMine instance;
 
-    /** Position currently being mined, exposed for Surround / Burrow / AutoCity and the HUD. */
+    
     public static BlockPos breakPos;
-    /** 0..1 server-side progress estimate, refreshed every tick. */
+    
     public static double progress;
-    /** Ticks the server has counted since START. */
+    
     public static int elapsedTicks;
 
-    /** Progress at which the server breaks a block on a STOP packet. */
+    
     private static final float STOP_THRESHOLD = 0.7F;
-    /** Progress at which the server breaks a block without any packet. */
+    
     private static final float AUTO_BREAK = 1.0F;
 
     private static final List<Block> GOD_BLOCKS = Arrays.asList(
@@ -89,7 +89,7 @@ public class PacketMine extends Module {
             Blocks.REPEATING_COMMAND_BLOCK, Blocks.END_PORTAL, Blocks.NETHER_PORTAL, Blocks.END_PORTAL_FRAME,
             Blocks.WATER, Blocks.LAVA);
 
-    // ------------------------------------------------------------------ settings
+
 
     private final NumberSetting<Float> delay;
     private final NumberSetting<Float> damage;
@@ -127,24 +127,24 @@ public class PacketMine extends Module {
     private final BooleanSetting renderBar;
     private final ColorSetting barColor;
 
-    // ------------------------------------------------------------------ state
+
 
     private final Chronometer placeTimer = new Chronometer();
 
-    /** true between our START and the moment the break is confirmed (or given up). */
+    
     private boolean mining;
-    /** Creative-mode auto-off is deferred one tick so we never unregister inside the event dispatch. */
+    
     private boolean pendingDisable;
-    /** set when our own packets are on the wire so the interceptor ignores them. */
+    
     private boolean selfPacket;
-    /** a STOP was sent and the server has not confirmed the break yet. */
+    
     private boolean awaitingConfirm;
     private int breakNumber;
     private int lastSlot = -1;
     private int ticksAtStart;
-    /** tick of the last confirmed break, -1 when none happened in this world. Drives the Delay setting. */
+    
     private int lastBreakTick = -1;
-    /** progress per server tick for the best tool, fixed at START. */
+    
     private float perTick;
 
     public PacketMine() {
@@ -190,7 +190,7 @@ public class PacketMine extends Module {
         instance = this;
     }
 
-    // ------------------------------------------------------------------ public api for other modules
+
 
     public static BlockPos getBreakPos() {
         return breakPos;
@@ -204,12 +204,12 @@ public class PacketMine extends Module {
         return pos != null && pos.equals(breakPos);
     }
 
-    /** Whether a STOP has been sent and the server has not answered yet. */
+    
     public boolean isAwaitingConfirm() {
         return this.awaitingConfirm;
     }
 
-    /** Same as the server: distance from the feet + 1.5, limit 6. */
+    
     public static boolean inServerRange(BlockPos pos) {
         if (mc.player == null || pos == null) {
             return false;
@@ -231,7 +231,7 @@ public class PacketMine extends Module {
         return dx * dx + dy * dy + dz * dz <= limit * limit;
     }
 
-    // ------------------------------------------------------------------ events
+
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
@@ -244,8 +244,8 @@ public class PacketMine extends Module {
             this.reset();
             return;
         }
-        // Packet mining is meaningless (and rejected) in creative; turn the module off instead of silently
-        // spinning on a break that the server will never confirm.
+
+
         if (mc.player.abilities.isCreativeMode) {
             this.reset();
             this.pendingDisable = true;
@@ -272,7 +272,7 @@ public class PacketMine extends Module {
             return;
         }
 
-        // The block is gone on the client: the server broke it. Everything after this is bookkeeping.
+
         if (this.isAir(breakPos)) {
             this.onBroken();
             return;
@@ -280,7 +280,7 @@ public class PacketMine extends Module {
 
         if (this.mining) {
             elapsedTicks = TickCounter.ticks() - this.ticksAtStart;
-            // +1 mirrors the server formula: progress = hardness * (ticks - initialDamage + 1)
+
             progress = Math.min(1.0D, (double) (this.perTick * (float) (elapsedTicks + 1)));
 
             if (this.usingPause.getCurrentValue() && mc.player.isHandActive()) {
@@ -292,7 +292,7 @@ public class PacketMine extends Module {
             return;
         }
 
-        // Not mining yet: wait for the delay after the previous break, then START.
+
         if (this.lastBreakTick >= 0
                 && TickCounter.ticks() - this.lastBreakTick < (int) (float) this.delay.getCurrentValue()) {
             return;
@@ -303,10 +303,10 @@ public class PacketMine extends Module {
         this.start();
     }
 
-    /**
-     * Takes over vanilla mining. The player's own START is turned into a target change; the original packet never
-     * leaves, so the server only ever sees our schedule.
-     */
+    
+
+
+
     @EventTarget
     public void onSendPacket(EventSendPacket event) {
         if (!this.isEnabled() || this.selfPacket || mc.player == null || mc.world == null
@@ -322,8 +322,8 @@ public class PacketMine extends Module {
 
             if (action == CPlayerDiggingPacket.Action.START_DESTROY_BLOCK) {
                 event.cancelled = true;
-                // Undo the local prediction the controller already made, otherwise it keeps sending its own
-                // dig packets and breaks the block on the client only.
+
+
                 PlayerController.isHittingBlock = false;
                 PlayerController.curBlockDamageMP = 0.0F;
                 this.mine(dig.getPosition());
@@ -349,11 +349,11 @@ public class PacketMine extends Module {
         }
     }
 
-    /**
-     * The server answers every dig packet with {@code SPlayerDiggingPacket}. {@code wasSuccessful()} only means
-     * "the packet was accepted", never "the block broke": the START itself is echoed back as successful. A failed
-     * echo means the server refused the position (range, protection, lag), so the attempt is dead.
-     */
+    
+
+
+
+
     @EventTarget
     public void onReceivePacket(EventReceivePacket event) {
         if (!this.isEnabled() || breakPos == null || mc.world == null) {
@@ -375,9 +375,9 @@ public class PacketMine extends Module {
         }
     }
 
-    // ------------------------------------------------------------------ target control
 
-    /** Entry point for other modules. Validates the position the same way a manual click would be. */
+
+    
     public void mine(BlockPos pos) {
         if (mc.player == null || mc.world == null || pos == null) {
             return;
@@ -416,8 +416,8 @@ public class PacketMine extends Module {
         this.breakNumber = 0;
         elapsedTicks = 0;
         progress = 0.0D;
-        // Do not start here: the next EventUpdate goes through the same gates (delay, onlyGround, fov) as a
-        // target set by a module, so manual clicks and module targets cannot diverge in behaviour.
+
+
     }
 
     private void start() {
@@ -444,7 +444,7 @@ public class PacketMine extends Module {
                 : mc.player.inventory.getStackInSlot(tool);
         this.perTick = relativeHardness(mc.world.getBlockState(breakPos), stack);
         if (this.perTick <= 0.0F) {
-            // Unbreakable with the current tools. Do not start at all.
+
             this.abandon();
             return;
         }
@@ -455,7 +455,7 @@ public class PacketMine extends Module {
         this.mining = true;
         this.awaitingConfirm = false;
 
-        // Rotation packet goes right before the dig packet; the live view is not touched (silent).
+
         if (this.startRotate.getCurrentValue()) {
             Rotations.look(breakPos, side);
         }
@@ -466,8 +466,8 @@ public class PacketMine extends Module {
             this.sendDig(CPlayerDiggingPacket.Action.STOP_DESTROY_BLOCK, breakPos, side);
             this.sendDig(CPlayerDiggingPacket.Action.START_DESTROY_BLOCK, breakPos, side);
         } else if (this.doubleBreak.getCurrentValue()) {
-            // Same position twice: the second START re-arms the server timer with a fresh initialDamage, which is
-            // what the reference client calls "double break". A different position would abort the real one.
+
+
             this.sendDig(CPlayerDiggingPacket.Action.START_DESTROY_BLOCK, breakPos, side);
             this.sendDig(CPlayerDiggingPacket.Action.STOP_DESTROY_BLOCK, breakPos, side);
             this.sendDig(CPlayerDiggingPacket.Action.START_DESTROY_BLOCK, breakPos, side);
@@ -480,12 +480,12 @@ public class PacketMine extends Module {
         }
 
         if (this.instant.getCurrentValue()) {
-            // Insta-mine: the server breaks on the first tick if hardness * 1 >= 1, so STOP right away.
+
             this.finish(side);
         }
     }
 
-    /** Called every tick while mining. Decides whether it is time for the STOP packet. */
+    
     private void tryFinish() {
         float target = this.instant.getCurrentValue() ? STOP_THRESHOLD : (float) this.damage.getCurrentValue();
 
@@ -495,8 +495,8 @@ public class PacketMine extends Module {
             return;
         }
 
-        // Below the threshold the server only keeps the progress if it keeps receiving packets; re-send START
-        // every tick so a lost packet does not stall the dig. StopPacket off = trust the server timer.
+
+
         if (this.stopPacket.getCurrentValue() && this.awaitingConfirm) {
             if (this.endRotate.getCurrentValue()) {
                 Rotations.look(breakPos, this.lastSide());
@@ -510,7 +510,7 @@ public class PacketMine extends Module {
         return side == null ? Direction.UP : side;
     }
 
-    /** Swap to the best tool, send STOP, swap back. The tool held at STOP time is the one the server uses. */
+    
     private void finish(Direction side) {
         if (!this.mining) {
             return;
@@ -523,7 +523,7 @@ public class PacketMine extends Module {
             swapped = this.swapTo(tool, hotbar);
         }
 
-        // Rotation right before the STOP so the server resolves it against the target, silent either way.
+
         if (this.endRotate.getCurrentValue()) {
             Rotations.look(breakPos, side);
         }
@@ -537,7 +537,7 @@ public class PacketMine extends Module {
         this.awaitingConfirm = true;
     }
 
-    // ------------------------------------------------------------------ confirmation
+
 
     private void onBroken() {
         BlockPos pos = breakPos;
@@ -560,7 +560,7 @@ public class PacketMine extends Module {
         breakPos = null;
     }
 
-    /** Drop the current target without counting it as a break. */
+    
     private void abandon() {
         this.mining = false;
         this.awaitingConfirm = false;
@@ -575,7 +575,7 @@ public class PacketMine extends Module {
         this.lastBreakTick = -1;
     }
 
-    // ------------------------------------------------------------------ crystal
+
 
     private boolean shouldCrystal(BlockPos pos) {
         return this.crystal.getCurrentValue()
@@ -643,7 +643,7 @@ public class PacketMine extends Module {
         return BlockPlace.canPlaceCrystal(crystalPos) && noEntity(crystalPos, ignoreItem);
     }
 
-    /** Same box the vanilla item uses: one block wide, two blocks tall. */
+    
     public static boolean noEntity(BlockPos pos, boolean ignoreItem) {
         AxisAlignedBB box = new AxisAlignedBB(
                 pos.getX(), pos.getY(), pos.getZ(),
@@ -658,7 +658,7 @@ public class PacketMine extends Module {
         return true;
     }
 
-    /** Alien's "head block": the block that sits at the player's own head level. */
+    
     public static boolean isHeadBlock(BlockPos pos) {
         if (pos == null || mc.player == null) {
             return false;
@@ -666,9 +666,9 @@ public class PacketMine extends Module {
         return pos.equals(new BlockPos(mc.player.getPosX(), mc.player.getPosY() + 1.0D, mc.player.getPosZ()));
     }
 
-    // ------------------------------------------------------------------ inventory
 
-    /** Inventory slot 0..35 of the first stack holding {@code item}, or -1. */
+
+    
     private int findItem(net.minecraft.item.Item item) {
         for (int slot = 0; slot < 36; slot++) {
             ItemStack stack = mc.player.inventory.getStackInSlot(slot);
@@ -679,7 +679,7 @@ public class PacketMine extends Module {
         return -1;
     }
 
-    /** Inventory slot 0..35 of the first stack of {@code block}, or -1. */
+    
     private int findBlock(Block block) {
         for (int slot = 0; slot < 36; slot++) {
             ItemStack stack = mc.player.inventory.getStackInSlot(slot);
@@ -691,7 +691,7 @@ public class PacketMine extends Module {
         return -1;
     }
 
-    /** Best tool as an inventory slot 0..35, or -1 if nothing beats the bare hand. */
+    
     private int getToolSlot(BlockPos pos) {
         BlockState state = mc.world.getBlockState(pos);
         int limit = this.hotbarSwap.getCurrentValue() ? 9 : 36;
@@ -712,7 +712,7 @@ public class PacketMine extends Module {
         return best;
     }
 
-    /** @param slot inventory slot 0..35 */
+    
     private boolean swapTo(int slot, int hotbar) {
         this.selfPacket = true;
         try {
@@ -743,15 +743,15 @@ public class PacketMine extends Module {
         }
     }
 
-    // ------------------------------------------------------------------ maths
 
-    /**
-     * Progress the server books per tick for this block and this stack: the vanilla
-     * {@code getPlayerRelativeBlockHardness} divided by the {@code * 10} the client controller applies, i.e. the
-     * exact value the server multiplies {@code (ticks - initialDamage + 1)} with.
-     */
+
+    
+
+
+
+
     public static float relativeHardness(BlockState state, ItemStack stack) {
-        // Hardness is a property of the state, but pass the real position in case a block overrides the lookup.
+
         BlockPos pos = breakPos == null ? BlockPos.ZERO : breakPos;
         float hardness = state.getBlockHardness(mc.world, pos);
         if (hardness < 0.0F) {
@@ -769,7 +769,7 @@ public class PacketMine extends Module {
         return perTick <= 0.0F ? 0.0F : perTick;
     }
 
-    /** Vanilla {@code PlayerEntity#getDigSpeed} for an arbitrary stack instead of the held one. */
+    
     private static float digSpeed(BlockState state, ItemStack stack) {
         float speed = stack.isEmpty() ? 1.0F : stack.getDestroySpeed(state);
 
@@ -812,9 +812,9 @@ public class PacketMine extends Module {
         return speed;
     }
 
-    // ------------------------------------------------------------------ fov
 
-    /** Target gate for OnlyLooking. Compares against the real view, since the view is never spoofed. */
+
+    
     private static boolean inFov(BlockPos pos, float limit) {
         Vector3d eye = mc.player.getEyePosition(1.0F);
         float[] target = Rotations.toRotation(eye, BlockPlace.center(pos));
@@ -823,7 +823,7 @@ public class PacketMine extends Module {
         return yawDelta <= limit && pitchDelta <= limit;
     }
 
-    // ------------------------------------------------------------------ render
+
 
     @EventTarget
     public void onRender3D(EventRender3D event) {
@@ -855,7 +855,7 @@ public class PacketMine extends Module {
         }
 
         if (bar) {
-            // Flat bar hovering above the block, readable from any angle: track plus fill on the XZ plane.
+
             float pct = MathHelper.clamp((float) progress, 0.0F, 1.0F);
             double barY = y + 1.08D;
             double z0 = z + 0.42D;
@@ -876,14 +876,14 @@ public class PacketMine extends Module {
         GL11.glPopMatrix();
     }
 
-    // ------------------------------------------------------------------ small helpers
+
 
     private boolean isAir(BlockPos pos) {
         BlockState state = mc.world.getBlockState(pos);
         if (state.isAir()) {
             return true;
         }
-        // Alien's quirk: fire with a crystal inside counts as air so the dig does not restart on the fire block.
+
         return state.getBlock() == Blocks.FIRE && BlockPlace.hasCrystal(pos);
     }
 

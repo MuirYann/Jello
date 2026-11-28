@@ -458,27 +458,27 @@ public class AltManagerScreen extends Screen {
         return Minecraft.getInstance().getMainWindow().getHeight() / 12 + 280 + Minecraft.getInstance().getMainWindow().getHeight() / 12;
     }
 
-                            
+
     public static ScrollableContentPanel method13382(AltManagerScreen instance) {
         return instance.alts;
     }
 
-                            
+
     public static ScrollableContentPanel method13383(AltManagerScreen instance, ScrollableContentPanel var1) {
         return instance.alts = var1;
     }
 
-                            
+
     public static float method13384(AltManagerScreen instance) {
         return instance.field21014;
     }
 
-                            
+
     public static int getTitleOffset(AltManagerScreen instance) {
         return instance.titleOffset;
     }
 
-                            
+
     public static void method13386(AltManagerScreen instance, Account var1, boolean var2) {
         instance.method13360(var1, var2);
     }

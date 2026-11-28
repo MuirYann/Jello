@@ -15,10 +15,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screen.MainMenuHolder;
 import org.newdawn.slick.opengl.Texture;
 
-   
-                                                                                            
-                                                                                        
-   
+
+
+
+
 public class MiniMusicPlayerScreen extends Screen {
     private static final int PANEL_WIDTH = 420;
     private static final int PANEL_HEIGHT = 128;

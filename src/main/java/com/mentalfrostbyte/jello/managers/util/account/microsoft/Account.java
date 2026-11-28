@@ -197,7 +197,7 @@ public class Account {
 
     public Texture setHeadTexture() {
         if (this.head == null) {
-            this.head = Resources.head; 
+            this.head = Resources.head;
             new Thread(() -> {
                 String identifier = (this.password == null || this.password.isEmpty()) ? getName() : getFormattedUUID();
                 BufferedImage bufferedImage = ImageUtil.loadBufferedImageFromURL("https://mc-heads.net/avatar/" + identifier + "/100");
@@ -350,9 +350,9 @@ public class Account {
         return sanitized;
     }
 
-       
-                                                   
-       
+
+
+
     public static String fixUUID(String uuidString) {
         return uuidString.replaceFirst(
                 "(\\p{XDigit}{8})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}{4})(\\p{XDigit}+)",

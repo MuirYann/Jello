@@ -17,18 +17,18 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-   
-                                                  
-  
-                                                                                                   
-                                                                                              
-                                                                                                
-                                                                                                    
-                                      
-  
-                                                                                                    
-                                                                
-   
+
+
+
+
+
+
+
+
+
+
+
+
 public final class SigmaFont {
     private static final float SUPERSAMPLE = 2.0F;
     private static final int MAX_CACHE = 512;
@@ -137,7 +137,7 @@ public final class SigmaFont {
         RenderUtil.drawImage(x, y, width, height, entry.texture, tint);
     }
 
-                                                                                     
+
     public static void drawBottomAligned(String text, float x, float bottomY, int size, int color) {
         draw(text, x, bottomY - height(size), size, color);
     }

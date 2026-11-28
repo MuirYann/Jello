@@ -17,18 +17,18 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * AutoWeb: fills the target's feet, body and lower cell with cobwebs.
- *
- * <p>Port of Alien's {@code AutoWeb}. The 3x3 offset lattice (0 / +offset / -offset on X and Z) is kept, as is
- * the web counter that stops at {@code MaxWebs}. The only shape change is that the silent rotation lives in
- * {@link BlockPlace#place} instead of a separate LookAtEvent.</p>
- */
+
+
+
+
+
+
+
 public class AutoWeb extends Module {
 
     public static AutoWeb instance;
 
-    /** Last enemy this pass placed against, exposed for TargetHUD. */
+
     public static net.minecraft.entity.player.PlayerEntity hudTarget;
 
     private final NumberSetting<Float> placeDelay;
@@ -98,8 +98,8 @@ public class AutoWeb extends Module {
 
             int webs = countWebs(enemy, base, offsetValue);
 
-            // Leg cell first: the target stands inside it, so a single web pins them immediately. The old code
-            // targeted y - 0.8, which is the solid floor block they stand on and can never be replaced.
+
+
             if (down.getCurrentValue() && placeWeb(new BlockPos(base.x, base.y, base.z))) {
                 webs++;
             }
@@ -117,7 +117,7 @@ public class AutoWeb extends Module {
         }
     }
 
-    /** Number of existing cobwebs already overlapping the target's cell lattice. */
+
     private int countWebs(PlayerEntity target, Vector3d base, float offsetValue) {
         int webs = 0;
         for (float x : new float[]{0.0F, offsetValue, -offsetValue}) {
@@ -159,8 +159,8 @@ public class AutoWeb extends Module {
         if (!mc.world.getBlockState(pos).getMaterial().isReplaceable()) {
             return false;
         }
-        // Entity overlap is deliberately not checked: a cobweb in the cell the target occupies is exactly the
-        // point, and vanilla accepts that placement.
+
+
         if (mc.player.getEyePosition(1.0F).distanceTo(BlockPlace.center(pos)) > placeRange.getCurrentValue()) {
             return false;
         }

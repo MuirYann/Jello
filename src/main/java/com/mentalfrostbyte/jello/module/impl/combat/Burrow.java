@@ -24,15 +24,15 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Burrow: seals the player's own feet cell with obsidian and, optionally, tells the server the player jumped so
- * the placement is accepted.
- *
- * <p>Port of Alien's {@code Burrow}. Only the core path is kept: the four 0.05-offset corners collapse onto the
- * feet cell in 1.16.5, so the placement is centred there. The LagMode matrix (Smart / Invalid / Fly / Glide /
- * ToVoid / ...) is replaced by one {@code FakeJump} toggle; the rest are server-specific exploits that would
- * misbehave without live tuning.</p>
- */
+
+
+
+
+
+
+
+
+
 public class Burrow extends Module {
 
     public static Burrow instance;
@@ -124,8 +124,8 @@ public class Burrow extends Module {
             placeAt(feet.down());
         }
         if (fakeJump.getCurrentValue()) {
-            // Put the player back inside the cell now that the block exists; the packets above only made the server
-            // accept the placement. Without this line the client position diverges and the server rubber-bands us.
+
+
             mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(x, y, z, true));
         }
 
@@ -139,11 +139,11 @@ public class Burrow extends Module {
         }
     }
 
-    /**
-     * A rejected burrow comes back as a position-look packet: 1.16.5's {@code processPlayer} refuses any player AABB
-     * that overlaps a block, so the server puts us back where we came from. Stop on the first echo instead of
-     * re-running the trick every tick.
-     */
+    
+
+
+
+
     @EventTarget
     public void onReceive(EventReceivePacket event) {
         if (!(event.packet instanceof SPlayerPositionLookPacket)) {
@@ -171,7 +171,7 @@ public class Burrow extends Module {
         BlockPlace.clickBlock(pos.offset(side), side.getOpposite(), rotate.getCurrentValue(), Hand.MAIN_HAND);
     }
 
-    /** Blocking entities except our own body, drops, arrows, and crystals (when allowed). */
+
     private boolean hasEntity(BlockPos pos) {
         for (Entity entity : BlockPlace.getEntities(new AxisAlignedBB(pos))) {
             if (entity == mc.player || !entity.isAlive()) {

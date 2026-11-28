@@ -17,22 +17,22 @@ import java.util.List;
 
 import static com.mentalfrostbyte.jello.util.game.MinecraftUtil.mc;
 
-                                                                            
-                 
+
+
 public class AutoBuy {
 
     public static boolean wasBuying;
-             
+
     public static final BooleanSetting sword = new BooleanSetting("Sword", "Buy & Upgrade swords?", true);
     public static final BooleanSetting stoneSword = new BooleanSetting("Stone Sword", "Stone", false);
     public static final BooleanSetting ironSword = new BooleanSetting("Iron Sword", "Iron", true);
     public static final BooleanSetting diamondSword = new BooleanSetting("Diamond Sword", "Diamond", true);
-            
+
     public static final BooleanSetting armor = new BooleanSetting("Armor", "Buy & Upgrade armor?", true);
     public static final BooleanSetting chainmailArmor = new BooleanSetting("Chainmail Armor", "", false);
     public static final BooleanSetting ironArmor = new BooleanSetting("Iron Armor", "", true);
     public static final BooleanSetting diamondArmor = new BooleanSetting("Diamond Armor", "", true);
-               
+
     public static final BooleanSetting doUpgrades = new BooleanSetting("Upgrades", "Buy upgrades?", true);
 
     public static final BooleanSetting sharpnessUpgrade = new BooleanSetting("Sharpness", "", true);
@@ -48,31 +48,31 @@ public class AutoBuy {
     public static final List<ShopUpgradeMeta> upgrades = new ArrayList<>();
 
     static {
-                       
-                        
+
+
         allSwordItems.add(new ShopItemMeta(Items.STONE_SWORD, 10, Items.IRON_INGOT, stoneSword));
         allSwordItems.add(new ShopItemMeta(Items.IRON_SWORD, 7, Items.GOLD_INGOT, ironSword));
         allSwordItems.add(new ShopItemMeta(Items.DIAMOND_SWORD, 4, Items.EMERALD, diamondSword));
-                    
-                       
+
+
         allArmorItems.add(new ShopItemMeta(Items.CHAINMAIL_CHESTPLATE, 24, Items.IRON_INGOT, chainmailArmor));
         allArmorItems.add(new ShopItemMeta(Items.IRON_CHESTPLATE, 12, Items.GOLD_INGOT, ironArmor));
         allArmorItems.add(new ShopItemMeta(Items.DIAMOND_CHESTPLATE, 6, Items.EMERALD, diamondArmor));
-                    
-                         
+
+
         allSwordItems.sort(ShopItemMeta::compareTo);
         allArmorItems.sort(ShopItemMeta::compareTo);
         swordItems.addAll(allSwordItems);
         armorItems.addAll(allArmorItems);
-                    
-                          
+
+
         int[] _4816 = new int[]{4, 8, 16};
         allUpgrades.add(new ShopUpgradeMeta("sharpness", _4816, sharpnessUpgrade));
         allUpgrades.add(new ShopUpgradeMeta("protection", _4816, protectionUpgrade));
         allUpgrades.add(new ShopUpgradeMeta("haste", new int[]{2, 4}, hasteUpgrade));
         allUpgrades.add(new ShopUpgradeMeta("healPool", 1, healPoolUpgrade));
         allUpgrades.add(new ShopUpgradeMeta("forge", new int[]{2, 4, 6, 8}, forgeUpgrade));
-                    
+
         upgrades.addAll(allUpgrades);
     }
 
@@ -89,7 +89,7 @@ public class AutoBuy {
                 wasBuying = true;
                 Client.getInstance().notificationManager.send(new Notification("AutoBuy", "Buying " + itemName, (int)5e3));
                 runCommand("buy " + itemName);
-                items.remove(shopItemMeta);                                                                  
+                items.remove(shopItemMeta);
             }
             wasBuying = false;
         }
@@ -97,7 +97,7 @@ public class AutoBuy {
 
     static void resetState(boolean resetUpgrades) {
         wasBuying = false;
-                               
+
         swordItems.clear();
         armorItems.clear();
         if (resetUpgrades)
@@ -137,7 +137,7 @@ public class AutoBuy {
                                     "Upgrading " + upgrade.item)
                     );
                     runCommand("upgrade " + upgrade.item);
-                    if (!upgrade.nextCost()) {                                                                  
+                    if (!upgrade.nextCost()) {
                         System.out.println("The upgrade " + upgrade.item + " has been maxed out.");
                         upgrades.remove(upgrade);
                         break;
@@ -171,10 +171,10 @@ public class AutoBuy {
         T item;
         int cost = 0;
         Item currency = null;
-           
-                                                                                                   
-           
-                                           
+
+
+
+
         @Nullable
         BooleanSetting relatedSetting;
         public boolean canBuy() {
@@ -215,9 +215,9 @@ public class AutoBuy {
             return canBuy() && !AutoBuy.hasItem(item) && (relatedSetting != null && relatedSetting.currentValue);
         }
 
-           
-                                                                                                
-           
+
+
+
         @Override
         public int compareTo(ShopItemMeta o) {
             if (o.item instanceof ArmorItem armor2 && this.item instanceof ArmorItem armor1) {
@@ -255,7 +255,7 @@ public class AutoBuy {
             this.costs = costs;
             this.cost = costs[0];
             this.currency = currency;
-                                             
+
         }
         ShopUpgradeMeta(String item, int[] costs) {
             this(item, costs, Items.DIAMOND);
@@ -272,7 +272,7 @@ public class AutoBuy {
             currentCostIndex = currentCostIndex + 1;
             if (currentCostIndex < this.costs.length - 1 || currentCostIndex >= this.costs.length - 1) {
                 return false;
-                                                                                       
+
             }
             this.cost = this.costs[currentCostIndex];
             return true;

@@ -23,15 +23,15 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * PistonCrystal: staged piston-crystal combo — place a piston aimed at the target, fire it with a redstone
- * block, put a crystal in the pushed cell, then light it.
- *
- * <p>Port of Alien's {@code PistonCrystal}. The candidate search (three rings of piston placements per facing,
- * distance-ranked) and the four-stage timeline are preserved. Two Alien-only knobs are dropped: the 1.8
- * low-version yaw branch and the {@code Placement.Strict} fire check, neither applicable to a pure 1.16.5
- * server.</p>
- */
+
+
+
+
+
+
+
+
+
 public class PistonCrystal extends Module {
 
     public static PistonCrystal instance;
@@ -149,12 +149,12 @@ public class PistonCrystal extends Module {
         }
     }
 
-    /**
-     * The whole trap in one tick: piston on the empty cell, crystal in front of it, redstone block to extend the
-     * piston. The server resolves the three clicks in packet order, then the piston pushes the crystal into the
-     * target cell on the same tick it powers up. The staged path stays available as a fallback for servers that
-     * reject bursts, but there is no reason to wait two ticks per step by default.
-     */
+    
+
+
+
+
+
     private void doInstant(BlockPos pos, Direction facing, BlockPos oPos) {
         int piston = findPiston();
         int crystal = findItem(Items.END_CRYSTAL);
@@ -241,7 +241,7 @@ public class PistonCrystal extends Module {
         InventorySwitch.switchToSlot(old);
     }
 
-    /** Redstone block beside the piston, avoiding the crystal cell and the piston's own push face. */
+
     private void doRedStone(BlockPos pos, Direction facing, BlockPos crystalPos) {
         if (!mc.world.getBlockState(pos.offset(facing, -1)).isAir()) {
             return;

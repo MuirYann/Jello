@@ -14,11 +14,11 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Pearl phase: throws an ender pearl into the block column the player stands in, so the teleport lands inside the
- * wall instead of in front of it. The aim point is the centre of the block below the feet, snapped towards the
- * nearest horizontal cell centre, which is the geometry the original pearl-phase trick relies on.
- */
+
+
+
+
+
 public class PearlPhase extends Module {
 
     private final BooleanSetting visual;

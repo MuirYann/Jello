@@ -17,13 +17,13 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * AutoHoleFill: seals single-cell holes around enemies with obsidian (or cobweb).
- *
- * <p>Port of Alien's {@code AutoHoleFill}. Alien delegated the hole test to {@code HOLE.isHole/isDoubleHole};
- * this repo has no HoleUtil, so the single-hole predicate (air cell, air above, solid floor, four solid
- * sides) is implemented inline. Double holes are covered by filling each constituent cell.</p>
- */
+
+
+
+
+
+
+
 public class AutoHoleFill extends Module {
 
     public static AutoHoleFill instance;
@@ -131,7 +131,7 @@ public class AutoHoleFill extends Module {
         timer.reset();
     }
 
-    /** Air cell with air above, a solid floor, and four solid horizontal sides. */
+
     private boolean isHole(BlockPos pos) {
         if (!mc.world.getBlockState(pos).isAir() || !mc.world.getBlockState(pos.up()).isAir()) {
             return false;

@@ -1,9 +1,9 @@
 package com.mentalfrostbyte.jello.util.system.math.counter;
 
-/**
- * Millisecond stopwatch used for placement pacing (crystal delay, break delay, ...).
- * Thread-safe enough for the client thread; do not share across modules.
- */
+
+
+
+
 public final class Chronometer {
 
     private long last = System.currentTimeMillis();
@@ -27,7 +27,7 @@ public final class Chronometer {
         return this.elapsed() >= milliseconds;
     }
 
-    /** Sets the stopwatch back by {@code milliseconds}, handy when a partial delay should be refunded. */
+
     public void rewind(long milliseconds) {
         this.last += milliseconds;
     }

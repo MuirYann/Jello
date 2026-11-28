@@ -27,15 +27,15 @@ import net.minecraft.util.math.MathHelper;
 
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Elytra flight in four shapes, all driven from the move event so the server sees one consistent velocity.
- *
- * <p>{@code Control} replaces the old hardcoded {-0.071, 6.3F} lift with a real vector: the horizontal target is
- * the pressed direction at {@code Speed}, blended into the current momentum, then optionally capped by
- * {@code MaxSpeed}. Pitch is left to the player. {@code Boost} adds forward velocity each tick.
- * {@code Bounce} keeps the ground hop alive (jump held, takeoff recast, nose down) for anti-cheat that expects
- * a wingsuit. {@code Freeze} holds altitude and kills drift when nothing is pressed.</p>
- */
+
+
+
+
+
+
+
+
+
 public class ElytraFly extends Module {
 
     private final ModeSetting mode;
@@ -62,7 +62,7 @@ public class ElytraFly extends Module {
     private boolean fireworkPitchTick;
     private boolean bounceLatch;
 
-    /** Non zero while an equip click sequence is waiting for the server to confirm it. */
+
     private long equipPendingSince;
     private int equipFailures;
     private long equipBlockedUntil;
@@ -113,7 +113,7 @@ public class ElytraFly extends Module {
         }
     }
 
-    // ------------------------------------------------------------------ tick
+
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
@@ -134,7 +134,7 @@ public class ElytraFly extends Module {
             return;
         }
 
-        // Release the held jump exactly once when leaving Bounce, instead of swallowing normal jumps every tick.
+
         if (this.bounceLatch) {
             this.bounceLatch = false;
             mc.gameSettings.keyBindJump.setPressed(false);
@@ -215,7 +215,7 @@ public class ElytraFly extends Module {
             return;
         }
 
-        // Horizontal target comes straight from the pressed direction, so no synthetic motion is written here.
+
         float[] direction = MovementUtil.getDirectionArray();
         float forward = direction[1];
         float side = direction[2];
@@ -248,10 +248,10 @@ public class ElytraFly extends Module {
         event.setZ(z);
     }
 
-    /**
-     * Firework velocity packets arrive as a single impulse; adding them straight onto the live motion keeps the
-     * boost while the next move event replaces it, which is why this is recorded before the move handler runs.
-     */
+    
+
+
+
     @EventTarget
     public void onReceive(EventReceivePacket event) {
         if (mc.player == null || mc.world == null) {
@@ -275,7 +275,7 @@ public class ElytraFly extends Module {
                 mc.player.getMotion().z + (double) velocityPacket.motionZ / 8000.0D);
     }
 
-    // ------------------------------------------------------------------ helpers
+
 
     private void applyBoost() {
         if (!mc.player.isElytraFlying()) {
@@ -318,16 +318,16 @@ public class ElytraFly extends Module {
         this.fireworkPitchTick = true;
     }
 
-    /**
-     * Wears an elytra found in the inventory. Container slot ids are 5 helmet, 6 chest, 7 legs, 8 boots; the
-     * three PICKUP clicks move the elytra into the chest slot and put the old chestplate back where the elytra
-     * came from, leaving an empty cursor.
-     *
-     * <p>The sequence is only started from a clean state - no screen, the player inventory as the open container,
-     * an empty cursor - and a started sequence is never restarted until the server echo proves it worked or the
-     * timeout says it did not. Re-clicking every tick was what turned a failed swap into a visible armour
-     * shuffle.</p>
-     */
+    
+
+
+
+
+
+
+
+
+
     private void tryEquipElytra(boolean force) {
         if (mc.player == null || mc.world == null) {
             return;
@@ -362,7 +362,7 @@ public class ElytraFly extends Module {
         if (!this.equipTimer.hasPassed(400L)) {
             return;
         }
-        // Any real container or a non empty cursor makes the three clicks land on the wrong slots.
+
         if (mc.currentScreen != null || mc.player.openContainer.windowId != 0) {
             return;
         }

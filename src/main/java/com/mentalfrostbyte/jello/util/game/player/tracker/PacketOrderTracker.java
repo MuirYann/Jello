@@ -15,28 +15,28 @@ import team.sdhq.eventBus.EventBus;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.LowestPriority;
 
-   
-                                                                                              
-                                                                                                   
-                     
-  
-                                                                                                  
-                                                                      
-       
-                                                                             
-                                                                               
-                                                                         
-        
-  
-                                                                                           
-                                                                                                     
-                                                                             
-  
-                                                                                                    
-                                                                                                   
-                                                                                                      
-                                
-   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class PacketOrderTracker implements MinecraftUtil {
     private boolean attacking;
     private boolean interacting;
@@ -46,11 +46,11 @@ public class PacketOrderTracker implements MinecraftUtil {
     private boolean digging;
     private boolean usedItem;
 
-       
-                                                                                                       
-                                                                                                       
-                                                                  
-       
+
+
+
+
+
     private boolean usingItem;
 
     private long lastMovementPacketTime;
@@ -74,7 +74,7 @@ public class PacketOrderTracker implements MinecraftUtil {
 
         IPacket<?> packet = event.packet;
 
-                                                             
+
         if (packet instanceof CPlayerPacket
                 || packet instanceof CInputPacket
                 || packet instanceof CMoveVehiclePacket) {
@@ -127,29 +127,29 @@ public class PacketOrderTracker implements MinecraftUtil {
         return System.currentTimeMillis() - this.lastMovementPacketTime > 60L;
     }
 
-       
-                                                                            
-       
+
+
+
     public boolean canSendUseItemPacket() {
         return !this.releasing && !this.digging;
     }
 
-       
-                                                                                                    
-                                                                    
-       
+
+
+
+
     public boolean isIdle() {
         return !this.attacking && !this.rightClicking && !this.picking && !this.releasing && !this.digging;
     }
 
-       
-                                                                                 
-      
-                                                                                                    
-                                                                                                   
-                                                                                                     
-                                
-       
+
+
+
+
+
+
+
+
     public boolean isUseItemOrderValid() {
         return !this.attacking || this.interacting;
     }
@@ -158,13 +158,13 @@ public class PacketOrderTracker implements MinecraftUtil {
         return this.usedItem;
     }
 
-       
-                                                                                                
-      
-                                                                                                    
-                                                                                                      
-                                                                                
-       
+
+
+
+
+
+
+
     public boolean isUsingItem() {
         return this.usingItem;
     }

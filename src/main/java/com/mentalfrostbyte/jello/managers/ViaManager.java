@@ -56,7 +56,7 @@ public class ViaManager extends Manager implements MinecraftUtil {
     public boolean field31498 = false;
     public boolean shouldUpdateRenderRotation;
 
-                                        
+
     public CTabCompletePacket cTabComplete;
 
     @EventTarget
@@ -84,7 +84,7 @@ public class ViaManager extends Manager implements MinecraftUtil {
     @HighestPriority
     public void method23344(EventLoadWorld event) {
         field31494 = 0;
-                                   
+
     }
 
     @EventTarget
@@ -150,7 +150,7 @@ public class ViaManager extends Manager implements MinecraftUtil {
             }
 
             try {
-                                           
+
             } catch (ConcurrentModificationException var10) {
             }
         }

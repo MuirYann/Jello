@@ -19,6 +19,7 @@ import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.player.PlayerUtil;
 import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
+import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.world.PositionUtil;
 import com.mentalfrostbyte.jello.util.game.world.blocks.BlockUtil;
@@ -39,12 +40,14 @@ import net.minecraft.network.play.server.SOpenWindowPacket;
 import net.minecraft.network.play.server.SSetSlotPacket;
 import net.minecraft.network.play.server.SWindowPropertyPacket;
 import net.minecraft.util.math.BlockPos;
+import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.newdawn.slick.TrueTypeFont;
 import org.newdawn.slick.opengl.Texture;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 import java.awt.*;
+import java.nio.FloatBuffer;
 import java.util.List;
 import java.util.*;
 import java.util.Map.Entry;
@@ -73,6 +76,7 @@ public class NameTags extends Module {
         this.registerSetting(new BooleanSetting("Magnify", "Scales nametags to keep them readable", true));
         this.registerSetting(new BooleanSetting("Furnaces", "Shows furnaces info once open", true));
         this.registerSetting(new BooleanSetting("Mob Owners", "Shows mob owners", true));
+        this.registerSetting(new BooleanSetting("Blur", "Blur the world behind the name tag", true));
         this.setAvailableOnClassic(false);
     }
 
@@ -87,12 +91,12 @@ public class NameTags extends Module {
                 while (iterator.hasNext()) {
                     Entry<BlockPos, FurnaceTracker> entry = iterator.next();
 
-                                                                                                 
+
                     if (!(mc.world.getBlockState(entry.getKey()).getBlock() instanceof FurnaceBlock)) {
                         iterator.remove();
                     }
 
-                                                                   
+
                     entry.getValue().updateSmelting();
                 }
             }
@@ -363,7 +367,7 @@ public class NameTags extends Module {
         }
 
         if (var13.length() == 0) {
-            return;                                                            
+            return;
         }
 
         float var14 = (float) (x - mc.gameRenderer.getActiveRenderInfo().getPos().getX());
@@ -400,7 +404,13 @@ public class NameTags extends Module {
                 .applyAlpha(!(var7 instanceof PlayerEntity) ? ClientColors.LIGHT_GREYISH_BLUE.getColor()
                         : new Color(Class8781.method31663((PlayerEntity) var7)).getRGB(), 0.5F);
         int var21 = var12.getWidth(var13) / 2;
-        if (!field24003.containsKey(var13)) {
+        boolean special = field24003.containsKey(var13);
+        if (this.getBooleanValueFromSettingName("Blur")) {
+            float blurLeft = (float) (-var21 - 10) + 9.0F - (special ? 31.0F : 0.0F);
+            float blurWidth = (float) (var21 * 2 + 20) - 18.0F + (special ? 58.0F : 0.0F);
+            this.drawBackdrop(blurLeft, -16.0F, blurWidth, (float) (var12.getHeight() + 9), 0.92F);
+        }
+        if (!special) {
             RenderUtil.drawRoundedRect((float) (-var21 - 10), -25.0F, (float) (var21 * 2 + 20),
                     (float) (var12.getHeight() + 27), 20.0F, 0.5F);
         } else {
@@ -431,7 +441,7 @@ public class NameTags extends Module {
                 Math.min((float) (var21 * 2 + 20) * (var18 - 0.5F), (float) (var21 + 10)),
                 (float) (var12.getHeight() + 2), var20);
 
-                                                           
+
         GL11.glTranslated(-var12.getWidth(var13) / 2, 0.0, 0.0);
         int var26 = ResourceRegistry.JelloLightFont14.getWidth("Health: 20.0");
         String var23 = "Health: ";
@@ -447,7 +457,7 @@ public class NameTags extends Module {
 
         GL11.glPopMatrix();
 
-                         
+
         GL11.glEnable(2929);
         GL11.glEnable(2896);
         GL11.glDisable(2848);
@@ -455,6 +465,103 @@ public class NameTags extends Module {
         GL11.glDisable(3042);
     }
 
+
+    private void drawBackdrop(float left, float top, float width, float height, float alpha) {
+        if (BlurEngine.frameBuff == null) {
+            return;
+        }
+
+        float[] cornerA = this.project(left, top);
+        float[] cornerB = this.project(left + width, top + height);
+        int frameWidth = mc.getFramebuffer().framebufferWidth;
+        int frameHeight = mc.getFramebuffer().framebufferHeight;
+
+        float pixelLeft = Math.max(0.0F, Math.min(cornerA[0], cornerB[0]));
+        float pixelRight = Math.min((float) frameWidth, Math.max(cornerA[0], cornerB[0]));
+        float pixelTop = Math.max(0.0F, Math.min(cornerA[1], cornerB[1]));
+        float pixelBottom = Math.min((float) frameHeight, Math.max(cornerA[1], cornerB[1]));
+        if (pixelRight - pixelLeft < 2.0F || pixelBottom - pixelTop < 2.0F) {
+            return;
+        }
+
+        float guiScale = Math.max(1.0F, RenderUtil.getGuiScaleFactor());
+        BlurEngine.drawBlur((int) (pixelLeft / guiScale), (int) (pixelTop / guiScale),
+                (int) ((pixelRight - pixelLeft) / guiScale), (int) ((pixelBottom - pixelTop) / guiScale));
+
+        float nx0 = 2.0F * pixelLeft / (float) frameWidth - 1.0F;
+        float nx1 = 2.0F * pixelRight / (float) frameWidth - 1.0F;
+        float ny0 = 1.0F - 2.0F * pixelTop / (float) frameHeight;
+        float ny1 = 1.0F - 2.0F * pixelBottom / (float) frameHeight;
+        float u0 = pixelLeft / (float) frameWidth;
+        float u1 = pixelRight / (float) frameWidth;
+        float v0 = 1.0F - pixelTop / (float) frameHeight;
+        float v1 = 1.0F - pixelBottom / (float) frameHeight;
+
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPushMatrix();
+        GL11.glLoadIdentity();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPushMatrix();
+        GL11.glLoadIdentity();
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_ALPHA_TEST);
+        GL11.glEnable(GL11.GL_BLEND);
+        GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        RenderSystem.enableTexture();
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, alpha);
+        BlurEngine.frameBuff.bindFramebufferTexture();
+
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glTexCoord2f(u0, v0);
+        GL11.glVertex3f(nx0, ny0, 0.0F);
+        GL11.glTexCoord2f(u1, v0);
+        GL11.glVertex3f(nx1, ny0, 0.0F);
+        GL11.glTexCoord2f(u1, v1);
+        GL11.glVertex3f(nx1, ny1, 0.0F);
+        GL11.glTexCoord2f(u0, v1);
+        GL11.glVertex3f(nx0, ny1, 0.0F);
+        GL11.glEnd();
+
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPopMatrix();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPopMatrix();
+        GL11.glPopAttrib();
+        GL11.glEnable(GL11.GL_BLEND);
+        RenderSystem.enableTexture();
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    private float[] project(float x, float y) {
+        FloatBuffer modelView = BufferUtils.createFloatBuffer(16);
+        FloatBuffer projection = BufferUtils.createFloatBuffer(16);
+        GL11.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, modelView);
+        GL11.glGetFloatv(GL11.GL_PROJECTION_MATRIX, projection);
+
+        float mv0 = modelView.get(0), mv1 = modelView.get(1), mv2 = modelView.get(2), mv3 = modelView.get(3);
+        float mv4 = modelView.get(4), mv5 = modelView.get(5), mv6 = modelView.get(6), mv7 = modelView.get(7);
+        float mv12 = modelView.get(12), mv13 = modelView.get(13), mv14 = modelView.get(14), mv15 = modelView.get(15);
+
+        float viewX = mv0 * x + mv4 * y + mv12;
+        float viewY = mv1 * x + mv5 * y + mv13;
+        float viewZ = mv2 * x + mv6 * y + mv14;
+        float viewW = mv3 * x + mv7 * y + mv15;
+
+        float clipX = projection.get(0) * viewX + projection.get(4) * viewY + projection.get(8) * viewZ + projection.get(12) * viewW;
+        float clipY = projection.get(1) * viewX + projection.get(5) * viewY + projection.get(9) * viewZ + projection.get(13) * viewW;
+        float clipW = projection.get(3) * viewX + projection.get(7) * viewY + projection.get(11) * viewZ + projection.get(15) * viewW;
+        if (clipW == 0.0F) {
+            clipW = 1.0F;
+        }
+
+        int frameWidth = mc.getFramebuffer().framebufferWidth;
+        int frameHeight = mc.getFramebuffer().framebufferHeight;
+        float ndcX = clipX / clipW;
+        float ndcY = clipY / clipW;
+        return new float[]{(ndcX + 1.0F) * 0.5F * (float) frameWidth, (1.0F - ndcY) * 0.5F * (float) frameHeight};
+    }
 
     public static int[] waypointLabelSize(String text) {
         TrueTypeFont font = ResourceRegistry.JelloLightFont20;

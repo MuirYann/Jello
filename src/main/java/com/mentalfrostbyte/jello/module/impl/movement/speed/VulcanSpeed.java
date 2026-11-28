@@ -30,9 +30,9 @@ public class VulcanSpeed extends Module {
             jumpCount++;
             MovementUtil.strafe(0.48);
             if (jumpCount % 6 == 0) {
-                mc.timer.timerSpeed = 1.1F;                               
+                mc.timer.timerSpeed = 1.1F;
             } else {
-                mc.timer.timerSpeed = 1.05F;                                
+                mc.timer.timerSpeed = 1.05F;
 
             }
         }

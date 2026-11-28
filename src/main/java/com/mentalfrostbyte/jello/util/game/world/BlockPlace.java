@@ -28,27 +28,27 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * 1.16.5 port of the placement helpers the crystal modules are built on.
- *
- * <p>Deliberately free of module dependencies: the anti-cheat knobs live in public static flags so a settings
- * group can bind them later without touching this class.</p>
- */
+
+
+
+
+
+
 public final class BlockPlace {
 
     private static final Minecraft mc = Minecraft.getInstance();
 
-    /** Send {@code CPlayerTryUseItemOnBlockPacket} instead of going through {@code PlayerController}. */
+
     public static boolean packetPlace = true;
-    /** Place against the bottom face of the target position instead of searching for a neighbour. */
+
     public static boolean airPlaceMode = false;
-    /** When set, interactions and placements also walk the visible camera onto the click point. */
+
     public static boolean visual = false;
 
     private BlockPlace() {
     }
 
-    // ------------------------------------------------------------------ state helpers
+
 
     public static BlockState state(BlockPos pos) {
         return mc.world.getBlockState(pos);
@@ -71,9 +71,9 @@ public final class BlockPlace {
         return mc.world.getBlockState(pos).isAir();
     }
 
-    // ------------------------------------------------------------------ side search
 
-    /** Nearest neighbour face that can be clicked to place into {@code pos}. */
+
+
     public static Direction getPlaceSide(BlockPos pos) {
         if (airPlaceMode) {
             return Direction.DOWN;
@@ -83,9 +83,9 @@ public final class BlockPlace {
         return visible != null ? visible : nearestNeighbourFace(pos, false);
     }
 
-    /**
-     * @param requireSight when true only faces the server would accept as a line-of-sight click are considered
-     */
+    
+
+
     private static Direction nearestNeighbourFace(BlockPos pos, boolean requireSight) {
         return nearestNeighbourFace(pos, requireSight, Double.MAX_VALUE);
     }
@@ -113,7 +113,7 @@ public final class BlockPlace {
         return bestSide;
     }
 
-    /** Nearest face of {@code pos} that is actually visible from the eye. */
+
     public static Direction getClickSide(BlockPos pos) {
         double best = Double.MAX_VALUE;
         Direction bestSide = null;
@@ -132,7 +132,7 @@ public final class BlockPlace {
         return bestSide;
     }
 
-    /** Same as {@link #getClickSide} but also requires the face to fall inside the eye's block axis range. */
+
     public static Direction getClickSideStrict(BlockPos pos) {
         double best = Double.MAX_VALUE;
         Direction bestSide = null;
@@ -167,10 +167,10 @@ public final class BlockPlace {
         return result.getPos().equals(pos);
     }
 
-    /**
-     * Requires the eye to sit outside the plane of the clicked face. Without this a "through the block" click can
-     * resolve on strict servers because the ray origin is already inside the collision shape.
-     */
+    
+
+
+
     public static boolean isStrictDirection(BlockPos pos, Direction face) {
         Vector3d eye = mc.player.getEyePosition(1.0F);
         double deltaX = eye.x - (pos.getX() + 0.5D);
@@ -195,7 +195,7 @@ public final class BlockPlace {
         }
     }
 
-    // ------------------------------------------------------------------ placing
+
 
     public static boolean place(BlockPos pos, boolean rotate, Hand hand) {
         Direction side = getPlaceSide(pos);
@@ -209,10 +209,10 @@ public final class BlockPlace {
         return place(pos, rotate, Hand.MAIN_HAND);
     }
 
-    /**
-     * Right-clicks an existing block through the vanilla controller, so the client runs its own prediction and
-     * sends the use packet with the held item already resolved. Used for interactions, not for placement.
-     */
+    
+
+
+
     public static boolean interact(BlockPos clickedPos, Direction face, boolean rotate, Hand hand) {
         if (clickedPos == null || face == null) {
             return false;
@@ -233,7 +233,7 @@ public final class BlockPlace {
 
         Vector3d hit = faceCenter(clickedPos, face);
         if (rotate) {
-            // Sends a rotation packet; with BlockPlace.visual on, the camera walks onto the same point.
+
             Rotations.look(hit, visual);
         }
 
@@ -248,11 +248,11 @@ public final class BlockPlace {
         return true;
     }
 
-    // ------------------------------------------------------------------ crystal
 
-    /**
-     * @param crystalPos the air position the crystal would occupy, i.e. one block above the base block
-     */
+
+    
+
+
     public static boolean canPlaceCrystal(BlockPos crystalPos) {
         BlockPos base = crystalPos.down();
         BlockState baseState = mc.world.getBlockState(base);
@@ -261,8 +261,8 @@ public final class BlockPlace {
             return false;
         }
 
-        // 1.16.5 EnderCrystalItem only requires the single block above the base to be air; there is no second
-        // block clearance check (that arrived with later versions). The entity box it tests is two blocks tall.
+
+
         if (!canReplace(crystalPos)) {
             return false;
         }
@@ -276,8 +276,8 @@ public final class BlockPlace {
             return false;
         }
 
-        // Vanilla ignores the clicked face entirely (it uses the clicked block position), so any visible face of the
-        // base works. Prefer the top face only because it is the cheapest for the server to verify.
+
+
         Direction face = getClickSide(base);
         if (face == null) {
             return false;
@@ -324,9 +324,9 @@ public final class BlockPlace {
         return false;
     }
 
-    // ------------------------------------------------------------------ search space
 
-    /** Distance-sorted block positions around {@code origin}; the list is reused by every placement search. */
+
+
     public static List<BlockPos> getSphere(float range, Vector3d origin) {
         int radius = (int) Math.ceil(range);
         List<BlockPos> positions = new ArrayList<BlockPos>();
@@ -353,7 +353,7 @@ public final class BlockPlace {
         return positions;
     }
 
-    // ------------------------------------------------------------------ geometry
+
 
     public static Vector3d center(BlockPos pos) {
         return new Vector3d(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
@@ -369,12 +369,12 @@ public final class BlockPlace {
         return new Vector3d(vector.getX(), vector.getY(), vector.getZ());
     }
 
-    // ------------------------------------------------------------------ entity queries
 
-    /**
-     * Blocks the server refuses to let you place against unless sneaking, so a placement next to them needs a
-     * sneak first. 1.16.5 set; the cherry / bamboo trapdoors of 1.20 are intentionally absent.
-     */
+
+    
+
+
+
     public static final List<Block> SHIFT_BLOCKS = Arrays.asList(
             Blocks.ENDER_CHEST, Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.CRAFTING_TABLE,
             Blocks.OAK_TRAPDOOR, Blocks.BIRCH_TRAPDOOR, Blocks.DARK_OAK_TRAPDOOR, Blocks.ACACIA_TRAPDOOR,
@@ -398,7 +398,7 @@ public final class BlockPlace {
         return mc.world.getEntitiesWithinAABB(EnderCrystalEntity.class, box, entity -> entity != null);
     }
 
-    /** One block column. Item / orb / arrow entities never block a placement, crystals only if asked. */
+
     public static boolean hasEntity(BlockPos pos, boolean ignoreCrystal) {
         return hasEntity(pos, ignoreCrystal, false);
     }
@@ -422,7 +422,7 @@ public final class BlockPlace {
         return false;
     }
 
-    /** Full placement check: a reachable face, a replaceable cell and no blocking entity. */
+
     public static boolean canPlace(BlockPos pos) {
         return canPlace(pos, 1000.0D, false);
     }
@@ -441,11 +441,11 @@ public final class BlockPlace {
         return !hasEntity(pos, ignoreCrystal);
     }
 
-    /**
-     * Places into {@code pos} ignoring entity overlap. Vanilla lets you put a block where a player stands — the
-     * entity gets pushed and trapped — so cobweb / trap modules must not use the entity-checked
-     * {@link #canPlace}.
-     */
+    
+
+
+
+
     public static boolean placeRaw(BlockPos pos, boolean rotate, Hand hand) {
         if (!canReplace(pos)) {
             return false;
@@ -461,16 +461,16 @@ public final class BlockPlace {
         return placeRaw(pos, rotate, Hand.MAIN_HAND);
     }
 
-    /** Replaceable and empty, without requiring a face to click: a purely client-side legality test. */
+
     public static boolean clientCanPlace(BlockPos pos, boolean ignoreCrystal) {
         return canReplace(pos) && !hasEntity(pos, ignoreCrystal);
     }
 
-    /**
-     * Clickable neighbour face within {@code distance}. Sight is preferred, but a geometric face is accepted as the
-     * fallback: the module sends its own rotation packet right before the click, so the server sees a hit that
-     * matches the face even when the live camera is looking somewhere else.
-     */
+    
+
+
+
+
     public static Direction getPlaceSide(BlockPos pos, double distance) {
         if (airPlaceMode) {
             return Direction.DOWN;
@@ -485,7 +485,7 @@ public final class BlockPlace {
         return Math.sqrt(dx * dx + dz * dz);
     }
 
-    /** Distance-sorted positions around the eye. */
+
     public static List<BlockPos> getSphere(float range) {
         return getSphere(range, mc.player.getEyePosition(1.0F));
     }

@@ -74,19 +74,19 @@ public class CustomGuiScreen implements IGuiEventListener {
         this(parent, name, xA, yA, widthA, heightA, textColor, text, ResourceRegistry.JelloLightFont25);
     }
 
-       
-                                                                  
-      
-                                                          
-                                                         
-                                                                
-                                                                
-                                                
-                                                 
-                                              
-                                                             
-                                                                       
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
     public CustomGuiScreen(CustomGuiScreen parent, String name, int xA, int yA, int widthA, int heightA, ColorHelper textColor, String text, TrueTypeFont font) {
         this.name = name;
         this.parent = parent;
@@ -135,17 +135,17 @@ public class CustomGuiScreen implements IGuiEventListener {
         }
     }
 
-       
-                                                                                           
-                                                     
-                                                                                          
-                                                                             
-                                                                          
-                                                                   
-          
-                                                                            
-                                                            
-       
+
+
+
+
+
+
+
+
+
+
+
     private void processPendingChildren() {
         for (CustomGuiScreen var4 : this.field20918) {
             this.children.remove(var4);
@@ -746,11 +746,11 @@ public class CustomGuiScreen implements IGuiEventListener {
         this.field20902 = var2;
     }
 
-       
-                                         
-                                                                                   
-                                       
-       
+
+
+
+
+
     public boolean isSelfVisible() {
         return this.visible;
     }
@@ -759,17 +759,17 @@ public class CustomGuiScreen implements IGuiEventListener {
         this.visible = visible;
     }
 
-       
-                                                                         
-                                           
-       
+
+
+
+
     public boolean isVisible() {
         return this.parent == null ? this.visible : this.visible && this.parent.isVisible();
     }
 
-       
-                                                                                               
-       
+
+
+
     public boolean shouldReAddChildren() {
         return this.reAddChildren;
     }

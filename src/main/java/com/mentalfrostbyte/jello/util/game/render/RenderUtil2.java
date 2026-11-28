@@ -15,17 +15,17 @@ public class RenderUtil2 implements MinecraftUtil {
         return (int) (alpha * 255.0F) << 24 | color & 16777215;
     }
 
-       
-                                                                                 
-                                             
-      
-                                                                                                                
-                                                                
-                                                                                                                         
-                                                                                 
-                                                                                                                       
-                                                      
-       
+
+
+
+
+
+
+
+
+
+
+
     public static int shiftTowardsBlack(int color, float shift) {
         int a = color >> 24 & 0xFF;
         int r = color >> 16 & 0xFF;
@@ -37,19 +37,19 @@ public class RenderUtil2 implements MinecraftUtil {
         return a << 24 | (shiftedR & 0xFF) << 16 | (shiftedG & 0xFF) << 8 | shiftedB & 0xFF;
     }
 
-       
-                                                                                  
-                                             
-      
-                                                                                                                     
-                                                                 
-                                                                                                                     
-                                                                 
-                                                                                                                          
-                                                                                     
-                                                                                                                       
-                                              
-       
+
+
+
+
+
+
+
+
+
+
+
+
+
     public static int shiftTowardsOther(int color, int color2, float shift) {
         int a1 = color >> 24 & 0xFF;
         int r1 = color >> 16 & 0xFF;
@@ -110,11 +110,11 @@ public class RenderUtil2 implements MinecraftUtil {
         }
     }
 
-       
-                                                                                                                   
-                                                                                                                 
-                                                                                                              
-       
+
+
+
+
+
     public static void resetShaders() {
         if (mc.gameRenderer.shaderIndex == GameRenderer.SHADER_COUNT) {
             mc.gameRenderer.shaderGroup = null;
@@ -131,16 +131,16 @@ public class RenderUtil2 implements MinecraftUtil {
         return new float[]{r, g, b, a};
     }
 
-       
-                                                                                 
-      
-                                                                                                                   
-                                                                   
-                                                                                                                            
-                                                                                    
-                                                                                                                       
-                                                      
-       
+
+
+
+
+
+
+
+
+
+
     public static int adjustColorTowardsWhite(int original, float shift) {
         int a = original >> 24 & 0xFF;
         int r = original >> 16 & 0xFF;
@@ -177,16 +177,16 @@ public class RenderUtil2 implements MinecraftUtil {
         return new Color(totalRed / 255.0F, totalGreen / 255.0F, totalBlue / 255.0F, totalAlpha / 255.0F);
     }
 
-       
-                                                                                              
-                                                                           
-      
-                                                                                     
-                                                                                      
-                                                                                                                    
-                                                                                       
-                                                                         
-       
+
+
+
+
+
+
+
+
+
+
     public static Color blendColor(Color first, Color second, float factor) {
         float newFactor = 1.0F - factor;
         float blendedR = (float) first.getRed() * factor + (float) second.getRed() * newFactor;

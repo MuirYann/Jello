@@ -93,7 +93,7 @@ public class BanListener {
     private long calculateBanDuration(String message) {
         message = message.toLowerCase();
 
-                                                      
+
         if (message.contains("security") && message.contains("alert")) {
             return 9223372036854775806L;
         }
@@ -109,18 +109,18 @@ public class BanListener {
             return 9223372036854775806L;
         }
 
-                                             
+
         long days = TimeUnit.DAYS.toMillis(this.extractDays(message));
         long hours = TimeUnit.HOURS.toMillis(this.extractHours(message));
         long minutes = TimeUnit.MINUTES.toMillis(this.extractMinutes(message));
         long seconds = TimeUnit.SECONDS.toMillis(this.extractSeconds(message));
 
-                                                     
+
         if (message.contains("vous avez été banni") && days == 0 && hours == 0 && minutes == 0 && seconds == 0) {
             return Long.MAX_VALUE;
         }
 
-                                                    
+
         return System.currentTimeMillis() + days + hours + minutes + seconds;
     }
 

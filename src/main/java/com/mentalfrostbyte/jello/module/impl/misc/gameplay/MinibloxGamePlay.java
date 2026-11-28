@@ -27,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 public class MinibloxGamePlay extends Module {
-                                           
+
     private final ModeSetting autoVoteMode;
     private final BooleanSetting autoVote;
     private final BooleanSetting autoBuy;
@@ -38,7 +38,7 @@ public class MinibloxGamePlay extends Module {
     public static final ResourceLocation NAME_S2C_CHANNEL
             = new ResourceLocation("layer", "name_s2c");
     public static final PacketBuffer EMPTY_BUFFER = new PacketBuffer(Unpooled.buffer());
-                                          
+
     public boolean sent = false;
 
     public MinibloxGamePlay() {
@@ -60,7 +60,7 @@ public class MinibloxGamePlay extends Module {
                         "Insane (2)"
                 )
         );
-                                                                                             
+
         registerSetting(this.autoBuy = new BooleanSetting("AutoBuy", "Automatically buys stuff", false));
         registerSetting(AutoBuy.armor, AutoBuy.chainmailArmor, AutoBuy.ironArmor, AutoBuy.diamondArmor);
         registerSetting(AutoBuy.sword, AutoBuy.stoneSword, AutoBuy.ironSword, AutoBuy.diamondSword);
@@ -144,18 +144,18 @@ public class MinibloxGamePlay extends Module {
                 }
 
                 if (parentModule.getBooleanValueFromSettingName("AutoL")) {
-                                                    
 
-                                                      
-                                               
-                       
 
-                                          
-                                                               
-                                                     
-                                                                             
-                           
-                       
+
+
+
+
+
+
+
+
+
+
 
                     String lowerCaseText = text.toLowerCase();
                     if (lowerCaseText.contains("was slain by " + playerName)
@@ -182,7 +182,7 @@ public class MinibloxGamePlay extends Module {
 
                 if (text.contains("The game is currently in progress. Please wait for the next game to start.")) {
                     if (parentModule.getBooleanValueFromSettingName("Auto Join")) {
-                                                                                       
+
                     }
                 }
 

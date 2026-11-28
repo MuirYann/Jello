@@ -38,7 +38,7 @@ public class BlockFlyAACMode extends Module {
     private int placeY = 0;
     private int previousSlot = 0;
     private int field23524;
-                                                                        
+
     private int speedValue;
     private double field23526;
     private boolean useRotation;

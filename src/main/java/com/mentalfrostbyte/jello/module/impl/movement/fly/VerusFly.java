@@ -9,9 +9,9 @@ import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.network.play.ClientPlayNetHandler;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-   
-                                       
-   
+
+
+
 public class VerusFly extends Module {
     public final ModeSetting mode;
     public double speed;

@@ -24,7 +24,7 @@ public class DelayAntiKB extends Module {
         this.registerSetting(new NumberSetting<>("V-Multiplier", "Vertical velocity multiplier", 0.0F, 0.0F, 1.0F, 0.01F));
     }
 
-                                     
+
     @EventTarget
     public void onReceivePacket(EventReceivePacket event) {
         if (this.isEnabled()) {
@@ -45,21 +45,21 @@ public class DelayAntiKB extends Module {
         }
     }
 
-            
-                  
-                                                       
-                                   
-                                                                 
-                                                                                   
-                                                                           
-                                                                     
-                         
-                   
-             
-       
 
 
-                               
+
+
+
+
+
+
+
+
+
+
+
+
+
     @EventTarget
     public void onTick(EventUpdate _event) {
         if (this.delay != 0) {
@@ -71,7 +71,7 @@ public class DelayAntiKB extends Module {
         }
     }
 
-                           
+
     private void handlePackets() {
         for (IPacket base : this.packets) {
             if (!(base instanceof SEntityVelocityPacket packet)) {

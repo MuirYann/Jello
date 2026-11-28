@@ -27,10 +27,10 @@ import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Zio-style entity chams: a stencil-masked flat fill plus an optional model
- * wireframe, both rendered with depth testing disabled.
- */
+
+
+
+
 public class Chams extends Module {
     private final BooleanSetting playersSetting;
     private final BooleanSetting animalsSetting;

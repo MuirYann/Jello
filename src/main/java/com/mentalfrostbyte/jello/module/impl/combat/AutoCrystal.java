@@ -30,26 +30,26 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
-/**
- * End crystal aura, rebuilt from scratch with one scan pass and two simple action passes.
- *
- * <p>Every tick does exactly three things: collect enemies, break the best standing crystal, place the best new
- * one. Nothing is shared between the two paths except the target list, so a placement that fails can never
- * disable the break path again.</p>
- *
- * <p>Damage is always the vanilla explosion formula from {@link ExplosionDamage}; the break path accepts any
- * crystal that deals damage (or sits inside the 12 block blast radius when the exposure grid misses), while the
- * placement path still respects {@code Min}. Safety checks run on both paths.</p>
- */
+
+
+
+
+
+
+
+
+
+
+
 public class AutoCrystal extends Module {
 
     public static AutoCrystal instance;
 
-    /** Target currently driving the HUD, or null. */
+
     public PlayerEntity displayTarget;
-    /** Damage of the cell that drove the last decision, for the HUD. */
+
     public float lastDamage;
-    /** Crystal cell being rendered. */
+
     public BlockPos crystalPos;
 
     private final NumberSetting<Float> targetRange;
@@ -151,7 +151,7 @@ public class AutoCrystal extends Module {
         BlockPlace.visual = false;
     }
 
-    // ------------------------------------------------------------------ events
+
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
@@ -160,8 +160,8 @@ public class AutoCrystal extends Module {
         }
 
         boolean manual = mc.gameSettings.keyBindAttack.isKeyDown() || mc.gameSettings.keyBindUseItem.isKeyDown();
-        // Placement clicks must never drag the camera while the player is aiming; the rotation packet still goes
-        // out whenever Rotate is on, only the visible turn is suppressed.
+
+
         BlockPlace.visual = this.visual.getCurrentValue() && !manual;
 
         this.collectTargets();
@@ -213,7 +213,7 @@ public class AutoCrystal extends Module {
         GL11.glPopMatrix();
     }
 
-    // ------------------------------------------------------------------ targets
+
 
     private void collectTargets() {
         this.targets.clear();
@@ -224,7 +224,7 @@ public class AutoCrystal extends Module {
         }
     }
 
-    // ------------------------------------------------------------------ breaking
+
 
     private void breakPass(boolean quiet) {
         if (!this.breakSetting.getCurrentValue() || mc.getConnection() == null) {
@@ -236,8 +236,8 @@ public class AutoCrystal extends Module {
         }
 
         this.breaks.clear();
-        // Reach decides whether a crystal is a candidate, not profit. The old pass required a damage estimate above
-        // zero before it even kept the crystal, so one collapsed estimate silenced the whole break path.
+
+
         float reach = Math.min(Math.max((float) this.range.getCurrentValue() + 1.0F, 4.0F), 6.0F);
         AxisAlignedBB area = mc.player.getBoundingBox().grow(reach);
         Vector3d eye = mc.player.getEyePosition(1.0F);
@@ -256,7 +256,7 @@ public class AutoCrystal extends Module {
             for (Target target : this.targets) {
                 double gap = vec.distanceTo(target.pos);
                 float value = this.damage(vec, target, true);
-                // The nearest target wins a tie, so an all-zero estimate still leaves us a target inside the blast.
+
                 if (value > bestDamage || (value == bestDamage && gap < bestDistance)) {
                     bestDamage = value;
                     bestTarget = target.player;
@@ -270,7 +270,7 @@ public class AutoCrystal extends Module {
                 if (bestDistance > 12.0D) {
                     continue;
                 }
-                bestDamage = 1.0F; // zero exposure inside the blast radius is a geometry miss, not a dud
+                bestDamage = 1.0F;
             }
             if (bestDamage < this.breakMin.getCurrentValue()) {
                 continue;
@@ -322,15 +322,15 @@ public class AutoCrystal extends Module {
     private boolean breakAllowed(float damage, float selfDamage, PlayerEntity target, float myHealth) {
         boolean lethal = damage >= effectiveHealth(target) * this.lethalMultiplier.getCurrentValue();
 
-        // Trading our life for a hit that changes nothing is the only hard veto.
+
         if (selfDamage >= myHealth && !lethal) {
             return false;
         }
         if (!this.safety.getCurrentValue() || lethal) {
             return true;
         }
-        // Everything below is "refuse only when the exchange actually loses": a big self hit is fine as long as
-        // the target eats the same or more, which is what keeps auras working while trading in a hole.
+
+
         if (selfDamage > this.maxSelf.getCurrentValue() && selfDamage >= damage) {
             return false;
         }
@@ -343,7 +343,7 @@ public class AutoCrystal extends Module {
         return damage > 0.0F;
     }
 
-    // ------------------------------------------------------------------ placing
+
 
     private void placePass() {
         if (!this.place.getCurrentValue() || mc.getConnection() == null) {
@@ -421,7 +421,7 @@ public class AutoCrystal extends Module {
                 continue;
             }
 
-            // One exact confirmation per cell before spending the packet.
+
             float exact = this.damage(crystalCenter(option.base),
                     new Target(option.target, (int) (float) this.predictTicks.getCurrentValue()), false);
             if (!this.placeAllowed(exact, this.damage(crystalCenter(option.base), self, false), option.target)) {
@@ -472,8 +472,8 @@ public class AutoCrystal extends Module {
                 if (containerSlot == -1) {
                     return;
                 }
-                // One SWAP click moves the container stack into the selected hotbar slot; it stays there, which is
-                // what the next placement wants anyway.
+
+
                 InventorySwitch.silentSwap(containerSlot, previous);
             }
         }
@@ -490,12 +490,12 @@ public class AutoCrystal extends Module {
         }
     }
 
-    // ------------------------------------------------------------------ maths
 
-    /**
-     * Damage at the crystal spot for the target, taking the better of its current and predicted pose. A moving
-     * target otherwise always reads low, which is what kept placements under {@code Min} and breaks at zero.
-     */
+
+    
+
+
+
     private float damage(Vector3d source, Target target, boolean fast) {
         float current = ExplosionDamage.calculate(source, target.player, ExplosionDamage.CRYSTAL_POWER,
                 true, fast);
@@ -507,7 +507,7 @@ public class AutoCrystal extends Module {
         return Math.max(current, predicted);
     }
 
-    /** Damage the same blast deals to us, at our real pose. */
+
     private float damage(Vector3d source, PlayerEntity entity) {
         return ExplosionDamage.calculate(source, entity, ExplosionDamage.CRYSTAL_POWER, true, false);
     }
@@ -536,7 +536,7 @@ public class AutoCrystal extends Module {
                 || mc.player.getHeldItemOffhand().getItem() == Items.END_CRYSTAL;
     }
 
-    /** Target plus its pose a few ticks ahead. */
+
     private static final class Target {
         final PlayerEntity player;
         final AxisAlignedBB box;

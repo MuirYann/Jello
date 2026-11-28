@@ -6,7 +6,7 @@ public class ClickDelayCalculator {
     private double currentCPS = 10.0;
     private double targetCPS = 10.0;
     private long lastCpsUpdateTime = System.currentTimeMillis();
-    
+
     private double minCPS;
     private double maxCPS;
     private double lastDelay = 0.0;
@@ -37,17 +37,17 @@ public class ClickDelayCalculator {
         double u1 = ThreadLocalRandom.current().nextDouble();
         double u2 = ThreadLocalRandom.current().nextDouble();
         double normal = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
-        
+
         if (ThreadLocalRandom.current().nextDouble() < 0.1) {
             normal *= 3.0;
         }
-        
+
         return normal * scale;
     }
 
     public long getClickDelay() {
         long now = System.currentTimeMillis();
-        
+
         fatigueLevel = Math.min(1.0, fatigueLevel + 0.005);
         if (ThreadLocalRandom.current().nextDouble() < 0.02) {
             fatigueLevel = Math.max(0.0, fatigueLevel - 0.1);
@@ -100,7 +100,7 @@ public class ClickDelayCalculator {
 
         lastDelay2 = lastDelay;
         lastDelay = baseDelay;
-        
+
         return (long) baseDelay;
     }
 }

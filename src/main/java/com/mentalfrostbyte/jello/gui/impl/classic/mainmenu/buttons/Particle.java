@@ -76,7 +76,7 @@ public class Particle {
       this.field45032 = Math.max(0.0F, Math.min(1.0F, this.field45032 - 0.003F + 5.0E-4F * this.field45025));
    }
 
-                           
+
    public static float method37522(Particle var0) {
       return var0.field45032;
    }

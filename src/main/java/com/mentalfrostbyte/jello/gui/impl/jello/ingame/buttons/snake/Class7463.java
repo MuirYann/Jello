@@ -1,6 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.snake;
 
-                       
+
 public class Class7463 {
    private static String[] field32098;
    public static final int[] field32099 = new int[Class2097.values().length];

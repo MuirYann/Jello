@@ -10,7 +10,7 @@ public class MathHelper {
 
     public static float easeOutCubic(float elapsedTime, float startValue, float change, float duration) {
         elapsedTime /= duration;
-        elapsedTime--;                                               
+        elapsedTime--;
         return change * (elapsedTime * elapsedTime * elapsedTime + 1.0F) + startValue;
     }
 
@@ -33,7 +33,7 @@ public class MathHelper {
         double[] amplitudes = new double[realPart.length / 2];
 
         for (int i = 0; i < amplitudes.length; i++) {
-                                                                
+
             amplitudes[i] = Math.sqrt(realPart[i] * realPart[i] + imaginaryPart[i] * imaginaryPart[i]);
         }
 
@@ -44,7 +44,7 @@ public class MathHelper {
         int result = 0;
 
         for (int i = 0; i < length; i++) {
-                                                                    
+
             int currentByte = byteArray[startIndex + i] & 0xFF;
             result += currentByte << (8 * i);
         }
@@ -56,7 +56,7 @@ public class MathHelper {
         int result = 0;
 
         for (int i = 0; i < length; i++) {
-                                                                    
+
             int currentByte = byteArray[startIndex + i] & 0xFF;
             result += currentByte << (8 * (length - i - 1));
         }

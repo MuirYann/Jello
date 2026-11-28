@@ -62,23 +62,23 @@ public class FakeLag extends Module {
         }
 
         if (!this.isLagging) {
-                                                                   
+
             if (this.timerUtil.getElapsedTime() > this.getNumberValueBySettingName("Delay") * 1000.0F) {
                 this.isLagging = true;
                 this.timerUtil.reset();
             }
         } else {
-                                                             
+
             if (this.timerUtil.getElapsedTime() <= this.getNumberValueBySettingName("Lag duration") * 1000.0F) {
                 IPacket<?> packet = event.packet;
 
-                                                             
+
                 if (shouldDelayPacket(packet)) {
                     this.packets.add(packet);
                     event.cancelled = true;
                 }
             } else {
-                                                           
+
                 this.isLagging = false;
                 this.timerUtil.reset();
 

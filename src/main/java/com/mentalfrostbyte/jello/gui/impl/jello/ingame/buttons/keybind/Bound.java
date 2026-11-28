@@ -8,12 +8,12 @@ import net.minecraft.client.gui.screen.Screen;
 
 import java.util.Objects;
 
-   
-                                                                                              
-                                                                                               
-                                                                                             
-                                                                              
-   
+
+
+
+
+
+
 public class Bound {
     private int key = -1;
     private Object target;

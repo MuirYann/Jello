@@ -17,7 +17,7 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.managers.util.notifs.Notification;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
-                  
+
 import net.minecraft.inventory.container.ClickType;
 import net.minecraft.network.play.client.CHeldItemChangePacket;
 import net.minecraft.network.play.client.CPlayerTryUseItemOnBlockPacket;
@@ -166,7 +166,7 @@ public class MineplexFly extends Module {
                         mc.player.jump();
                         this.moveY = 0.4299999;
                         this.field23669 = 0;
-                                                                         
+
                         var1.setY(this.moveY);
                         this.posY = mc.player.getPosY();
                         this.boostTicks++;

@@ -8,19 +8,11 @@ import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.renderer.IRenderTypeBuffer;
 import org.lwjgl.opengl.GL11;
 
-/**
- * First-person hand/held-item colouring.
- *
- * <p>Re-rendering the hand with {@code glColor} never tints the item, because 1.16 item models carry a per-vertex
- * colour attribute which overrides the current colour, and {@code GL_LINE} polygon mode reduces every model to
- * its quad borders - which is the square that used to wrap swords and food. This version builds a stencil mask
- * from the real hand geometry instead: the mask follows whatever shape the held model has, and the fill and the
- * rim are two stencilled quads, so both colours are adjustable and apply per pixel.</p>
- */
 public class HandShader extends Module {
     private static HandShader instance;
 
@@ -67,11 +59,9 @@ public class HandShader extends Module {
             return;
         }
 
-        // The vanilla hand must be flushed before the stencil work starts.
         bufferIn.finish();
 
         if (GL11.glGetInteger(GL11.GL_STENCIL_BITS) <= 0) {
-            // No stencil buffer: there is no shape correct fallback, so draw nothing rather than a square.
             return;
         }
 
@@ -86,30 +76,25 @@ public class HandShader extends Module {
         GL11.glClearStencil(0);
         GL11.glClear(GL11.GL_STENCIL_BUFFER_BIT);
 
-        // 1. Real hand geometry into the stencil buffer, value 1. Colour writes are masked so only the mask is
-        //    produced; the shape comes from the item model itself, cube or not.
         GL11.glColorMask(false, false, false, false);
         GL11.glStencilFunc(GL11.GL_ALWAYS, 1, 0xFF);
         GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_REPLACE);
         renderHand(partialTicks, matrixStack, bufferIn, player, combinedLight);
 
-        // 2. Rim: re-draw the silhouette shifted by a few pixels with an incrementing stencil op, so pixels that
-        //    only belong to the shifted copies end up at 2 and the original stays at 1.
         if (outline) {
-            float offset = handShader.lineWidthSetting.getCurrentValue() * 0.0016F;
+            float pixels = handShader.lineWidthSetting.getCurrentValue();
             GL11.glStencilFunc(GL11.GL_ALWAYS, 0, 0xFF);
             GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_INCR);
 
-            drawShifted(offset, 0.0F, partialTicks, matrixStack, bufferIn, player, combinedLight);
-            drawShifted(-offset, 0.0F, partialTicks, matrixStack, bufferIn, player, combinedLight);
-            drawShifted(0.0F, offset, partialTicks, matrixStack, bufferIn, player, combinedLight);
-            drawShifted(0.0F, -offset, partialTicks, matrixStack, bufferIn, player, combinedLight);
+            drawShifted(pixels, 0.0F, partialTicks, matrixStack, bufferIn, player, combinedLight);
+            drawShifted(-pixels, 0.0F, partialTicks, matrixStack, bufferIn, player, combinedLight);
+            drawShifted(0.0F, pixels, partialTicks, matrixStack, bufferIn, player, combinedLight);
+            drawShifted(0.0F, -pixels, partialTicks, matrixStack, bufferIn, player, combinedLight);
         }
 
         GL11.glColorMask(true, true, true, true);
         GL11.glStencilOp(GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
 
-        // 3. Colour the mask. Fill covers value 1, the rim covers value 2, both via one screen quad each.
         if (fill) {
             drawMaskedQuad(handShader.colorSetting.getCurrentValue(), 1);
         }
@@ -117,6 +102,7 @@ public class HandShader extends Module {
             drawMaskedQuad(handShader.outlineColorSetting.getCurrentValue(), 2);
         }
 
+        GL11.glStencilMask(0xFF);
         GL11.glDepthMask(true);
         GL11.glDisable(GL11.GL_STENCIL_TEST);
         GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
@@ -134,15 +120,20 @@ public class HandShader extends Module {
         bufferIn.finish();
     }
 
-    private static void drawShifted(float offsetX, float offsetY, float partialTicks, MatrixStack matrixStack,
+    private static void drawShifted(float pixelsX, float pixelsY, float partialTicks, MatrixStack matrixStack,
                                     IRenderTypeBuffer.Impl bufferIn, ClientPlayerEntity player, int combinedLight) {
+        Minecraft minecraft = Minecraft.getInstance();
+        float frameWidth = (float) minecraft.getFramebuffer().framebufferWidth;
+        float frameHeight = (float) minecraft.getFramebuffer().framebufferHeight;
+
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glPushMatrix();
-        GL11.glTranslatef(offsetX, offsetY, 0.0F);
+        GL11.glTranslatef(2.0F * pixelsX / frameWidth, 2.0F * pixelsY / frameHeight, 0.0F);
         renderHand(partialTicks, matrixStack, bufferIn, player, combinedLight);
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
         GL11.glPopMatrix();
     }
 
-    /** One quad in normalised device space, clipped by the stencil reference value. */
     private static void drawMaskedQuad(int color, int stencilReference) {
         float alpha = (float) (color >> 24 & 0xFF) / 255.0F;
         float red = (float) (color >> 16 & 0xFF) / 255.0F;

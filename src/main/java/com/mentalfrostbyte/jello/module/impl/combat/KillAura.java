@@ -74,15 +74,15 @@ public class KillAura extends Module {
 
     private boolean isBlocking;
 
-                                      
+
     private Entity lastAttackEntity = null;
     private long lastAttackTime = 0;
     private boolean lastAttackWasMoving = false;
 
-                                                                     
+
     private HumanRotationController humanRotationController;
 
-                                                                                               
+
     private boolean isReturning = false;
 
     public KillAura() {
@@ -177,7 +177,7 @@ public class KillAura extends Module {
         this.currentSlot = -1;
         this.entityAnimation.clear();
 
-                                                      
+
         if (rotationMode.currentValue.equals("JelloAI")) {
             JelloAI.init();
         }
@@ -192,18 +192,18 @@ public class KillAura extends Module {
         this.targets = null;
         isActive = false;
 
-                                                                                                  
+
         if (autoBlockController != null) {
             autoBlockController.releaseFullBlock();
             autoBlockController.resetPacketOrderState();
         }
 
-                                                            
+
         if (rotationMode.currentValue.equals("JelloAI")) {
             JelloAI.updateRotations();
         }
 
-                                          
+
         if (humanRotationController != null) {
             humanRotationController.reset();
         }
@@ -291,13 +291,13 @@ public class KillAura extends Module {
 
             if (this.targets != null && !this.targets.isEmpty()) {
                 this.attackTimer++;
-                      
-                                                                                                                                                         
-                                                                                                                 
-                                                                                                                                                                                    
-                     
 
-                       
+
+
+
+
+
+
 
                 this.updateRotation();
 
@@ -318,12 +318,12 @@ public class KillAura extends Module {
                     this.currentRotation.pitch = eventUpdatePitch;
                 }
 
-                                                                          
+
                 if (!rotationMode.currentValue.equals("JelloAI")) {
                     float[] limitedRotation = new float[]{currentRotation.yaw, currentRotation.pitch};
                     float[] oldRots = {mc.player.lastReportedYaw, mc.player.lastReportedPitch};
 
-                                                                                          
+
                     float[] gcdFixed = RotationUtils.gcdFix(limitedRotation, oldRots);
                     currentRotation.yaw = gcdFixed[0];
                     currentRotation.pitch = gcdFixed[1];
@@ -361,7 +361,7 @@ public class KillAura extends Module {
                 }
             }
 
-                                                                                         
+
             autoBlockController.tickPacketOrder(targetEntity != null);
         }
     }
@@ -375,8 +375,8 @@ public class KillAura extends Module {
 
         boolean hasTargets = this.targets != null && !this.targets.isEmpty();
 
-                                                                                                
-                                                                                  
+
+
         if (this.isEnabled() && event.isPre() && autoBlockController.isFullBlockMode()
                 && mc.player != null
                 && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem) {
@@ -631,22 +631,22 @@ public class KillAura extends Module {
     private void updateRotation() {
         Entity entity = targetData.getEntity();
 
-                                                                              
+
         if (humanRotationController != null && entity != null) {
             humanRotationController.setCurrentRotation(this.currentRotation);
             this.currentRotation = humanRotationController.updateRotation(
-                entity, 
-                rotationMode.currentValue, 
+                entity,
+                rotationMode.currentValue,
                 this.getBooleanValueFromSettingName("Through walls")
             );
         }
     }
 
-       
-                                                                                             
-                                                                                        
-                                                                                             
-       
+
+
+
+
+
     private boolean isRotationOnTarget() {
         if (!this.getBooleanValueFromSettingName("Only attack when aimed")) {
             return true;
@@ -677,23 +677,23 @@ public class KillAura extends Module {
                     }
 
                     if (canAttack && !this.isRotationOnTarget()) {
-                                                                                                  
+
                         return;
                     }
 
                     if (canAttack) {
-                                          
+
                         float failRate = this.getNumberValueBySettingName("Fail Rate");
                         boolean shouldFail = failRate > 0 && ThreadLocalRandom.current().nextFloat() * 100 < failRate;
 
                         if (!shouldFail) {
-                              
-                                                                                                   
-                                                                                                  
-                                                                                                     
-                                                                                                      
-                                                                                                   
-                               
+
+
+
+
+
+
+
                             if (!autoBlockController.prepareForAttack()) {
                                 return;
                             }
@@ -701,13 +701,13 @@ public class KillAura extends Module {
                                 AttackOrder.sendFixedAttack(mc.player, entity, Hand.MAIN_HAND);
                             }
 
-                                                                                                    
-                                                                                                 
-                                                                                             
+
+
+
                             if (autoBlockController.isFullBlockMode()) {
                                 autoBlockController.tickFullAutoBlock();
                             }
-                                                                
+
                             if (rotationMode.currentValue.equals("JelloAI")) {
                                 boolean wasMoving = MovementUtil.isMoving();
                                 lastAttackEntity = entity;
@@ -715,7 +715,7 @@ public class KillAura extends Module {
                                 lastAttackWasMoving = wasMoving;
                             }
 
-                                                           
+
                             this.attackTimer = 0;
                             autoBlockController.updateCpsTimings();
                             isActive = true;
@@ -724,7 +724,7 @@ public class KillAura extends Module {
                                 this.attackDelay++;
                             }
                         } else {
-                                                             
+
                             this.attackTimer = 0;
                             autoBlockController.updateCpsTimings();
                             if (rotationMode.currentValue.equals("JelloAI")) {
@@ -732,7 +732,7 @@ public class KillAura extends Module {
                             }
                         }
                     } else if (rotationMode.currentValue.equals("JelloAI")) {
-                                                  
+
                         JelloAI.recordMiss(entity);
                     }
                 }
@@ -742,19 +742,19 @@ public class KillAura extends Module {
 
     @EventTarget
     public void onReceivePacket(EventReceivePacket event) {
-                                                    
+
         if (rotationMode.currentValue.equals("JelloAI") && lastAttackEntity != null &&
                 System.currentTimeMillis() - lastAttackTime < 500) {
 
             if (event.packet instanceof SEntityStatusPacket packet) {
-                                                                               
+
                 if (packet.getOpCode() == 2) {
                     Entity hitEntity = packet.getEntity(mc.world);
 
-                                                                             
+
                     if (hitEntity != null && hitEntity.equals(lastAttackEntity)) {
                         JelloAI.recordHit(hitEntity, lastAttackWasMoving);
-                        lastAttackEntity = null;                                       
+                        lastAttackEntity = null;
                     }
                 }
             }

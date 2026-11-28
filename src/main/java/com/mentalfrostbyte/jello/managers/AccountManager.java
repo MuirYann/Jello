@@ -73,12 +73,12 @@ public class AccountManager extends Manager {
         return null;
     }
 
-       
-                            
-      
-                                       
-                                          
-       
+
+
+
+
+
+
     public boolean login(Account account) {
         try {
             Session session = Minecraft.getInstance().getSession();
@@ -94,7 +94,7 @@ public class AccountManager extends Manager {
         }
     }
 
-           
+
     public boolean updateSelectedEmail(Account account) {
         try {
             account.login();

@@ -111,7 +111,7 @@ public class Jesus extends Module {
                         }
 
                         boolean onLiquid = this.isOnLiquid(mc.player.getBoundingBox().offset(0.0, var1.getY(), 0.0));
-                        if (!onLiquid) {                                                                               
+                        if (!onLiquid) {
                             double var8 = (int) mc.player.getPosY() + 1;
                             double var10 = var8 - mc.player.getPosY();
                             var1.setY(var10);

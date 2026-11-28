@@ -72,7 +72,7 @@ public class InfiniteAura extends Module {
         this.renderPositions = new ArrayList<>();
     }
 
-                            
+
     public static Minecraft getMinecraft() {
         return mc;
     }

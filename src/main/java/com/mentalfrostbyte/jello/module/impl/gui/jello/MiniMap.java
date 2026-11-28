@@ -236,7 +236,7 @@ public class MiniMap extends Module {
                 continue;
             }
 
-                                                                                       
+
             float x = centerX + (float) dx * pixelsPerBlock;
             float y = centerY + (float) dz * pixelsPerBlock;
             float ddx = x - mapSize / 2.0F;

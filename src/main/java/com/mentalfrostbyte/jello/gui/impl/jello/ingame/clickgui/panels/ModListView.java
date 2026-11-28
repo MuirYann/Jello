@@ -34,7 +34,7 @@ public class ModListView extends ScrollableContentPanel implements Class4342 {
         this.method13511();
     }
 
-                                                                                 
+
     public static String filterQuery = "";
 
     public static boolean matches(Module module) {

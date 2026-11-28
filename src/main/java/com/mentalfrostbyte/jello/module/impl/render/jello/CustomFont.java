@@ -4,13 +4,13 @@ import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 
-   
-                                                                          
-  
-                                                                                                   
-                                                                                           
-                                                                                                       
-   
+
+
+
+
+
+
+
 public class CustomFont extends Module {
     private float spectrumFontScale = 1.0F;
     private int spectrumTextColor = ClientColors.LIGHT_GREYISH_BLUE.getColor();
@@ -19,7 +19,7 @@ public class CustomFont extends Module {
         super(ModuleCategory.RENDER, "CustomFont", "Loads a custom typeface for HUD and spectrum text");
     }
 
-                                                                                              
+
     public boolean ensureSpectrumTypeface() {
         return false;
     }

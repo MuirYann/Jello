@@ -237,11 +237,11 @@ public class HumanRotationController {
         return emit(rnd);
     }
 
-       
-                                                                                           
-                                                                                        
-                                                                                           
-       
+
+
+
+
+
     public boolean isAimSettled(float yawTolerance, float pitchTolerance) {
         if (!aimLocked) {
             return false;

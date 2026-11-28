@@ -11,11 +11,11 @@ import java.io.FileWriter;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-   
-                                                                                                
-                                                                                             
-                             
-   
+
+
+
+
+
 public final class HudPositions {
     private static final Map<String, float[]> POSITIONS = new LinkedHashMap<>();
     private static boolean loaded;

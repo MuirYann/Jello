@@ -87,8 +87,8 @@ public class BirdGroup extends AnimatedIconPanel {
             if (this.dead) {
                 this.method13183();
             } else {
-                                                                                                 
-                                                                            
+
+
                 this.autoFlyUntil = System.currentTimeMillis();
                 this.field20836 = 0.032F;
             }
@@ -104,7 +104,7 @@ public class BirdGroup extends AnimatedIconPanel {
             float var16 = 60.0F / (float) Minecraft.getFps();
             float gravity = 0.026F * var16;
             if (now < this.autoFlyUntil) {
-                                                                                                
+
                 this.field20835 = 0.5F;
                 this.field20836 = 0.0F;
             } else {

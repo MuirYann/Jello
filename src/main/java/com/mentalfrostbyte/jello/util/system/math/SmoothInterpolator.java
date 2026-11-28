@@ -58,7 +58,7 @@ public class SmoothInterpolator {
         if (t == 0.0F) {
             return 0.0;
         } else {
-            List<Vector2d> processedPoints = this.generateInterpolatedPoints(points);                                                               
+            List<Vector2d> processedPoints = this.generateInterpolatedPoints(points);
             double result = 1.0;
 
             for (int i = 0; i < processedPoints.size(); i++) {
@@ -67,7 +67,7 @@ public class SmoothInterpolator {
                     break;
                 }
 
-                result = currentPoint.y();                                                         
+                result = currentPoint.y();
                 Vector2d nextPoint = new Vector2d(1.0, 1.0);
                 if (i + 1 < processedPoints.size()) {
                     nextPoint = processedPoints.get(i + 1);
@@ -103,7 +103,7 @@ public class SmoothInterpolator {
 
                 return interpolatedPoints;
             } else {
-                return null;                                    
+                return null;
             }
         } else {
             throw new AssertionError("Provided list had no reference");

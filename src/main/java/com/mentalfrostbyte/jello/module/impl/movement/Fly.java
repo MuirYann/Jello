@@ -29,7 +29,7 @@ public class Fly extends ModuleWithModuleSettings {
                 new CubecraftFly(),
                 new Cubecraft2Fly(),
                 new OmegaCraftTestFly(),
-                new VerusFly()                                        
+                new VerusFly()
         );
     }
 }

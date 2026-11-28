@@ -6,37 +6,37 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-   
-                   
-  
-                                                             
-        
-                                                         
-         
-                                                                  
-                        
-  
-               
-       
-                                                                    
-                                                             
-        
-  
-                                                     
-                              
-        
-                                                                
-         
-                                                   
-                                                           
-   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class YrcParser {
 
-              
+
     public static class YrcLine implements Comparable<YrcLine> {
-        public long startTime;                                  
-        public String content;                        
-        public List<YrcWord> words;              
+        public long startTime;
+        public String content;
+        public List<YrcWord> words;
 
         public YrcLine(long startTime, String content, List<YrcWord> words) {
             this.startTime = startTime;
@@ -50,11 +50,11 @@ public class YrcParser {
         }
     }
 
-                   
+
     public static class YrcWord {
-        public long start;                 
-        public long duration;              
-        public String text;           
+        public long start;
+        public long duration;
+        public String text;
 
         public YrcWord(long start, long duration, String text) {
             this.start = start;
@@ -63,20 +63,20 @@ public class YrcParser {
         }
     }
 
-                                 
+
     private static final Pattern WORD_PATTERN =
             Pattern.compile("\\[(\\d+),(\\d+)]([^\\[]*)");
 
-                                              
+
     private static final Pattern NETEASE_WORD_TS =
             Pattern.compile("\\((\\d+),(\\d+)(?:,\\d+)?\\)");
 
-       
-                     
-      
-                              
-                                      
-       
+
+
+
+
+
+
     public static List<YrcLine> parse(String yrcText) {
         if (yrcText == null || yrcText.trim().isEmpty()) {
             return new ArrayList<>();
@@ -88,14 +88,14 @@ public class YrcParser {
         for (String rawLine : rawLines) {
             if (rawLine == null || rawLine.trim().isEmpty()) continue;
 
-                                                     
+
             List<YrcWord> words = NETEASE_WORD_TS.matcher(rawLine).find()
                     ? parseTimestampFirstWords(rawLine)
                     : parseWordPrefixWords(rawLine);
 
             if (!words.isEmpty()) {
-                                                                
-                                                     
+
+
                 YrcWord first = words.get(0);
                 String trimmedLeading = first.text.replaceFirst("^\\s+", "");
                 if (!trimmedLeading.isEmpty()) {
@@ -117,12 +117,12 @@ public class YrcParser {
         return lines;
     }
 
-       
-                                                                  
-                                   
-       
+
+
+
+
     private static List<YrcWord> parseTimestampFirstWords(String rawLine) {
-                             
+
         String body = rawLine;
         Matcher header = QRC_LINE_HEADER_PATTERN.matcher(body);
         if (header.find()) {
@@ -156,7 +156,7 @@ public class YrcParser {
         return words;
     }
 
-                                                    
+
     private static List<YrcWord> parseWordPrefixWords(String rawLine) {
         List<YrcWord> words = new ArrayList<>();
         Matcher matcher = WORD_PATTERN.matcher(rawLine);
@@ -172,40 +172,40 @@ public class YrcParser {
         return words;
     }
 
-       
-                                
-                                                                
-       
+
+
+
+
     public static boolean isYrc(String text) {
         if (text == null || text.isEmpty()) return false;
-                                                               
+
         return WORD_PATTERN.matcher(text).find()
                 || NETEASE_WORD_TS.matcher(text).find();
     }
 
-                                                             
 
-                                                         
+
+
     private static final Pattern QRC_WORD_PATTERN =
             Pattern.compile("(.*?)\\((\\d+),(\\d+)\\)");
-                                   
+
     private static final Pattern QRC_LINE_HEADER_PATTERN =
             Pattern.compile("^\\[(\\d+),(\\d+)\\]");
-                                                         
+
     private static final Pattern QRC_META_PATTERN =
             Pattern.compile("^\\[[a-zA-Z]+:");
 
-       
-                         
-      
-                                                                        
-                                                        
-                                                                       
-                                 
-      
-                                            
-                                      
-       
+
+
+
+
+
+
+
+
+
+
+
     public static List<YrcLine> parseQrc(String qrcText) {
         if (qrcText == null || qrcText.trim().isEmpty()) {
             return new ArrayList<>();
@@ -219,10 +219,10 @@ public class YrcParser {
             if (rawLine == null || rawLine.trim().isEmpty()) continue;
 
             String line = rawLine.trim();
-                                             
+
             if (QRC_META_PATTERN.matcher(line).find()) continue;
 
-                                        
+
             long headerStart = -1;
             Matcher header = QRC_LINE_HEADER_PATTERN.matcher(line);
             if (header.find()) {
@@ -260,20 +260,20 @@ public class YrcParser {
         return lines;
     }
 
-       
-                        
-                                         
-       
+
+
+
+
     public static boolean isQrc(String text) {
         if (text == null || text.isEmpty()) return false;
         return QRC_WORD_PATTERN.matcher(extractQrcLyricContent(text)).find();
     }
 
-       
-                                     
-                                                                                          
-                                                
-       
+
+
+
+
+
     private static String extractQrcLyricContent(String text) {
         int idx = text.indexOf("LyricContent=");
         if (idx < 0) {

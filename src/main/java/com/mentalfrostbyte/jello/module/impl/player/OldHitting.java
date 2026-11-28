@@ -35,22 +35,22 @@ import java.util.Arrays;
 import java.util.List;
 
 public class OldHitting extends Module {
-       
-                                      
-      
-                                              
-                                                                   
-       
+
+
+
+
+
+
     public static boolean field23408 = false;
 
-       
-                                                 
-       
+
+
+
     private boolean field23409;
 
-       
-                                                                           
-       
+
+
+
     private boolean pendingManualBlockPacket;
 
     private static final List<Block> INTERACTABLE_BLOCKS = Arrays.asList(
@@ -126,11 +126,11 @@ public class OldHitting extends Module {
         boolean killAuraBlocking = isKillAuraAutoBlocking();
         boolean shouldShowOldBlock = holdingSword && (manualOldBlock || killAuraBlocking);
 
-          
-                                                                                                      
-                                                                                                
-                                                                                   
-           
+
+
+
+
+
         boolean shouldOldBlock = manualOldBlock && !killAuraBlocking;
 
         boolean wasBlocking = this.field23409;
@@ -145,25 +145,25 @@ public class OldHitting extends Module {
             this.pendingManualBlockPacket = false;
             return;
         }
-          
-                                                                                                   
-                                                                                                    
-                                                                                                    
-                                                                                                    
-           
+
+
+
+
+
+
         if (this.pendingManualBlockPacket && !holdingAttack && canInjectBlockPacket()) {
             this.pendingManualBlockPacket = false;
             CombatUtil.block();
         }
     }
 
-       
-                                                                                            
-      
-                                                                                                 
-                                                                                                 
-                                                                                                      
-       
+
+
+
+
+
+
+
     private boolean canInjectBlockPacket() {
         PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
         return tracker == null
@@ -262,10 +262,10 @@ public class OldHitting extends Module {
             return;
         }
 
-          
-                                      
-                                      
-           
+
+
+
+
         if (event.packet instanceof SEntityEquipmentPacket pack) {
             pack.func_241790_c_().removeIf(pair -> pack.getEntityID() == mc.player.getEntityId()
                     && pair.getFirst() == EquipmentSlotType.OFFHAND

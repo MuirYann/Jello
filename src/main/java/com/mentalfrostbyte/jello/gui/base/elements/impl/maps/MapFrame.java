@@ -128,8 +128,8 @@ public class MapFrame extends Element {
             return;
         }
 
-        // Exponential ease with a per-frame distance cap keeps the map moving
-        // every frame instead of jumping a sixth of the remaining distance.
+
+
         float ease = 1.0F - (float) Math.pow(0.35D, (double) elapsed / 260.0D);
         float stepX = Math.max(-0.9F, Math.min(0.9F, dx * ease));
         float stepZ = Math.max(-0.9F, Math.min(0.9F, dz * ease));

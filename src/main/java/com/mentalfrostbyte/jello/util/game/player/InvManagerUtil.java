@@ -217,11 +217,11 @@ public class InvManagerUtil {
         }
     }
 
-       
-                                                                                           
-                                                                                            
-                                                                                                  
-       
+
+
+
+
+
     public static boolean isArmorForSlot(ItemStack stack, EquipmentSlotType type) {
         if (stack == null || stack.isEmpty() || type == null) {
             return false;
@@ -242,12 +242,12 @@ public class InvManagerUtil {
         }
     }
 
-       
-                                                                                                  
-                                                                                               
-                                                                                            
-                                                                                           
-       
+
+
+
+
+
+
     public static float getArmorScore(ItemStack stack, EquipmentSlotType type) {
         if (!isArmorForSlot(stack, type)) {
             return -1.0F;
@@ -264,7 +264,7 @@ public class InvManagerUtil {
                 toughness += (float) modifier.getAmount();
             }
         } catch (Throwable ignored) {
-                                                  
+
         }
 
         if (armor <= 0.0F && stack.getItem() instanceof ArmorItem) {
@@ -272,8 +272,8 @@ public class InvManagerUtil {
             toughness = ((ArmorItem) stack.getItem()).getArmorMaterial().getToughness();
         }
 
-                                                                                           
-                                                                                
+
+
         if (armor <= 0.0F && toughness <= 0.0F && !(stack.getItem() instanceof ArmorItem)) {
             return -1.0F;
         }
@@ -352,9 +352,9 @@ public class InvManagerUtil {
             return item;
         }
 
-                                                                                                 
-                                                                                                   
-                                                                                          
+
+
+
         ItemStack clickedItem = item;
         mc.getConnection().sendPacket(new CClickWindowPacket(windowId, slotId, usedButton, mode, clickedItem, actionNumber));
         return item;

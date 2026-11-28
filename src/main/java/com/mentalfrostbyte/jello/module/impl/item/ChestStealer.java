@@ -41,24 +41,24 @@ import team.sdhq.eventBus.annotations.EventTarget;
 
 import java.util.*;
 
-   
-                                                               
-  
-                                       
-       
-                                                                                
-                                                                                                  
-                                                                                                    
-                                                                                      
-                                                                                               
-                                                                                                
-                                                                                            
-                                                                                                 
-                                                                                    
-                                                                                                  
-                      
-        
-   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class ChestStealer extends Module {
     private static final Set<Item> JUNK_ITEMS = new HashSet<>(Arrays.asList(
             Items.COMPASS, Items.FEATHER, Items.FLINT, Items.EGG, Items.STRING, Items.STICK,
@@ -74,10 +74,10 @@ public class ChestStealer extends Module {
     private static final double FITTS_W = 32.0D;
 
     private final Map<BlockPos, Long> lootedChests = new HashMap<>();
-       
-                                                                                              
-                                                                                    
-       
+
+
+
+
     public boolean field23621;
     private final TimerUtil clickTimer = new TimerUtil();
     private final TimerUtil openTimer = new TimerUtil();
@@ -101,10 +101,10 @@ public class ChestStealer extends Module {
     private float uiScale = 1.0F;
     private boolean uiVisible;
 
-       
-                                                                                                
-                                                                                           
-       
+
+
+
+
     public static boolean shouldSilenceChestScreen() {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         if (!(mc.currentScreen instanceof ChestScreen)) {
@@ -191,9 +191,9 @@ public class ChestStealer extends Module {
         this.wandering = false;
     }
 
-       
-                                                             
-       
+
+
+
     @EventTarget
     public void onMotion(EventMotion event) {
         if (!this.isEnabled() || !event.isPre()) {
@@ -222,8 +222,8 @@ public class ChestStealer extends Module {
             this.openTimer.reset();
         }
 
-                                                                                           
-                                                                                           
+
+
         if (mc.currentScreen != null || mc.player.openContainer instanceof ChestContainer) {
             return;
         }
@@ -305,20 +305,20 @@ public class ChestStealer extends Module {
             return;
         }
 
-                                                                                                 
-                                                                                               
-                                                                          
+
+
+
         if (this.getBooleanValueFromSettingName("AntiGUI") && mc.currentScreen instanceof ChestScreen) {
             mc.currentScreen = null;
             mc.mouseHelper.grabMouse();
             mc.getSoundHandler().resume();
         }
 
-                                                                                               
-                                                        
+
+
         ChestScreen chestScreen = mc.currentScreen instanceof ChestScreen ? (ChestScreen) mc.currentScreen : null;
 
-                                                                             
+
         int chestSlots = Math.max(0, container.inventorySlots.size() - 36);
 
         if (InvManagerUtil.hasAllSlotsFilled()) {
@@ -338,9 +338,9 @@ public class ChestStealer extends Module {
             return;
         }
 
-                                                                                                     
-                                                                                                     
-                                                                                    
+
+
+
         if (!container.getCanCraft(mc.player)) {
             this.clickTimer.reset();
             return;
@@ -599,8 +599,8 @@ public class ChestStealer extends Module {
     }
 
     private BlockPos findUiChest() {
-                                                                                              
-                                                                                               
+
+
         if (mc.player.openContainer instanceof ChestContainer) {
             IInventory lower = ((ChestContainer) mc.player.openContainer).getLowerChestInventory();
             if (lower instanceof ChestTileEntity) {
@@ -608,8 +608,8 @@ public class ChestStealer extends Module {
             }
         }
 
-                                                                                            
-                                                                             
+
+
         BlockPos crosshair = this.crosshairChest();
         if (crosshair != null) {
             return crosshair;
@@ -653,8 +653,8 @@ public class ChestStealer extends Module {
             return best;
         }
 
-                                                                                           
-                                                                   
+
+
         bestDistance = 64.0D;
         for (TileEntity tileEntity : mc.world.loadedTileEntityList) {
             if (!(tileEntity instanceof ChestTileEntity)) {
@@ -712,7 +712,7 @@ public class ChestStealer extends Module {
     private List<TileEntity> getChestsInRange(float range) {
         List<TileEntity> result = new ArrayList<>();
 
-                                                                                 
+
         for (TileEntity tileEntity : mc.world.loadedTileEntityList) {
             if (!(tileEntity instanceof ChestTileEntity)) {
                 continue;
@@ -769,10 +769,10 @@ public class ChestStealer extends Module {
                 / (double) mc.getMainWindow().getHeight();
     }
 
-       
-                                                                                                 
-                                                                        
-       
+
+
+
+
     private int score(Slot slot) {
         ItemStack stack = slot.getStack();
         Item item = stack.getItem();

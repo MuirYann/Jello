@@ -8,10 +8,10 @@ public interface MinecraftUtil {
 
     Minecraft mc = Minecraft.getInstance();
 
-       
-                                                                                                                                               
-                  
-       
+
+
+
+
     static void addChatMessage(String text) {
         StringTextComponent textComp = new StringTextComponent(text);
         mc.ingameGUI.getChatGUI().printChatMessage(textComp);

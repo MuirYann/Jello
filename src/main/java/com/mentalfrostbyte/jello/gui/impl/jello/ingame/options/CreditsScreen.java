@@ -60,7 +60,7 @@ public class CreditsScreen extends Screen {
    @Override
    public void keyPressed(int keyCode) {
       super.keyPressed(keyCode);
-      if (keyCode == 256) {             
+      if (keyCode == 256) {
          Minecraft.getInstance().displayGuiScreen(new JelloOptionsHolder());
       }
    }

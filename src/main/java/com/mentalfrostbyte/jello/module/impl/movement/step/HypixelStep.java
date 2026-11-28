@@ -35,7 +35,7 @@ public class HypixelStep extends Module {
     public void onEnable() {
         this.field23992 = -1.0F;
         this.field23994 = 0;
-        sendBlinkingStatusMessage();                                        
+        sendBlinkingStatusMessage();
     }
 
     @EventTarget

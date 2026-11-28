@@ -201,7 +201,7 @@ public final class MicrosoftLoginUtil {
                         .map(JsonElement::getAsString)
                         .filter(token -> !StringUtils.isBlank(token))
                         .orElseThrow(() -> new Exception(
-                                json.has("error") ? String.format("%s: %s", json.get("error").getAsString(), json.get("error_description").getAsString()) 
+                                json.has("error") ? String.format("%s: %s", json.get("error").getAsString(), json.get("error_description").getAsString())
                                 : "There was no access token or error description present."
                         ));
             } catch (Exception e) {
@@ -255,7 +255,7 @@ public final class MicrosoftLoginUtil {
                 properties.addProperty("AuthMethod", "RPS");
                 properties.addProperty("SiteName", "user.auth.xboxlive.com");
                 properties.addProperty("RpsTicket", String.format("d=%s", accessToken));
-                
+
                 JsonObject entity = new JsonObject();
                 entity.add("Properties", properties);
                 entity.addProperty("RelyingParty", "http://auth.xboxlive.com");
@@ -267,7 +267,7 @@ public final class MicrosoftLoginUtil {
                         .map(JsonElement::getAsString)
                         .filter(token -> !StringUtils.isBlank(token))
                         .orElseThrow(() -> new Exception(
-                                json.has("XErr") ? String.format("%s: %s", json.get("XErr").getAsString(), json.get("Message").getAsString()) 
+                                json.has("XErr") ? String.format("%s: %s", json.get("XErr").getAsString(), json.get("Message").getAsString())
                                 : "There was no access token or error description present."
                         ));
             } catch (Exception e) {
@@ -308,7 +308,7 @@ public final class MicrosoftLoginUtil {
                             return result;
                         })
                         .orElseThrow(() -> new Exception(
-                                json.has("XErr") ? String.format("%s: %s", json.get("XErr").getAsString(), json.get("Message").getAsString()) 
+                                json.has("XErr") ? String.format("%s: %s", json.get("XErr").getAsString(), json.get("Message").getAsString())
                                 : "There was no access token or error description present."
                         ));
             } catch (Exception e) {
@@ -360,7 +360,7 @@ public final class MicrosoftLoginUtil {
             }
         }
 
-                                                                                                                                                                     
+
         if (!uuid.isEmpty()) {
             try {
                 JsonObject json = getJson("https://sessionserver.mojang.com/session/minecraft/profile/" + uuid, null);
@@ -373,7 +373,7 @@ public final class MicrosoftLoginUtil {
                     );
                 }
             } catch (Exception e) {
-                                             
+
             }
         }
 

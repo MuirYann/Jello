@@ -323,8 +323,8 @@ public class TextField extends AnimatedIconPanel {
          }
 
          this.maxLen++;
-                                                                                         
-                                                                                           
+
+
          this.syncSelectionToCursor(true);
          this.callChangeListeners();
       }
@@ -341,7 +341,7 @@ public class TextField extends AnimatedIconPanel {
       }
    }
 
-                                                                                                          
+
    private static boolean needsHybridFont(String value) {
       if (value == null) {
          return false;
@@ -427,8 +427,8 @@ public class TextField extends AnimatedIconPanel {
               (this.field20744 / 2.0F + 0.4F) * partialTicks * (this.focused && var6.length() > 0 ? 1.0F : 0.5F)
       );
       if (needsHybridFont(var16)) {
-                                                                                        
-                                                                            
+
+
          int hybridSize = Math.max(9, this.font.getHeight() - 4);
          com.mentalfrostbyte.jello.util.game.render.RenderUtil.drawHybridString(
                  this.font,

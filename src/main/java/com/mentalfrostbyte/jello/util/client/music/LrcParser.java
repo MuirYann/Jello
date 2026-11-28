@@ -41,12 +41,12 @@ public class LrcParser {
         return lyrics;
     }
 
-       
-                                           
-      
-                              
-                           
-       
+
+
+
+
+
+
     public static List<LyricLine> parseString(String lrcText) {
         if (lrcText == null || lrcText.isEmpty()) {
             return new ArrayList<>();

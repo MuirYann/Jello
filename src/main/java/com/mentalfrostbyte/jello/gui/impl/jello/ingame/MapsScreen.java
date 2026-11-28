@@ -202,7 +202,7 @@ public class MapsScreen extends Screen {
       super.draw(partialTicks);
    }
 
-                           
+
    public static void method13394(MapsScreen var0, WaypointPanel var1) {
       var0.method13389(var1);
    }

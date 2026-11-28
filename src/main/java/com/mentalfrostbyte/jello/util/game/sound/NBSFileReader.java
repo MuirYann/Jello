@@ -12,12 +12,12 @@ import java.util.Arrays;
 import java.util.HashMap;
 
 public class NBSFileReader {
-       
-                                                                 
-      
-                                                                                      
-                                                                                                                     
-       
+
+
+
+
+
+
     public static NBSFile fromFile(File file) {
         try {
             return read(new FileInputStream(file), file);
@@ -27,23 +27,23 @@ public class NBSFileReader {
         }
     }
 
-       
-                                                         
-      
-                                                                      
-                                                                                                                      
-       
+
+
+
+
+
+
     public static NBSFile fromInputStream(InputStream inputStream) {
         return read(inputStream, null);
     }
 
-       
-                                                                                                                                            
-      
-                                                                      
-                                                                                      
-                                                                                                                      
-       
+
+
+
+
+
+
+
     private static NBSFile read(InputStream inputStream, File file) {
         HashMap var4 = new HashMap();
 
@@ -162,25 +162,25 @@ public class NBSFileReader {
 
         var7.method37434(var1, new Class8255(var2, var3));
     }
-       
-                                                                                         
-      
-                                                             
-                                                                                                    
-                                                                                  
-       
+
+
+
+
+
+
+
     private static short readSigned16(DataInputStream stream) throws IOException {
         int a = stream.readUnsignedByte();
         int b = stream.readUnsignedByte();
         return (short)(a + (b << 8));
     }
-       
-                                                                                            
-      
-                                                             
-                                                                                                       
-                                                                                  
-       
+
+
+
+
+
+
+
     private static int readUnsignedI(DataInputStream stream) throws IOException {
         int var3 = stream.readUnsignedByte();
         int var4 = stream.readUnsignedByte();
@@ -189,17 +189,17 @@ public class NBSFileReader {
         return var3 + (var4 << 8) + (var5 << 16) + (var6 << 24);
     }
 
-       
-                                                     
-          
-                                                                                         
-                                                                                 
-                                                                  
-      
-                                                                       
-                                               
-                                                                                
-       
+
+
+
+
+
+
+
+
+
+
+
     private static String readString(DataInputStream stream) throws IOException {
         int var3 = readUnsignedI(stream);
 

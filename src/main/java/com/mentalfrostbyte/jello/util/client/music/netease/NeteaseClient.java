@@ -23,19 +23,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
-   
-                                                     
-  
-                                                       
-       
-                                                                                            
-                                                                                           
-                                                                                             
-                                                                                             
-        
-  
-                                                                       
-   
+
+
+
+
+
+
+
+
+
+
+
+
+
 public class NeteaseClient {
     private static final List<String> DEFAULT_BASES = List.of(
             "https://musicapi.mingqwq.top",
@@ -66,7 +66,7 @@ public class NeteaseClient {
     private volatile String lastError;
     private volatile String lastUrlReason;
 
-                                                                                
+
 
     public String getLastError() {
         return this.lastError;
@@ -96,11 +96,11 @@ public class NeteaseClient {
         this.cookie = null;
     }
 
-       
-                                                                                                 
-                                                                                             
-                                                          
-       
+
+
+
+
+
     public static String normalizeCookie(String raw) {
         if (raw == null || raw.isBlank()) {
             return null;
@@ -160,7 +160,7 @@ public class NeteaseClient {
         return null;
     }
 
-                                                                               
+
 
     private List<String> bases() {
         String override = this.baseOverride[0];
@@ -292,7 +292,7 @@ public class NeteaseClient {
         }
     }
 
-                                                                              
+
 
     private void ensureWeapiCookies() {
         if (this.weapiCookiesReady) {
@@ -343,7 +343,7 @@ public class NeteaseClient {
                     connection.disconnect();
                 }
             } catch (Throwable ignored) {
-                                                                                                     
+
             }
 
             this.weapiCookiesReady = true;
@@ -434,7 +434,7 @@ public class NeteaseClient {
         }
     }
 
-                                                                              
+
 
     public List<Song> searchSongs(String keywords, int limit) {
         JsonObject json = this.get("/cloudsearch", Map.of(
@@ -478,10 +478,10 @@ public class NeteaseClient {
         return this.enrichSongs(parseSongArray(playlist.get("tracks")));
     }
 
-       
-                                                                                                     
-                                                                                               
-       
+
+
+
+
     private List<Song> enrichSongs(List<Song> songs) {
         if (songs.isEmpty()) {
             return songs;
@@ -509,7 +509,7 @@ public class NeteaseClient {
             builder.append(ids.get(i));
         }
 
-                                                                                             
+
         JsonObject json = this.get("/song/detail", Map.of("ids", builder.toString()));
 
         if (json == null) {
@@ -598,7 +598,7 @@ public class NeteaseClient {
         return result;
     }
 
-                                                                              
+
 
     public String songUrl(long id, String level) {
         if (this.hasSession()) {
@@ -715,7 +715,7 @@ public class NeteaseClient {
         return text + "\n" + translation;
     }
 
-                                                                              
+
 
     public LoginStatus loginStatus() {
         JsonObject json = this.get("/login/status", Map.of());
@@ -919,9 +919,9 @@ public class NeteaseClient {
         return data == null ? null : string(data, "unikey");
     }
 
-       
-                                                                          
-       
+
+
+
     public String qrImage(String key) {
         JsonObject json = this.get("/login/qr/create", Map.of(
                 "key", key,
@@ -954,7 +954,7 @@ public class NeteaseClient {
         );
     }
 
-                                                                              
+
 
     private List<Song> parseSongArray(JsonElement element) {
         List<Song> songs = new ArrayList<>();
@@ -1133,7 +1133,7 @@ public class NeteaseClient {
         }
     }
 
-                                                                              
+
 
     public static class Song {
         public long id;

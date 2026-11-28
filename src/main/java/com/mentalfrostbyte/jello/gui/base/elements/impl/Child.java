@@ -43,7 +43,7 @@ public class Child extends Element {
 
     @Override
     public void draw(float partialTicks) {
-                                                                                        
+
         boolean dark = ClientColors.isDarkMode();
         int keyShadow = dark ? 0xFF24282E : 0xFFD0D2D0;
         int keyTop = dark ? 0xFF383D45 : 0xFFF0F0F0;

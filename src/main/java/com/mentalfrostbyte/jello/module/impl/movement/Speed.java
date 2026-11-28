@@ -33,7 +33,7 @@ public class Speed extends ModuleWithModuleSettings {
                 new YPortSpeed(),
                 new MinemenSpeed(),
                 new BoostSpeed(),
-                new VerusSpeed(),                                        
+                new VerusSpeed(),
                 new VulcanSpeed(),
                 new LowHopSpeed(),
                 new InvadedSpeed(),
@@ -45,7 +45,7 @@ public class Speed extends ModuleWithModuleSettings {
         tickCounter = 0;
     }
 
-    @EventTarget    
+    @EventTarget
     public void TickEvent(EventUpdate event) {
         tickCounter++;
     }

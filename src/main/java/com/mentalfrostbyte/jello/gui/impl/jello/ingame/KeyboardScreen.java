@@ -165,17 +165,17 @@ public class KeyboardScreen extends Screen {
       super.draw(partialTicks);
    }
 
-                           
+
    public static int method13337(KeyboardScreen var0) {
       return var0.widthA;
    }
 
-                           
+
    public static int method13338(KeyboardScreen var0) {
       return var0.heightA;
    }
 
-                           
+
    public static void method13339(KeyboardScreen var0) {
       var0.method13332();
    }

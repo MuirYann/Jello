@@ -6,7 +6,7 @@ public class Class1376 implements Runnable {
    public final KeyboardScreen keyboardScreen2;
    public final KeyboardScreen keyboardScreen;
 
-   public Class1376(KeyboardScreen var1, KeyboardScreen var2) {                                       
+   public Class1376(KeyboardScreen var1, KeyboardScreen var2) {
       this.keyboardScreen = var1;
       this.keyboardScreen2 = var2;
    }

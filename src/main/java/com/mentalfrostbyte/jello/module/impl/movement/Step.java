@@ -1,8 +1,8 @@
 package com.mentalfrostbyte.jello.module.impl.movement;
 
 
-                                                          
-                                                           
+
+
 import net.minecraft.util.math.shapes.VoxelShape;
 import team.sdhq.eventBus.annotations.EventTarget;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
@@ -42,7 +42,7 @@ public class Step extends ModuleWithModuleSettings {
     }
 
     @EventTarget
-                
+
     public void onStep(EventStep var1) {
         if (!(var1.getHeight() < 0.1)) {
             updateTicksBeforeStep = 0;
@@ -50,7 +50,7 @@ public class Step extends ModuleWithModuleSettings {
     }
 
     @EventTarget
-                
+
     public void onUpdate(EventMotion var1) {
         if (var1.isPre()) {
             updateTicksBeforeStep++;

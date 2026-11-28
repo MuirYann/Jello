@@ -27,22 +27,22 @@ public class RotationUtil {
     }
 
     public static float[] getYawPitchToEntity(Entity entity, double playerX, double playerZ, double playerY) {
-                                                                                  
+
         double interpolatedPosX = entity.getPosX() + (entity.getPosX() - entity.lastTickPosX) * mc.getRenderPartialTicks();
         double interpolatedPosZ = entity.getPosZ() + (entity.getPosZ() - entity.lastTickPosZ) * mc.getRenderPartialTicks();
         double interpolatedPosY = entity.getPosY() + (entity.getPosY() - entity.lastTickPosY) * mc.getRenderPartialTicks();
 
-                                                
+
         double deltaX = interpolatedPosX - playerX;
         double deltaY = interpolatedPosY - mc.player.getEyeHeight() - 0.02F + entity.getEyeHeight() - playerY;
         double deltaZ = interpolatedPosZ - playerZ;
 
-                                                             
+
         double horizontalDistance = MathHelper.sqrt(deltaX * deltaX + deltaZ * deltaZ);
         float yaw = wrap(mc.player.rotationYaw, (float)(Math.atan2(deltaZ, deltaX) * 180.0 / Math.PI) - 90.0F);
         float pitch = wrap(mc.player.rotationPitch, (float)(-(Math.atan2(deltaY, horizontalDistance) * 180.0 / Math.PI)));
 
-                                              
+
         return new float[]{yaw, pitch};
     }
 

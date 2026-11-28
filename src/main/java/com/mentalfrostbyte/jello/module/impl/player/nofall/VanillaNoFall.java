@@ -37,10 +37,10 @@ public class VanillaNoFall extends Module {
         if (!this.isEnabled()) return;
 		assert mc.player != null;
 		if (mc.player.getPosY() < 2.0) return;
-                                                                                            
-                                                                                            
-                                                                                                
-                         
+
+
+
+
         if (!mc.player.isOnGround() && mc.player.getMotion().y < -0.08) {
             switch (this.mode.currentValue) {
 				case "Packet":

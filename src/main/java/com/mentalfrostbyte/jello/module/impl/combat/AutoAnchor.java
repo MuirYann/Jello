@@ -34,18 +34,18 @@ import team.sdhq.eventBus.annotations.EventTarget;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * AutoAnchor: places a respawn anchor next to a target, charges it with glowstone, then detonates it.
- *
- * <p>Phase is read from the anchor's own {@code CHARGES} state, and pacing follows Zio's AnchorAura:
- * {@code Charges == 0} charges, anything above zero detonates in Immediate mode; MaxCharge instead fills to the
- * configured count first. Every action arms {@code Delay + measured RTT}, but a block update for the anchor cell
- * unlocks the next step instantly, so a fast connection runs at tick rate instead of waiting out a fixed delay.</p>
- *
- * <p>Inhibit clears the cell client-side after a detonation. The server turns the anchor into air anyway; doing it
- * locally removes the round trip that used to leave the module re-charging a block that had already exploded,
- * which is what produced the "boom, silence, boom" pattern.</p>
- */
+
+
+
+
+
+
+
+
+
+
+
+
 public class AutoAnchor extends Module {
 
     public static AutoAnchor instance;
@@ -119,7 +119,7 @@ public class AutoAnchor extends Module {
         LatencyTracker.observeSend(event.packet);
     }
 
-    /** A block update for the anchor cell is the authoritative "your last click landed" signal. */
+
     @EventTarget
     public void onReceivePacket(EventReceivePacket event) {
         IPacket<?> packet = event.packet;
@@ -164,8 +164,8 @@ public class AutoAnchor extends Module {
             return;
         }
 
-        // A right click on an anchor in a dimension where it works as a spawn point only sets spawn and never
-        // explodes; spamming packets there would look like packet spam with no result.
+
+
         if (RespawnAnchorBlock.doesRespawnAnchorWork(mc.world)) {
             return;
         }
@@ -217,16 +217,16 @@ public class AutoAnchor extends Module {
         return this.timer.hasPassed((long) (float) this.placeDelay.getCurrentValue() + this.latency());
     }
 
-    // ------------------------------------------------------------------ target / cell selection
+
 
     private void refreshTarget() {
-        // Keep servicing an anchor that is already down: re-scoring every tick would abandon a half-charged
-        // anchor whenever another cell scored a hair higher.
+
+
         boolean keep = this.currentPos != null
                 && mc.world.getBlockState(this.currentPos).getBlock() == Blocks.RESPAWN_ANCHOR;
         if (!keep) {
-            // An anchor that is already charged and standing is worth more than a fresh cell: take it over first,
-            // the same way Zio's AnchorAura returns an existing anchor candidate before scoring new bases.
+
+
             BlockPos existing = this.assist.getCurrentValue() ? this.findExistingAnchor() : null;
             if (existing != null) {
                 this.currentPos = existing;
@@ -275,8 +275,8 @@ public class AutoAnchor extends Module {
         return bestPos;
     }
 
-    /** Highest charge anchor already sitting in range, so hand-placed ones get serviced too. Zero-charge anchors
-     *  are left to the keep-alive path, otherwise the module would re-scan a base it just placed. */
+    
+
     private BlockPos findExistingAnchor() {
         BlockPos best = null;
         int bestCharge = 0;
@@ -293,11 +293,11 @@ public class AutoAnchor extends Module {
         return best;
     }
 
-    /**
-     * Geometric click side: any non-solid neighbour means that face can be right-clicked. The old strict lookup
-     * raycast against the live camera, so a silent-rotating module got null and stopped charging whenever the
-     * player was not looking at the anchor; that is the "glowstone never goes in" failure.
-     */
+    
+
+
+
+
     private Direction clickSide(BlockPos pos) {
         Vector3d eye = mc.player.getEyePosition(1.0F);
         Direction best = null;
@@ -316,7 +316,7 @@ public class AutoAnchor extends Module {
         return best;
     }
 
-    // ------------------------------------------------------------------ actions
+
 
     private void placeAnchor() {
         if (!BlockPlace.canPlace(this.currentPos, this.range.getCurrentValue(), this.breakCrystal.getCurrentValue())) {
@@ -355,19 +355,19 @@ public class AutoAnchor extends Module {
     }
 
     private void detonate(Direction side) {
-        // 1.16.5 RespawnAnchorBlock charges instead of exploding whenever the held item is glowstone, so the
-        // detonation click has to come from a slot that holds neither glowstone nor a fresh anchor.
+
+
         this.useItemOn(this.currentPos, side, this.detonateSlot());
         this.timer.reset();
         if (this.inhibit.getCurrentValue()) {
             mc.world.setBlockState(this.currentPos, Blocks.AIR.getDefaultState(), 3);
         }
-        // Re-score immediately: waiting for the next recalculation is what made the module go quiet between booms.
+
         this.currentPos = null;
         this.forceRecalc = true;
     }
 
-    /** First empty hotbar slot, else any slot that is not glowstone or an anchor; -1 keeps the current item. */
+
     private int detonateSlot() {
         for (int slot = 0; slot < 9; slot++) {
             if (mc.player.inventory.getStackInSlot(slot).isEmpty()) {
@@ -383,7 +383,7 @@ public class AutoAnchor extends Module {
         return -1;
     }
 
-    /** Three failed placements in a row mean this cell is dead; drop it and look elsewhere next tick. */
+
     private void onPlaceFail() {
         this.placeFails++;
         if (this.placeFails >= 3) {
@@ -393,9 +393,9 @@ public class AutoAnchor extends Module {
         }
     }
 
-    // ------------------------------------------------------------------ hud
 
-    /** Live charge level of the anchor cell, read straight from the block state. */
+
+
     public int currentCharge() {
         return this.currentPos == null || mc.world == null ? 0 : this.charge(this.currentPos);
     }
@@ -404,12 +404,12 @@ public class AutoAnchor extends Module {
         return (int) (float) this.chargeTarget.getCurrentValue();
     }
 
-    /** Immediate mode detonates on the first charge, so the HUD meter is out of one, not out of the configured cap. */
+
     public boolean immediateMode() {
         return "Immediate".equals(this.mode.getCurrentValue());
     }
 
-    /** 0 = not placed, 1 = charging, 2 = ready to detonate. */
+
     public int phase() {
         if (this.currentPos == null || mc.world == null
                 || mc.world.getBlockState(this.currentPos).getBlock() != Blocks.RESPAWN_ANCHOR) {
@@ -427,7 +427,7 @@ public class AutoAnchor extends Module {
         return state.get(RespawnAnchorBlock.CHARGES);
     }
 
-    // ------------------------------------------------------------------ inventory
+
 
     private void placeBlock(BlockPos pos, int slot) {
         int old = mc.player.inventory.currentItem;
@@ -453,7 +453,7 @@ public class AutoAnchor extends Module {
         }
     }
 
-    /** Hotbar slot first, otherwise a SWAP-click borrow from the inventory that is restored on disable. */
+
     private int resolveItem(Block block, Item item) {
         int hotbar = InventorySwitch.findItem(item);
         if (hotbar != -1) {
@@ -478,10 +478,10 @@ public class AutoAnchor extends Module {
         return empty;
     }
 
-    /**
-     * A hotbar slot this module may take over. Empty slots first, then any slot not already borrowed (its stack
-     * moves into the container slot via the SWAP click and comes back on disable), finally the selected slot.
-     */
+    
+
+
+
     private int findBorrowSlot() {
         for (int slot = 8; slot >= 0; slot--) {
             if (!this.borrowedHotbar.containsValue(slot) && mc.player.inventory.getStackInSlot(slot).isEmpty()) {

@@ -8,94 +8,94 @@ import org.newdawn.slick.opengl.TextureImpl;
 
 import java.awt.image.BufferedImage;
 
-   
-                                                                                         
-                                                                           
-                                                  
-  
-                                    
-  
-                         
-       
-                                                   
-                                                                          
-                                                                        
-                                                     
-                                                                            
-                                                         
-                                           
-                                                                           
-                                                                           
-                                                                   
-                                                                             
-                                                                          
-                                             
-        
-  
-                                                                          
-                                                                             
-                                                                             
-                                                                   
-                                                                             
-                                                       
-                                                                   
-                                                                        
-                                                                            
-  
-                                         
-  
-                                       
-       
-                                                                           
-                                                                 
-                                                                       
-                                                                      
-                                                                      
-                                               
-                                                                
-                                                                           
-                                              
-                                                                     
-                                                                           
-        
-  
-                                                                            
-                                                                           
-                                                                        
-  
-                     
-  
-                                                                            
-                                   
-   
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 public final class SafeTextureUploader {
     private static final boolean DEBUG_THUMBNAIL_UPLOAD =
             Boolean.getBoolean("jello.debugThumbnailUpload");
 
     private SafeTextureUploader() {}
 
-                                                                
+
     public static Texture upload(String name, BufferedImage image) {
         return upload(name, image, GL11.GL_LINEAR, GL11.GL_LINEAR);
     }
 
-                                                                                            
+
     public static Texture upload(String name, BufferedImage image, boolean forceFinish) {
         return upload(name, image, GL11.GL_LINEAR, GL11.GL_LINEAR, forceFinish);
     }
 
-                                                                                      
+
     public static Texture upload(String name, BufferedImage image, boolean forceFinish,
                                  Boolean uploadReserved, int frameUploadCount) {
         return upload(name, image, GL11.GL_LINEAR, GL11.GL_LINEAR,
                 forceFinish, uploadReserved, frameUploadCount);
     }
 
-       
-                                                                              
-                                                                               
-                                                                            
-       
+
+
+
+
+
     public static Texture upload(String name, BufferedImage image, int minFilter, int magFilter) {
         return upload(name, image, minFilter, magFilter, true);
     }
@@ -115,8 +115,8 @@ public final class SafeTextureUploader {
         final int origH = image.getHeight();
         if (origW <= 0 || origH <= 0) return null;
 
-                                                                        
-                                                                           
+
+
         int texW = 2;
         while (texW < origW) texW *= 2;
         int texH = 2;
@@ -124,39 +124,39 @@ public final class SafeTextureUploader {
 
         final long byteCount = (long) origW * origH * 4L;
 
-                                                                         
-                                                                      
-                                                                         
-                                               
+
+
+
+
         final long TAIL_PAD = 4096L;
         final long allocBytes = byteCount + TAIL_PAD;
 
-                                                                       
-          
-                                                                             
-                                                                              
-                                                                  
-                                                                      
-                                                                           
-                                                                         
-                                                   
+
+
+
+
+
+
+
+
+
         final long ptr = MemoryUtil.nmemCalloc(1L, allocBytes);
         if (ptr == 0L) return null;
 
         int textureID = 0;
         try {
-                                                                      
-              
-                                                                          
-                                                                      
-                                                                       
-                                                                      
+
+
+
+
+
+
             int[] pixels;
             boolean directIntBuffer = false;
             if (image.getType() == BufferedImage.TYPE_INT_ARGB
                     || image.getType() == BufferedImage.TYPE_INT_RGB) {
                 int[] buf = ((java.awt.image.DataBufferInt) image.getRaster().getDataBuffer()).getData();
-                                                                               
+
                 if (buf.length == origW * origH) {
                     pixels = buf;
                     directIntBuffer = true;
@@ -170,7 +170,7 @@ public final class SafeTextureUploader {
             }
 
             if (directIntBuffer) {
-                                                                                
+
                 for (int i = 0; i < pixels.length; i++) {
                     final int argb = pixels[i];
                     final int a = (argb >>> 24) & 0xFF;
@@ -196,7 +196,7 @@ public final class SafeTextureUploader {
                 }
             }
 
-                                                          
+
             textureID = InternalTextureLoader.createTextureID();
             final TextureImpl texture = new TextureImpl(name, GL11.GL_TEXTURE_2D, textureID);
             texture.setWidth(origW);
@@ -209,12 +209,12 @@ public final class SafeTextureUploader {
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureID);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, minFilter);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, magFilter);
-                                                                          
-                                                                          
-                                                                           
-                                                                        
-                                                                          
-                                                                           
+
+
+
+
+
+
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, 33071);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, 33071);
 
@@ -231,22 +231,22 @@ public final class SafeTextureUploader {
             GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
             GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
             try {
-                                                                           
-                                                                              
-                                                                            
-                                                                          
-                                                                           
-                  
-                                                                      
-                                                                         
-                                                                         
-                                                                         
-                                                                      
-                                                                        
-                                                                            
-                                                                       
-                                                                           
-                                                                    
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
                 GL11.glTexImage2D(
                         GL11.GL_TEXTURE_2D,
                         0,
@@ -257,13 +257,13 @@ public final class SafeTextureUploader {
                         GL11.GL_UNSIGNED_BYTE,
                         (java.nio.IntBuffer) null);
 
-                                                                             
-                                                                 
-                                                                         
-                                                                         
-                                                                         
-                                                                          
-                                                                          
+
+
+
+
+
+
+
                 GL11.glTexSubImage2D(
                         GL11.GL_TEXTURE_2D,
                         0,
@@ -274,13 +274,13 @@ public final class SafeTextureUploader {
                         ptr);
 
                 if (forceFinish) {
-                                                                            
-                                                                              
-                                         
+
+
+
                     GL11.glFinish();
                 } else {
-                                                                           
-                                                                       
+
+
                     GL11.glFlush();
                 }
             } finally {
@@ -295,19 +295,19 @@ public final class SafeTextureUploader {
             success = true;
             return texture;
         } catch (Throwable t) {
-                                                                                            
+
             t.printStackTrace();
             if (textureID != 0) {
                 try { GL11.glDeleteTextures(textureID); } catch (Throwable ignored) {}
             }
             return null;
         } finally {
-                                              
-                                                                                  
-                                                                                          
-                                                                                             
-                                                                           
-                                                                 
+
+
+
+
+
+
             MemoryUtil.nmemFree(ptr);
             logUpload(name, origW, origH, startedNs, forceFinish, uploadReserved,
                     frameUploadCount, success, false);

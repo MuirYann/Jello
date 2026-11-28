@@ -17,14 +17,14 @@ import net.minecraft.network.play.client.CPlayerTryUseItemPacket;
 import net.minecraft.util.Hand;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Removes the walk slowdown the client applies while a hand is active.
- *
- * <p>1.16.5 scales the movement input down to 0.2 inside {@code ClientPlayerEntity.livingTick}, which is what
- * {@link EventSlowDown} exposes; cancelling it restores full speed. The modes below only add the packet-level
- * refresh some servers want on top of that, and the sprint flag has to be re-applied because vanilla clears it
- * whenever an item is in use.</p>
- */
+
+
+
+
+
+
+
+
 public class NoSlow extends Module {
 
     private final BooleanSetting sprint;
@@ -102,8 +102,8 @@ public class NoSlow extends Module {
             return;
         }
 
-        // Sword bridging for NCP: block is actually taken so the server sees an active hand, then dropped as soon
-        // as the key is released or the aura takes over the hand.
+
+
         if (ncp && !aura && sword && mc.gameSettings.keyBindUseItem.isKeyDown()) {
             if (!this.blocking) {
                 CombatUtil.block();

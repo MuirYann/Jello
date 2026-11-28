@@ -27,32 +27,32 @@ import net.minecraft.util.math.EntityRayTraceResult;
 import java.util.*;
 
 public class AutoBlockController {
-       
-                                                                                               
-                                                                                                 
-                                                    
-       
+
+
+
+
+
     private ClickDelayCalculator clickDelayCalculator;
     private final Module parent;
     public Minecraft mc = Minecraft.getInstance();
     public boolean blocking;
     private int fullBlockTicks;
 
-       
-                                                                                                     
-       
+
+
+
     private boolean pendingRelease;
 
-       
-                                                                                                     
-                                                                                     
-       
+
+
+
+
     private boolean serverBlocking;
 
-       
-                                                                                                    
-                                        
-       
+
+
+
+
     private boolean holdReBlock;
 
     public AutoBlockController(Module parent) {
@@ -68,13 +68,13 @@ public class AutoBlockController {
         return false;
     }
 
-       
-                                                                 
-      
-                                                                                               
-                                                                                               
-                                                                                                 
-       
+
+
+
+
+
+
+
     public void tickFullAutoBlock() {
         if (this.mc.player == null || this.mc.getConnection() == null) {
             return;
@@ -85,8 +85,8 @@ public class AutoBlockController {
             return;
         }
 
-                                                                                            
-                                                      
+
+
         this.fullBlockTicks++;
 
         CombatUtil.blockMainHand();
@@ -96,11 +96,11 @@ public class AutoBlockController {
         this.setBlockingState(true);
     }
 
-       
-                                                                                        
-                                                                                             
-                                                                                      
-       
+
+
+
+
+
     public void releaseFullBlock() {
         if (this.mc.getConnection() != null && this.serverBlocking) {
             CombatUtil.unblock();
@@ -132,12 +132,12 @@ public class AutoBlockController {
             }
         }
 
-          
-                                                                                                    
-                                                                                                
-                                                                                                   
-                                                             
-           
+
+
+
+
+
+
         PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
         if (tracker != null && !tracker.isUseItemOrderValid()) {
             return;
@@ -151,26 +151,26 @@ public class AutoBlockController {
     public void stopAutoBlock() {
         this.setBlockingState(false);
 
-                                                                                             
+
         if (this.serverBlocking) {
             this.pendingRelease = true;
         }
     }
 
-       
-                                                   
-      
-                                                                                                       
-                                                                                                     
-                                                                                                      
-                                                                                                   
-                                                                    
-      
-                                                      
-       
+
+
+
+
+
+
+
+
+
+
+
     public boolean prepareForAttack() {
         if (this.isFullBlockMode()) {
-                                                                        
+
             return true;
         }
 
@@ -193,10 +193,10 @@ public class AutoBlockController {
             }
         }
 
-                                                                                                 
-                                                                                                      
-                                                                                                   
-                                                   
+
+
+
+
         if (!this.serverBlocking && !this.isHoldingSword() && this.isClientUsingItem()) {
             return false;
         }
@@ -205,10 +205,10 @@ public class AutoBlockController {
         return this.closePacketOrderInterval(tracker);
     }
 
-       
-                                                                                                    
-                                                                                                   
-       
+
+
+
+
     private boolean isClientUsingItem() {
         return this.mc.player != null && this.mc.player.isHandActive();
     }
@@ -253,12 +253,12 @@ public class AutoBlockController {
 
 
 
-       
-                                                                                                   
-                                                                                           
-      
-                                                    
-       
+
+
+
+
+
+
     private boolean sendRelease() {
         this.pendingRelease = false;
 
@@ -273,11 +273,11 @@ public class AutoBlockController {
         return true;
     }
 
-       
-                                                                                                  
-                                                                                                  
-                                                                   
-       
+
+
+
+
+
     private boolean isServerUsingItem() {
         PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
         return this.isServerUsingItem(tracker);
@@ -287,27 +287,27 @@ public class AutoBlockController {
         return this.serverBlocking || (tracker != null && tracker.isUsingItem());
     }
 
-       
-                                                                                                   
-                                                                     
-      
-                                                                                                       
-                                                                                                 
-                                                                                                      
-                                                                                                      
-                                                                                  
-      
-                                                                             
-       
+
+
+
+
+
+
+
+
+
+
+
+
     public void tickPacketOrder(boolean hasTarget) {
         if (!this.parent.isEnabled()) {
             this.resetPacketOrderState();
             return;
         }
 
-                                                                                              
-                                                                                                  
-                                                       
+
+
+
         if (this.isFullBlockMode()) {
             this.pendingRelease = false;
             this.holdReBlock = false;
@@ -331,7 +331,7 @@ public class AutoBlockController {
             return;
         }
 
-                                                                                             
+
         if (this.holdReBlock && tracker.canSendUseItemPacket() && !tracker.isUseItemOrderValid()) {
             this.closePacketOrderInterval(tracker);
         }
@@ -342,9 +342,9 @@ public class AutoBlockController {
         }
     }
 
-       
-                                                                            
-       
+
+
+
     public void resetPacketOrderState() {
         this.pendingRelease = false;
         this.serverBlocking = false;

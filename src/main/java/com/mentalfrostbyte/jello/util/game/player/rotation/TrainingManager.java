@@ -6,24 +6,24 @@ import java.io.*;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
-   
-                                             
-   
+
+
+
 public class TrainingManager {
-                    
+
     private static final int MAX_SAMPLES = 1000;
     private static final int BATCH_SIZE = 12;
     private Queue<TrainingSample> trainingSamples = new ConcurrentLinkedQueue<>();
     private Thread trainingThread;
     private boolean trainingThreadRunning = false;
 
-                                                  
+
     private static final String TRAINING_FILE = "jelloai_training.dat";
 
-                                  
+
     private final NeuralNetwork neuralNetwork;
 
-                                                    
+
     public TrainingManager(NeuralNetwork sharedNetwork) {
         this.neuralNetwork = sharedNetwork;
     }
@@ -32,18 +32,18 @@ public class TrainingManager {
         this.neuralNetwork = new NeuralNetwork();
     }
 
-       
-                                      
-       
+
+
+
     public void initialize() {
-                                                                           
+
         deleteTrainingDataFile();
         loadTrainingData();
     }
 
-       
-                                                 
-       
+
+
+
     private void deleteTrainingDataFile() {
         try {
             File file = new File(Client.getInstance().file, TRAINING_FILE);
@@ -60,38 +60,38 @@ public class TrainingManager {
         }
     }
 
-       
-                            
-       
+
+
+
     public void addTrainingSample(float[] inputs, float[] expected, float weight) {
         if (inputs.length != NeuralNetwork.INPUT_SIZE || expected.length != NeuralNetwork.OUTPUT_SIZE) {
             return;
         }
 
-                                    
+
         synchronized (trainingSamples) {
             if (trainingSamples.size() >= MAX_SAMPLES) {
-                trainingSamples.poll();                        
+                trainingSamples.poll();
             }
             trainingSamples.add(new TrainingSample(inputs, expected, weight));
         }
 
-                                                              
+
         if (trainingSamples.size() >= BATCH_SIZE) {
             trainNetwork();
         }
     }
 
-       
-                                                    
-       
+
+
+
     private void trainNetwork() {
         if (trainingSamples.isEmpty()) return;
 
-                                              
+
         TrainingSample[] samples = trainingSamples.toArray(new TrainingSample[0]);
 
-                                                          
+
         for (TrainingSample sample : samples) {
             neuralNetwork.trainNetworkImmediate(
                     sample.getInputs(),
@@ -100,13 +100,13 @@ public class TrainingManager {
             );
         }
 
-                                         
+
         trainingSamples.clear();
     }
 
-       
-                                           
-       
+
+
+
     public void startTrainingThread() {
         if (trainingThreadRunning) return;
 
@@ -114,15 +114,15 @@ public class TrainingManager {
         trainingThread = new Thread(() -> {
             while (trainingThreadRunning) {
                 try {
-                                        
+
                     trainNetwork();
 
-                                                                  
+
                     neuralNetwork.saveWeights();
                     saveTrainingData();
 
-                                                         
-                    Thread.sleep(30000);                          
+
+                    Thread.sleep(30000);
                 } catch (Exception e) {
                     Client.logger.error("Error in JelloAI training thread", e);
                 }
@@ -133,9 +133,9 @@ public class TrainingManager {
         trainingThread.start();
     }
 
-       
-                               
-       
+
+
+
     public void stopTrainingThread() {
         trainingThreadRunning = false;
         if (trainingThread != null) {
@@ -143,15 +143,15 @@ public class TrainingManager {
         }
     }
 
-       
-                                 
-       
+
+
+
     private void saveTrainingData() {
         try {
             File file = new File(Client.getInstance().file, TRAINING_FILE);
             ObjectOutputStream out = new ObjectOutputStream(new FileOutputStream(file));
 
-                                                
+
             TrainingSample[] samples = trainingSamples.toArray(new TrainingSample[0]);
             out.writeObject(samples);
 
@@ -161,9 +161,9 @@ public class TrainingManager {
         }
     }
 
-       
-                                   
-       
+
+
+
     private void loadTrainingData() {
         try {
             File file = new File(Client.getInstance().file, TRAINING_FILE);
@@ -171,7 +171,7 @@ public class TrainingManager {
 
             ObjectInputStream in = new ObjectInputStream(new FileInputStream(file));
 
-                                            
+
             TrainingSample[] samples = (TrainingSample[]) in.readObject();
             for (TrainingSample sample : samples) {
                 trainingSamples.add(sample);
@@ -183,9 +183,9 @@ public class TrainingManager {
         }
     }
 
-       
-                                       
-       
+
+
+
     public static class TrainingSample implements Serializable {
         private static final long serialVersionUID = 1L;
 

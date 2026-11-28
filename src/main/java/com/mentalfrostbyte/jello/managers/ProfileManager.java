@@ -115,7 +115,7 @@ public class ProfileManager {
             }
         }
 
-                                                                                         
+
         if (this.savedConfigs.isEmpty() || this.currentConfigs == null) {
             if (name == null || name.isEmpty()) {
                 name = "Default";
@@ -124,7 +124,7 @@ public class ProfileManager {
             this.savedConfigs.add(this.currentConfigs = new Profile(name, new JsonObject()));
         }
 
-                                                             
+
         Client.getInstance().moduleManager.load(this.currentConfigs.moduleConfig);
     }
 

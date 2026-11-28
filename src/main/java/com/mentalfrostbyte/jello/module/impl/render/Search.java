@@ -108,7 +108,7 @@ public class Search extends Module {
                 int height = chunk.getHeightmap(Heightmap.Type.WORLD_SURFACE).getHeight(x - chunk.getPos().getXStart(), z - chunk.getPos().getZStart());
                 for (int y = -64; y <= height; y++) {
                     BlockPos pos = new BlockPos(x, y, z);
-                    if (mc.world != null && !mc.world.getBlockState(pos).isAir()) {                   
+                    if (mc.world != null && !mc.world.getBlockState(pos).isAir()) {
                         blockPositions.add(pos);
                     }
                 }
@@ -121,7 +121,7 @@ public class Search extends Module {
     public List<BlockPos> getFilteredBlocksInChunk(ChunkPos chunkPos) {
         if (chunkPos == null) return Collections.emptyList();
 
-        List<BlockPos> blocksInChunk = this.getBlocksInChunk(chunkPos);                    
+        List<BlockPos> blocksInChunk = this.getBlocksInChunk(chunkPos);
         Set<String> blocksToRender = new HashSet<>(blocksToRenderSetting.currentValue);
         List<BlockPos> filteredPositions = new ArrayList<>();
 
@@ -132,7 +132,7 @@ public class Search extends Module {
             }
         }
 
-                                              
+
         if (this.showHolesSetting.currentValue) {
             for (BlockPos pos : blocksInChunk) {
                 if (mc.world.getBlockState(pos).isAir()) {

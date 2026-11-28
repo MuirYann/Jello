@@ -9,9 +9,9 @@ import net.minecraft.block.BlockState;
 import net.minecraft.util.math.BlockPos;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-   
-                       
-   
+
+
+
 public class UpdatedNCPSpeed extends Module {
     private final ModeSetting mode;
     public UpdatedNCPSpeed(){

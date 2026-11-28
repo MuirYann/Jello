@@ -24,7 +24,7 @@ import net.minecraft.util.math.vector.Vector3f;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-public class InfoHUD extends Module {
+public class  InfoHUD extends Module {
 
     public InfoHUD() {
         super(ModuleCategory.GUI, "Info HUD", "Shows a bunch of usefull stuff");
@@ -159,7 +159,7 @@ public class InfoHUD extends Module {
         livingEntity.prevRotationYawHead = f5;
 
         EntityRendererManager entityrenderermanager = Minecraft.getInstance().getRenderManager();
-        entityrenderermanager.setCameraOrientation(new Quaternion(0, 0, 0, 1));                          
+        entityrenderermanager.setCameraOrientation(new Quaternion(0, 0, 0, 1));
         entityrenderermanager.setRenderShadow(false);
 
         IRenderTypeBuffer.Impl irendertypebuffer$impl = Minecraft.getInstance().getRenderTypeBuffers().getBufferSource();

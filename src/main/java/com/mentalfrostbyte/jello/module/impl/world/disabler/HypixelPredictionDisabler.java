@@ -18,7 +18,7 @@ import net.minecraft.network.play.server.SPlayerPositionLookPacket;
 import net.minecraft.potion.Effects;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-                                  
+
 public class HypixelPredictionDisabler extends Module {
     public static boolean watchDogDisabled = false;
     public static boolean stuckOnAir = false;
@@ -76,7 +76,7 @@ public class HypixelPredictionDisabler extends Module {
         if (inventoryMove.currentValue) {
             caughtClientStatus = false;
             caughtCloseWindow = false;
-                                      
+
             if (mc.currentScreen instanceof InventoryScreen || Client.getInstance().moduleManager.getModuleByClass(InvManager.class).isEnabled()                  ) {
                 if (!sentFirstOpen) {
                     mc.currentScreen.closeScreen();

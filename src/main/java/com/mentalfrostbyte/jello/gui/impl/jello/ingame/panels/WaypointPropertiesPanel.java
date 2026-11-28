@@ -14,10 +14,10 @@ import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 
 import java.util.function.Consumer;
 
-/**
- * Right-click editor for an existing waypoint.  It edits name, X/Z and badge
- * color; Y stays untouched so the waypoint keeps its route height.
- */
+
+
+
+
 public class WaypointPropertiesPanel extends Element {
     private final Waypoint2 original;
     private final Consumer<Waypoint2> saveHandler;

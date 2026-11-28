@@ -16,16 +16,16 @@ public class VolumeSlider extends Element {
     private boolean field21373 = false;
     private final List<Class6649> field21374 = new ArrayList<>();
 
-       
-                                              
-      
-                                                                             
-                                                                              
-                                                            
-                                                            
-                                                     
-                                                      
-       
+
+
+
+
+
+
+
+
+
+
     public VolumeSlider(CustomGuiScreen parent, String iconName, int xV, int yV, int width, int height) {
         super(parent, iconName, xV, yV, width, height, false);
     }

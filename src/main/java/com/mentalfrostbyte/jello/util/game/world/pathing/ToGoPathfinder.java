@@ -6,12 +6,12 @@ import net.minecraft.util.math.BlockPos;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * ToGo's first-stage path planner.  It deliberately stays on top of the
- * existing Sigma PathFinder for now: the movement controller and the elytra
- * solver are separate stages, while the route cleanup / nearest-point logic
- * already matches the shape of the RustElytraClient path manager.
- */
+
+
+
+
+
+
 public final class ToGoPathfinder {
     private ToGoPathfinder() {
     }
@@ -64,13 +64,13 @@ public final class ToGoPathfinder {
         return new ToGoPath(smoothed, complete);
     }
 
-    /**
-     * Collision-aware shortcut pass.  It only removes points when the whole
-     * corridor is clear, so it cannot cut through a wall or drop the player off
-     * a cliff.  This is the equivalent of the "remove backtracks + rejoin"
-     * behavior in the Rust path manager, but implemented against Sigma's own
-     * player AABB collision query.
-     */
+    
+
+
+
+
+
+
     private static List<BlockPos> smooth(List<BlockPos> points) {
         if (points.size() <= 2) {
             return new ArrayList<>(points);

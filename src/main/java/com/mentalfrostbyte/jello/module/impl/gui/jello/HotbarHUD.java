@@ -19,13 +19,13 @@ import net.minecraft.world.GameType;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-   
-                                                                                           
-                                                                                          
-                                                                                        
-                                                                                             
-                                   
-   
+
+
+
+
+
+
+
 public class HotbarHUD extends Module {
     private static final int PANEL_W = 182;
     private static final int PANEL_H = 40;
@@ -89,9 +89,9 @@ public class HotbarHUD extends Module {
         if (!Client.getInstance().guiManager.getHqIngameBlur()) {
             Client.getInstance().guiManager.setHqIngameBlur(true);
         }
-                                                                                         
-                                                                                            
-                                                                                   
+
+
+
         BlurEngine.drawBlur(this.panelX, this.panelY, PANEL_W * this.uiScale, PANEL_H * this.uiScale);
     }
 
@@ -113,9 +113,9 @@ public class HotbarHUD extends Module {
 
         this.updateHealthAnimation();
 
-                                                                                                
-                                                                                               
-                                                                               
+
+
+
         GL11.glPushMatrix();
         GL11.glTranslatef((float) this.panelX, (float) this.panelY, 0.0F);
         GL11.glScalef((float) this.uiScale, (float) this.uiScale, 1.0F);
@@ -177,11 +177,11 @@ public class HotbarHUD extends Module {
         RenderUtil.drawRect2(0.0F, (float) (PANEL_H - 1), (float) PANEL_W, 1.0F, 0x0F000000);
     }
 
-       
-                                                                                             
-                                                                                              
-                                             
-       
+
+
+
+
+
     private void drawStats() {
         PlayerEntity player = Minecraft.getInstance().player;
         if (player == null) {
@@ -220,11 +220,11 @@ public class HotbarHUD extends Module {
         }
     }
 
-       
-                                                                                        
-                                                                                           
-                                                                                 
-       
+
+
+
+
+
     private void drawCrispString(String text, float x, float y, int logicalSize, int color) {
         if (text == null || text.isEmpty()) {
             return;
@@ -310,7 +310,7 @@ public class HotbarHUD extends Module {
 
     private void drawSlot(int x, int y, boolean selected) {
         if (selected) {
-                                                                            
+
             RenderUtil.drawRect2((float) x, (float) y, (float) SLOT, (float) SLOT, 0x1A000000);
         } else {
             RenderUtil.drawRect2((float) x, (float) (y + SLOT - 1), (float) SLOT, 1.0F, 0x0F000000);

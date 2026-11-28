@@ -41,20 +41,20 @@ public class ProfileGroup extends AnimatedIconPanel {
       this.currentConfig = config;
       this.field21271 = var6;
 
-        
-                                                                                      
-                                                 
-                                                                                                                
 
-                                                                                                                       
-                                                                                                   
-                   
-                                                                                                                             
-                                                                                               
-          
-       
 
-         
+
+
+
+
+
+
+
+
+
+
+
+
 
       ColorHelper var11 = ColorHelper.field27961.clone();
       var11.setPrimaryColor(-11371052);

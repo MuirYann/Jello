@@ -28,8 +28,8 @@ public class GommeAntiKB extends Module {
     @EventTarget
     public void onMove(EventMove event) {
         double maxY = this.motionY * (double) (1.0F - this.getNumberValueBySettingName("Delay")) - this.motionY / 2.0;
-                                                               
-           
+
+
 
         if (this.velocityPackets == 1 && event.getY() < maxY) {
             this.velocityPackets++;

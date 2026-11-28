@@ -108,7 +108,7 @@ public class ChangelogScreen extends CustomGuiScreen {
                 }
             }
         } catch (Exception ignored) {
-                                                                                             
+
         }
 
         JsonArray combined = new JsonArray();

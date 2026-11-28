@@ -4,7 +4,7 @@ import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
-                                                            
+
 import com.mentalfrostbyte.jello.module.impl.player.nofall.CancelNoFall;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
@@ -97,7 +97,7 @@ public class MinibloxDisabler extends Module {
                             serverRot.yaw, serverRot.pitch, mc.player.isOnGround()
                     )
             );
-                                                                                                                       
+
             if (!mc.player.isOnGround()) {
                 CPlayerPacket.PositionRotationPacket posPacket = getLagbackResponsePacket();
 

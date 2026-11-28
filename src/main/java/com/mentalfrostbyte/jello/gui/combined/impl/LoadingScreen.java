@@ -38,8 +38,8 @@ public class LoadingScreen extends LoadingGui {
 
         sigmaLogo = Resources.loadTexture("com/mentalfrostbyte/gui/resources/sigma/logo.png");
         back = Resources.loadTexture("com/mentalfrostbyte/gui/resources/loading/back.png");
-                                                                                                  
-                                                                                             
+
+
         background = back;
     }
 
@@ -65,8 +65,8 @@ public class LoadingScreen extends LoadingGui {
         GL11.glScalef(1.0F / var18, 1.0F / var18, 0.0F);
         xd(var13, this.progress);
         GL11.glPopMatrix();
-                                                                                              
-                                                             
+
+
         if (var11 >= 0.35F) {
             this.client.setLoadingGui(null);
         }

@@ -6,11 +6,11 @@ import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.text.StringTextComponent;
 
-   
-                                                                                              
-                                                                                               
-                                            
-   
+
+
+
+
+
 public class Notifications extends Module {
     private static volatile boolean toastsEnabled = true;
     private static volatile boolean musicToastsEnabled = true;

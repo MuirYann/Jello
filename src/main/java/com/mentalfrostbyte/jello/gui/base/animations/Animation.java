@@ -54,13 +54,13 @@ public class Animation {
         this.direction = direction;
     }
 
-       
-                                                                                 
-      
-                                                                                                                    
-                           
-                          
-       
+
+
+
+
+
+
+
     public void updateStartTime(final float progress) {
         switch (this.direction.ordinal()) {
             case 1: {

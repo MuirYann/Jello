@@ -83,7 +83,7 @@ public class ClickGuiScreen extends Screen {
         this.musicPlayer.method13215(true);
         ModListView.filterQuery = "";
 
-                                                                              
+
         int searchX = Math.min(320, Math.max(20, this.getWidthA() - 290));
         this.addToList(this.searchField = new TextField(
                 this, "clickGuiSearch", searchX, 10, 270, 40,

@@ -84,9 +84,9 @@ public class Client implements MinecraftUtil {
             logger.error(exception);
         }
 
-                                                                                         
-                                                                                               
-                                                                                 
+
+
+
         guiManager = new GuiManager();
         botManager = new BotManager();
         botManager.init();
@@ -159,16 +159,16 @@ public class Client implements MinecraftUtil {
             discordRichPresence.largeImageKey = "jello_rebase";
             updatePresence.Discord_UpdatePresence(discordRichPresence);
         } catch (Throwable t) {
-                                                                                               
-                                                                                             
+
+
             logger.warn("Discord RPC unavailable; continuing without rich presence", t);
             discordRichPresence = null;
         }
     }
 
     public void setupClient(ClientMode mode) {
-                                                                                                 
-                                                                                      
+
+
         if (notificationManager != null) {
             notificationManager.clear();
         }

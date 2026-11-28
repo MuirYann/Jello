@@ -8,15 +8,15 @@ import net.minecraft.util.math.RayTraceContext;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.vector.Vector3d;
 
-/**
- * Decides what to do when the path's next point is blocked.
- *
- * <p>The old controller mined every block in the next cell even when it was
- * behind another wall, outside reach, or unbreakable.  That leaves the player
- * swinging at a block that never receives damage, which looks like a stuck
- * AutoWalk.  This class first resolves the actual ray hit, then scores the hit
- * block and chooses to mine, walk around, or stop.</p>
- */
+
+
+
+
+
+
+
+
+
 public final class ToGoObstacleClassifier {
     public enum Decision {
         CLEAR,
@@ -75,8 +75,8 @@ public final class ToGoObstacleClassifier {
             float hardness = state.getBlockHardness(mc.world, candidate);
             Hit hit = ray(candidate);
             if (!hit.visible) {
-                // The block is behind terrain or outside reach.  Mining it
-                // would just make the controller swing forever.
+
+
                 return Result.detour(candidate, hardness, "not visible / out of reach");
             }
 
@@ -96,8 +96,8 @@ public final class ToGoObstacleClassifier {
                 return Result.detour(candidate, hardness, "too hard to mine");
             }
 
-            // A block directly under the next point is a bridge problem, not
-            // a wall problem.  Let Walk's bridge logic handle that separately.
+
+
             if (candidate.equals(route) && isSolid(feet.down())) {
                 return Result.detour(candidate, hardness, "route block above solid ground");
             }
@@ -108,11 +108,11 @@ public final class ToGoObstacleClassifier {
         return Result.clear();
     }
 
-    /**
-     * Looks only at the two blocks directly in front of the player.  The far
-     * end of a route segment may be outside reach (and is not an obstruction),
-     * so testing it here caused false detours on every long point.
-     */
+    
+
+
+
+
     public static Result inspectAhead(BlockPos next) {
         if (mc.world == null || mc.player == null || next == null) {
             return Result.clear();
@@ -136,9 +136,9 @@ public final class ToGoObstacleClassifier {
                 if (pos.equals(base) || pos.equals(base.up()) || !isSolid(pos)) {
                     continue;
                 }
-                // A single block at foot level is a step, not a wall; Walk's
-                // jump logic handles it.  Only treat it as obstruction when the
-                // route is not climbing.
+
+
+
                 if (up == 0 && next.getY() > base.getY()) {
                     continue;
                 }

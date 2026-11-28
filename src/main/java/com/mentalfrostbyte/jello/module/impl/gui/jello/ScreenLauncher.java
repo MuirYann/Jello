@@ -6,10 +6,10 @@ import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import net.minecraft.client.Minecraft;
 
-   
-                                                                                             
-                                                                      
-   
+
+
+
+
 public abstract class ScreenLauncher extends Module {
     protected ScreenLauncher(String name, String description) {
         super(ModuleCategory.GUI, name, description);
@@ -19,9 +19,9 @@ public abstract class ScreenLauncher extends Module {
 
     @Override
     public void onEnable() {
-                                                                        
+
         this.setEnabledBasic(false);
-                                                                             
+
         Minecraft.getInstance().execute(() -> Client.getInstance().guiManager.handleScreen(this.createScreen()));
     }
 

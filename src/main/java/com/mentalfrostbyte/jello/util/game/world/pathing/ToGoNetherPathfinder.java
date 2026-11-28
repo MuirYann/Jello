@@ -13,17 +13,17 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Optional nether pathfinder bridge.
- *
- * <p>The native jar is not a compile-time dependency: it is looked up at
- * runtime, so the project still compiles on any IDE/platform without the
- * library.  If the native bridge is missing or fails to load, ToGo falls back
- * to Sigma's pure-Java A* planner.</p>
- *
- * <p>The bundled native jar contains x86_64/aarch64 natives for Windows,
- * Linux and macOS, so this path is not Windows-only.</p>
- */
+
+
+
+
+
+
+
+
+
+
+
 public final class ToGoNetherPathfinder {
     private static final Object LOCK = new Object();
     private static final int PACK_RADIUS = 4;
@@ -67,10 +67,10 @@ public final class ToGoNetherPathfinder {
         }
     }
 
-    /**
-     * Returns {@code null} when the optional native planner is unavailable or
-     * the world is not the nether, so the caller can fall back to Sigma's A*.
-     */
+    
+
+
+
     public static ToGoPath plan(BlockPos start, BlockPos goal) {
         if (start == null || goal == null || !isAvailable()) {
             return null;
@@ -110,9 +110,9 @@ public final class ToGoNetherPathfinder {
                     }
                 }
 
-                // Older native segment packing leaves Y at zero for legacy
-                // callers.  Keep the native X/Z route but restore a usable
-                // vertical profile between the requested Y values.
+
+
+
                 boolean yMissing = true;
                 for (BlockPos point : points) {
                     if (point.getY() != 0) {

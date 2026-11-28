@@ -26,14 +26,14 @@ import net.minecraft.util.math.BlockPos;
 import org.lwjgl.glfw.GLFW;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-/**
- * Minimal ToGo walk controller.
- *
- * <p>It follows ToGo's route with the normal movement keys instead of
- * teleporting.  Rotation is applied in EventMotion (before the player tick)
- * and movement keys are held in EventUpdate.  When there is no route the
- * module does nothing, so it is safe to leave enabled.</p>
- */
+
+
+
+
+
+
+
+
 public class AutoWalk extends Module {
     public enum Mode {
         WALK,
@@ -525,8 +525,8 @@ public class AutoWalk extends Module {
                 -Math.toDegrees(Math.atan2(dy, Math.max(horizontal, 1.0D)))));
 
         if (elytraLegit) {
-            // Vanilla elytra reads the local pitch/yaw for its physics, so the
-            // legit mode has to keep those values in sync with the route.
+
+
             mc.player.rotationYaw = yaw;
             mc.player.rotationPitch = pitch;
             mc.player.prevRotationYaw = yaw;
