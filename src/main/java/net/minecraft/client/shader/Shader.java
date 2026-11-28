@@ -16,7 +16,7 @@ import net.minecraft.util.math.vector.Matrix4f;
 public class Shader implements AutoCloseable
 {
     private final ShaderInstance manager;
-    public final Framebuffer framebufferIn;
+    public Framebuffer framebufferIn;
     public final Framebuffer framebufferOut;
     private final List<IntSupplier> listAuxFramebuffers = Lists.newArrayList();
     private final List<String> listAuxNames = Lists.newArrayList();
@@ -47,6 +47,11 @@ public class Shader implements AutoCloseable
     public void setProjectionMatrix(Matrix4f p_195654_1_)
     {
         this.projectionMatrix = p_195654_1_;
+    }
+
+    public void setFramebufferIn(Framebuffer framebuffer)
+    {
+        this.framebufferIn = framebuffer;
     }
 
     public void render(float partialTicks)

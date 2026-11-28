@@ -10,6 +10,7 @@ import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.shader.Framebuffer;
+import net.minecraft.client.shader.Shader;
 import net.minecraft.client.shader.ShaderGroup;
 import net.minecraft.network.play.server.SCloseWindowPacket;
 import net.minecraft.util.ResourceLocation;
@@ -39,6 +40,8 @@ public class BlurEngine {
     private static int blurredPixelTop;
     private static int blurredPixelRight;
     private static int blurredPixelBottom;
+    private static Framebuffer sceneFramebuffer;
+    private static boolean sceneValid;
     private static final int COVER_MARGIN = 10;
 
     public static boolean isCoveredPixels(int x, int y, int width, int height) {
@@ -69,6 +72,43 @@ public class BlurEngine {
             exc.printStackTrace();
             return false;
         }
+    }
+
+    public static void captureScene() {
+        if (!Client.getInstance().guiManager.getHqIngameBlur() || !ensureShader()) {
+            sceneValid = false;
+            return;
+        }
+
+        Minecraft client = Minecraft.getInstance();
+        int width = client.getFramebuffer().framebufferWidth;
+        int height = client.getFramebuffer().framebufferHeight;
+
+        if (sceneFramebuffer == null) {
+            sceneFramebuffer = new Framebuffer(width, height, true, Minecraft.IS_RUNNING_ON_MAC);
+        } else if (sceneFramebuffer.framebufferWidth != width || sceneFramebuffer.framebufferHeight != height) {
+            sceneFramebuffer.createBuffers(width, height, Minecraft.IS_RUNNING_ON_MAC);
+        }
+
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPushMatrix();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPushMatrix();
+
+        sceneFramebuffer.bindFramebuffer(false);
+        client.getFramebuffer().framebufferRender(width, height);
+        client.getFramebuffer().bindFramebuffer(true);
+
+        GL11.glMatrixMode(GL11.GL_PROJECTION);
+        GL11.glPopMatrix();
+        GL11.glMatrixMode(GL11.GL_MODELVIEW);
+        GL11.glPopMatrix();
+
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.enableTexture();
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        sceneValid = true;
     }
 
     public static void blurNow(int pixelX, int pixelY, int pixelWidth, int pixelHeight) {
@@ -123,7 +163,17 @@ public class BlurEngine {
                 1.0
         );
 
+        Shader firstPass = blurShader.listShaders.get(0);
+        Framebuffer originalSource = firstPass.framebufferIn;
+        if (sceneValid && sceneFramebuffer != null) {
+            firstPass.setFramebufferIn(sceneFramebuffer);
+        }
+
         blurShader.render(client.timer.renderPartialTicks);
+
+        if (sceneValid && sceneFramebuffer != null) {
+            firstPass.setFramebufferIn(originalSource);
+        }
 
         GL11.glDisable(GL11.GL_SCISSOR_TEST);
         frameBuff.bindFramebuffer(true);
@@ -245,6 +295,7 @@ public class BlurEngine {
             mc.getFramebuffer().bindFramebuffer(true);
         }
 
+        captureScene();
         frameBuffWidth = mc.getFramebuffer().framebufferWidth;
         frameBuffHeight = mc.getFramebuffer().framebufferHeight;
         screenWidth = 0;
