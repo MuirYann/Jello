@@ -1605,17 +1605,18 @@ public class RenderUtil implements MinecraftUtil {
         RenderSystem.scalef((float) var3 / 16.0F, (float) var4 / 16.0F, 1.0F);
         RenderSystem.disableDepthTest();
         RenderSystem.depthMask(false);
-        RenderSystem.disableLighting();
         RenderSystem.enableRescaleNormal();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
         RenderHelper.setupGui3DDiffuseLighting();
+        RenderHelper.enableStandardItemLighting();
 
         mc.getItemRenderer().renderItemIntoGUI(stack, 0, 0);
 
-        RenderSystem.disableLighting();
+        RenderHelper.disableStandardItemLighting();
+        RenderHelper.setupGui3DDiffuseLighting();
         RenderSystem.disableRescaleNormal();
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
@@ -1624,6 +1625,7 @@ public class RenderUtil implements MinecraftUtil {
         RenderSystem.depthMask(true);
         RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
         RenderSystem.popMatrix();
+        GL11.glAlphaFunc(GL11.GL_ALWAYS, 0.0F);
         TextureImpl.unbind();
         mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
     }
