@@ -8,7 +8,7 @@ import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderFire;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderShulker;
 import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
-import com.mentalfrostbyte.jello.module.impl.render.HandShader;
+import com.mentalfrostbyte.jello.module.impl.render.HandOutline;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
 import com.mentalfrostbyte.jello.util.game.player.rotation.RotationCore;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -471,11 +471,6 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
                         this.itemRenderer.renderItemInFirstPerson(p_renderHand_3_, p_renderHand_1_, this.renderTypeBuffers.getBufferSource(), this.mc.player, this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_));
                     }
 
-                    if (false && HandShader.isActive()) {
-                        HandShader.renderOverlay(p_renderHand_3_, p_renderHand_1_, this.renderTypeBuffers.getBufferSource(), this.mc.player,
-                                this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_));
-                    }
-
                     this.lightmapTexture.disableLightmap();
                 }
 
@@ -483,6 +478,12 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
             }
 
             Shaders.setRenderingFirstPersonHand(false);
+
+            if (!Config.isShaders()) {
+                HandOutline.render(p_renderHand_4_ && this.mc.gameSettings.getPointOfView().func_243192_a() && !flag && !this.mc.gameSettings.hideGUI && this.mc.playerController.getCurrentGameType() != GameType.SPECTATOR);
+            } else {
+                HandOutline.render(false);
+            }
 
             if (!p_renderHand_5_) {
                 return;

@@ -133,6 +133,7 @@ public class ModuleManager {
         this.register(new DVDSimulator());
         this.register(new FPSBooster());
         this.register(new Fullbright());
+        this.register(new HandOutline());
         this.register(new ItemPhysics());
         this.register(new LowFire());
         this.register(new NoHurtCam());
