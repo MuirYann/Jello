@@ -91,7 +91,7 @@ foreach ($jar in $sources) {
             if ($name.EndsWith('/')) { continue }
             if ($name -match $skip) { $skipped++; continue }
             if ($name -eq 'module-info.class' -or $name -match '/module-info\.class$') { $skipped++; continue }
-            if ($name -match '(^|/)\.') { $skipped++; continue }
+            if ($name -match '(^|/)\.[^/]*\.swp$' -or $name -match '(^|/)\.netbeans_automatic_build$') { $skipped++; continue }
             if (-not $written.Add($name)) { $skipped++; continue }
             $stream = $entry.Open()
             try { Add-StreamEntry $archive $name $stream } finally { $stream.Dispose() }
