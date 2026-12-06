@@ -52,7 +52,7 @@ public class ChunkHolder
     private int field_219318_m;
     private final ChunkPos pos;
     private boolean field_244382_p;
-    private final ShortSet[] field_244383_q = new ShortSet[16];
+    private final ShortSet[] field_244383_q = new ShortSet[com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getSectionCount()];
     private int blockLightChangeMask;
     private int skyLightChangeMask;
     private final WorldLightManager lightManager;
@@ -158,14 +158,19 @@ public class ChunkHolder
         if (chunk != null)
         {
             byte b0 = (byte)SectionPos.toChunk(p_244386_1_.getY());
+            int sectionIndex = b0 + com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getSectionOffset();
 
-            if (this.field_244383_q[b0] == null)
+            if (sectionIndex >= 0 && sectionIndex < this.field_244383_q.length
+                    && this.field_244383_q[sectionIndex] == null)
             {
                 this.field_244382_p = true;
-                this.field_244383_q[b0] = new ShortArraySet();
+                this.field_244383_q[sectionIndex] = new ShortArraySet();
             }
 
-            this.field_244383_q[b0].add(SectionPos.toRelativeOffset(p_244386_1_));
+            if (sectionIndex >= 0 && sectionIndex < this.field_244383_q.length)
+            {
+                this.field_244383_q[sectionIndex].add(SectionPos.toRelativeOffset(p_244386_1_));
+            }
         }
     }
 
@@ -179,11 +184,11 @@ public class ChunkHolder
 
             if (type == LightType.SKY)
             {
-                this.skyLightChangeMask |= 1 << sectionY - -1;
+                this.skyLightChangeMask |= 1 << com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getRawLightSectionYToBit(sectionY);
             }
             else
             {
-                this.blockLightChangeMask |= 1 << sectionY - -1;
+                this.blockLightChangeMask |= 1 << com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getRawLightSectionYToBit(sectionY);
             }
         }
     }
@@ -215,7 +220,7 @@ public class ChunkHolder
 
                 if (shortset != null)
                 {
-                    SectionPos sectionpos = SectionPos.from(chunkIn.getPos(), k);
+                    SectionPos sectionpos = SectionPos.from(chunkIn.getPos(), k - com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getSectionOffset());
 
                     if (shortset.size() == 1)
                     {
@@ -226,7 +231,7 @@ public class ChunkHolder
                     }
                     else
                     {
-                        ChunkSection chunksection = chunkIn.getSections()[sectionpos.getY()];
+                        ChunkSection chunksection = chunkIn.getSections()[k];
                         SMultiBlockChangePacket smultiblockchangepacket = new SMultiBlockChangePacket(sectionpos, shortset, chunksection, this.field_244384_x);
                         this.sendToTracking(smultiblockchangepacket, false);
                         smultiblockchangepacket.func_244310_a((p_244387_2_, p_244387_3_) ->

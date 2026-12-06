@@ -91,8 +91,8 @@ public final class MusicPlayerTextHelper {
             return 0.0F;
         }
 
-        boolean useHiRes = (double) GuiManager.scaleFactor == 2.0;
-        float scale = useHiRes ? 1.0F / GuiManager.scaleFactor : 1.0F;
+        boolean useHiRes = GuiManager.getRenderScaleFactor() > 1.0F;
+        float scale = useHiRes ? 0.5F : 1.0F;
         String cacheKey = buildCacheKey(text, 14, useHiRes);
         CachedText cached = textCache.get(cacheKey);
         if (cached != null) {
@@ -120,9 +120,9 @@ public final class MusicPlayerTextHelper {
             return;
         }
 
-        boolean useHiRes = (double) GuiManager.scaleFactor == 2.0;
+        boolean useHiRes = GuiManager.getRenderScaleFactor() > 1.0F;
         Font renderFont = useHiRes ? hiResFont : font;
-        float scale = useHiRes ? 1.0F / GuiManager.scaleFactor : 1.0F;
+        float scale = useHiRes ? 0.5F : 1.0F;
 
 
         String cacheKey = buildCacheKey(text, fontSize, useHiRes);

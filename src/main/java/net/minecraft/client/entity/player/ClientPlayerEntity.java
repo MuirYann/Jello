@@ -23,6 +23,7 @@ import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.IJumpingMount;
 import net.minecraft.entity.MoverType;
+import net.minecraft.entity.ModernMovementPhysics;
 import net.minecraft.entity.Pose;
 import net.minecraft.entity.item.BoatEntity;
 import net.minecraft.entity.item.minecart.AbstractMinecartEntity;
@@ -94,6 +95,7 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
      */
     public float lastReportedPitch;
     private boolean prevOnGround;
+    private boolean prevHorizontalCollision;
     public boolean isCrouching;
     private boolean clientSneakState;
 
@@ -135,6 +137,7 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
         super(world, connection.getGameProfile());
         this.mc = mc;
         this.connection = connection;
+        this.connection.getNetworkManager().resetMovementStreamState();
         this.stats = stats;
         this.recipeBook = recipeBook;
         this.clientSneakState = clientSneakState;
@@ -178,6 +181,8 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
     public void dismount() {
         super.dismount();
         this.rowingBoat = false;
+        this.hasSentInitialPosition = false;
+        this.positionUpdateTicks = 0;
     }
 
     public void pushOutOfBlocks(double x, double y, double z) {
@@ -215,14 +220,20 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
 
         if (this.world.isBlockLoaded(new BlockPos(this.getPosX(), 0.0D, this.getPosZ()))) {
             super.tick();
+            de.florianmichael.viamcp.fixes.ViaMovementBridge.captureInput(this.connection.getNetworkManager(), this);
 
             if (this.isPassenger()) {
-                this.connection.sendPacket(new CPlayerPacket.RotationPacket(this.rotationYaw, this.rotationPitch, this.onGround));
+                this.connection.sendPacket(new CPlayerPacket.RotationPacket(this.rotationYaw, this.rotationPitch, this.onGround)
+                        .withHorizontalCollision(this.collidedHorizontally));
                 this.connection.sendPacket(new CInputPacket(this.moveStrafing, this.moveForward, this.movementInput.jump, this.movementInput.sneaking));
                 Entity entity = this.getLowestRidingEntity();
 
                 if (entity != this && entity.canPassengerSteer()) {
                     this.connection.sendPacket(new CMoveVehiclePacket(entity));
+                    if (this.connection.getNetworkManager().getTargetProtocolVersion()
+                            .newerThanOrEqualTo(ProtocolVersion.v1_21_2)) {
+                        this.sendSprintingPacket();
+                    }
                 }
             } else {
                 this.onUpdateWalkingPlayer();
@@ -252,102 +263,101 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
         EventMotion event = new EventMotion(this.getPosX(), bounds.minY, this.getPosZ(), this.rotationYaw, this.rotationPitch, this.onGround);
         EventBus.call(event);
         if (event.cancelled) return;
-        final var targetVersion = JelloPortal.getVersion();
-        final var isLegacy = targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_8);
-
-        if (!isLegacy && !this.hasSentInitialPosition) {
-            this.lastReportedPosX = event.getX();
-            this.lastReportedPosY = event.getY();
-            this.lastReportedPosZ = event.getZ();
-            this.lastReportedYaw = event.getYaw();
-            this.lastReportedPitch = event.getPitch();
-            this.prevOnGround = event.isOnGround();
-            this.hasSentInitialPosition = true;
+        com.viaversion.viaversion.api.connection.UserConnection viaUser = this.connection.getNetworkManager().getViaUserConnection();
+        if (viaUser != null && !de.florianmichael.viamcp.fixes.ViaMovementBridge.isPlayState(viaUser)) {
+            this.hasSentInitialPosition = false;
+            event.postUpdate();
+            EventBus.call(event);
             return;
         }
+        final ProtocolVersion targetVersion = this.connection.getNetworkManager().getTargetProtocolVersion();
+        final boolean isLegacy = targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_8);
 
-        boolean flag = this.isSprinting();
-
-        if (flag != this.serverSprintState) {
-            CEntityActionPacket.Action centityactionpacket$action = flag ? CEntityActionPacket.Action.START_SPRINTING : CEntityActionPacket.Action.STOP_SPRINTING;
-            this.connection.sendPacket(new CEntityActionPacket(this, centityactionpacket$action));
-            this.serverSprintState = flag;
-        }
-
-        boolean flag3 = this.isSneaking();
-
-        if (flag3 != this.clientSneakState) {
-            CEntityActionPacket.Action centityactionpacket$action1 = flag3 ? CEntityActionPacket.Action.PRESS_SHIFT_KEY : CEntityActionPacket.Action.RELEASE_SHIFT_KEY;
-            this.connection.sendPacket(new CEntityActionPacket(this, centityactionpacket$action1));
-            this.clientSneakState = flag3;
+        this.sendSprintingPacket();
+        boolean sneaking = this.isSneaking();
+        if (sneaking != this.clientSneakState) {
+            this.connection.sendPacket(new CEntityActionPacket(this, sneaking
+                    ? CEntityActionPacket.Action.PRESS_SHIFT_KEY : CEntityActionPacket.Action.RELEASE_SHIFT_KEY));
+            this.clientSneakState = sneaking;
         }
 
         if (this.isCurrentViewEntity()) {
             double x = event.getX();
             double y = event.getY();
             double z = event.getZ();
-
             float yaw = event.getYaw();
             float pitch = event.getPitch();
-
             boolean onGround = event.isOnGround();
-
+            boolean horizontalCollision = this.collidedHorizontally;
             double deltaX = x - this.lastReportedPosX;
             double deltaY = y - this.lastReportedPosY;
             double deltaZ = z - this.lastReportedPosZ;
-
-            double deltaYaw = yaw - this.lastReportedYaw;
-            double deltaPitch = pitch - this.lastReportedPitch;
-
-            if (!isLegacy) {
-                ++this.positionUpdateTicks;
-            }
-
-            final var minimumMovement = targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_18_2) ? 4.0E-8D : 9.0E-4D;
-
-            boolean posMoved = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ > minimumMovement
-                    || (isLegacy ? this.positionUpdateTicks >= 20 : this.positionUpdateTicks >= 19);
-            boolean rotMoved = deltaYaw != 0.0D || deltaPitch != 0.0D;
-
+            ++this.positionUpdateTicks;
+            double minimumMovement = targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_18_2) ? 4.0E-8D : 9.0E-4D;
+            boolean posMoved = !this.hasSentInitialPosition
+                    || deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ > minimumMovement
+                    || this.positionUpdateTicks >= ModernMovementPhysics.getPositionPacketInterval(isLegacy);
+            boolean rotMoved = !this.hasSentInitialPosition || yaw != this.lastReportedYaw || pitch != this.lastReportedPitch;
+            boolean collisionChanged = targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_21_2)
+                    && horizontalCollision != this.prevHorizontalCollision;
+            CPlayerPacket movement = null;
             if (this.isPassenger()) {
-                Vector3d vector3d = this.getMotion();
-                this.connection.sendPacket(new CPlayerPacket.PositionRotationPacket(vector3d.x, -999.0, vector3d.z, yaw, pitch, onGround));
+                Vector3d motion = this.getMotion();
+                movement = new CPlayerPacket.PositionRotationPacket(motion.x, -999.0D, motion.z, yaw, pitch, onGround);
                 posMoved = false;
             } else if (posMoved && rotMoved) {
-                this.connection.sendPacket(new CPlayerPacket.PositionRotationPacket(x, y, z, yaw, pitch, onGround));
+                movement = new CPlayerPacket.PositionRotationPacket(x, y, z, yaw, pitch, onGround);
             } else if (posMoved) {
-                this.connection.sendPacket(new CPlayerPacket.PositionPacket(x, y, z, onGround));
+                movement = new CPlayerPacket.PositionPacket(x, y, z, onGround);
             } else if (rotMoved) {
-                this.connection.sendPacket(new CPlayerPacket.RotationPacket(yaw, pitch, onGround));
-            } else if (this.prevOnGround != event.isOnGround() ) {
-
-                this.connection.sendPacket(new CPlayerPacket(event.isOnGround()));
+                movement = new CPlayerPacket.RotationPacket(yaw, pitch, onGround);
+            } else if (this.prevOnGround != onGround || collisionChanged || isLegacy) {
+                movement = new CPlayerPacket(onGround);
             }
-
-
-
-            if (isLegacy) {
-                ++this.positionUpdateTicks;
+            if (movement != null) {
+                this.connection.sendPacket(movement.withHorizontalCollision(horizontalCollision));
             }
-
             if (posMoved) {
-                this.lastReportedPosX = event.getX();
-                this.lastReportedPosY = event.getY();
-                this.lastReportedPosZ = event.getZ();
+                this.lastReportedPosX = x;
+                this.lastReportedPosY = y;
+                this.lastReportedPosZ = z;
                 this.positionUpdateTicks = 0;
+                this.hasSentInitialPosition = true;
             }
-
             if (rotMoved) {
-                this.lastReportedYaw = event.getYaw();
-                this.lastReportedPitch = event.getPitch();
+                this.lastReportedYaw = yaw;
+                this.lastReportedPitch = pitch;
             }
-
-            this.prevOnGround = event.isOnGround();
+            this.prevOnGround = onGround;
+            this.prevHorizontalCollision = horizontalCollision;
             this.autoJumpEnabled = this.mc.gameSettings.autoJump;
         }
-
         event.postUpdate();
         EventBus.call(event);
+    }
+
+    public void sendSprintingPacket() {
+        com.viaversion.viaversion.api.connection.UserConnection user = this.connection.getNetworkManager().getViaUserConnection();
+        if (user != null && !de.florianmichael.viamcp.fixes.ViaMovementBridge.isPlayState(user)) return;
+        boolean sprinting = this.isSprinting();
+        if (sprinting != this.serverSprintState) {
+            this.connection.sendPacket(new CEntityActionPacket(this, sprinting
+                    ? CEntityActionPacket.Action.START_SPRINTING : CEntityActionPacket.Action.STOP_SPRINTING));
+            this.serverSprintState = sprinting;
+        }
+    }
+
+    /** Server corrections establish a new movement baseline before their acknowledgement. */
+    public void resetReportedPosition(double x, double y, double z, float yaw, float pitch) {
+        this.lastReportedPosX = x;
+        this.lastReportedPosY = y;
+        this.lastReportedPosZ = z;
+        this.lastReportedYaw = yaw;
+        this.lastReportedPitch = pitch;
+        this.positionUpdateTicks = 0;
+        this.prevOnGround = false;
+        this.prevHorizontalCollision = false;
+        this.hasSentInitialPosition = true;
     }
 
     public boolean drop(boolean p_225609_1_) {
@@ -740,9 +750,23 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
         boolean flag = this.movementInput.jump;
         boolean flag1 = this.movementInput.sneaking;
         boolean legacy18Movement = this.usesLegacy18Movement();
+        ProtocolVersion targetVersion = this.connection.getNetworkManager().getTargetProtocolVersion();
         boolean flag2 = legacy18Movement ? (float) this.movementInput.moveForward >= 0.8F : this.isUsingSwimmingAnimation();
-        this.isCrouching = !this.abilities.isFlying && !this.isSwimming() && this.isPoseClear(Pose.CROUCHING) && (this.isSneaking() || !this.isSleeping() && !this.isPoseClear(Pose.STANDING));
+        this.isCrouching = targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_13_2)
+                ? this.isSneaking() && !this.isSleeping()
+                : !this.abilities.isFlying && !this.isSwimming() && this.isPoseClear(Pose.CROUCHING)
+                        && (this.isSneaking() || !this.isSleeping() && !this.isPoseClear(Pose.STANDING));
         this.movementInput.tickMovement(this.isForcedDown());
+        if (targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_9)
+                && targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_14_4)
+                && this.abilities.isFlying && this.isCurrentViewEntity()
+                && this.movementInput.sneaking && this.isForcedDown()) {
+            this.movementInput.moveStrafe = (float) ((double) this.movementInput.moveStrafe / 0.3D);
+            this.movementInput.moveForward = (float) ((double) this.movementInput.moveForward / 0.3D);
+        }
+        if (targetVersion.newerThan(ProtocolVersion.v1_21_4) && this.movementInput.backKeyDown) {
+            this.sprintToggleTimer = 0;
+        }
 
         boolean isUsingItem = this.isHandActive()
                 || JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_8) && OldHitting.field23408;
@@ -773,7 +797,10 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
             this.setPlayerOffsetMotion(this.getPosX() + (double) this.getWidth() * 0.35D, this.getPosZ() + (double) this.getWidth() * 0.35D);
         }
 
-        boolean flag4 = (float) this.getFoodStats().getFoodLevel() > 6.0F || this.abilities.allowFlying;
+        boolean flag4 = (float) this.getFoodStats().getFoodLevel() > 6.0F || this.abilities.allowFlying
+                || targetVersion.newerThan(ProtocolVersion.v1_19_1) && this.isPassenger();
+        boolean sprintStartRestricted = targetVersion.newerThan(ProtocolVersion.v1_19_3)
+                && (this.isPassenger() || this.isElytraFlying() && !this.canSwim());
 
         EventSprint eventSprint = new EventSprint();
         EventBus.call(eventSprint);
@@ -789,7 +816,8 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
                 ? this.onGround && !flag1 && !flag2 && (float) this.movementInput.moveForward >= 0.8F
                 : (this.onGround || this.canSwim()) && !flag1 && !flag2 && this.isUsingSwimmingAnimation();
 
-        if (canStartSprint && !this.isSprinting() && flag4 && !isUsingItem && !this.isPotionActive(Effects.BLINDNESS)) {
+        if (canStartSprint && !this.isSprinting() && flag4 && !isUsingItem
+                && !sprintStartRestricted && !this.isPotionActive(Effects.BLINDNESS)) {
             if (this.sprintToggleTimer <= 0 && !this.mc.gameSettings.keyBindSprint.isKeyDown()) {
                 this.sprintToggleTimer = 7;
             } else {
@@ -797,19 +825,45 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
             }
         }
 
+        boolean canWaterSprint = ModernMovementPhysics.isShallowWaterSprintAllowed(false)
+                || !this.isInWater() || this.canSwim();
         boolean canSprintFromKey = legacy18Movement
                 ? (float) this.movementInput.moveForward >= 0.8F
-                : (!this.isInWater() || this.canSwim()) && this.isUsingSwimmingAnimation();
+                : canWaterSprint && this.isUsingSwimmingAnimation();
 
-        if (!this.isSprinting() && canSprintFromKey && flag4 && !isUsingItem && !this.isPotionActive(Effects.BLINDNESS) && this.mc.gameSettings.keyBindSprint.isKeyDown()) {
+        if (!this.isSprinting() && canSprintFromKey && flag4 && !isUsingItem && !sprintStartRestricted
+                && !this.isPotionActive(Effects.BLINDNESS) && this.mc.gameSettings.keyBindSprint.isKeyDown()) {
             this.setSprinting(true);
         }
 
         if (this.isSprinting()) {
-            boolean flag5 = legacy18Movement ? (float) this.movementInput.moveForward < 0.8F || !flag4 : !this.movementInput.isMovingForward() || !flag4;
-            boolean flag6 = legacy18Movement ? flag5 || this.collidedHorizontally : flag5 || this.collidedHorizontally || this.isInWater() && !this.canSwim();
-
-            if (!legacy18Movement && this.isSwimming()) {
+            boolean noForwardImpulse = targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_14_1)
+                    ? !(this.movementInput.moveForward >= 0.8F) : !this.movementInput.isMovingForward();
+            boolean flag5 = noForwardImpulse || !flag4;
+            boolean hardCollision = targetVersion.newerThan(ProtocolVersion.v1_17_1)
+                    ? this.collidedHorizontally && !this.minorHorizontalCollision : this.collidedHorizontally;
+            boolean flag6 = flag5 || hardCollision || !canWaterSprint;
+            if (ModernMovementPhysics.isInSprintStopBand_1_21_5_to_1_21_7()) {
+                if (this.isSwimming()) {
+                    if (this.isPotionActive(Effects.BLINDNESS) || this.isPassenger() || !this.isInWater()
+                            || noForwardImpulse && !this.onGround && !this.movementInput.sneaking || !flag4) {
+                        this.setSprinting(false);
+                    }
+                } else if (this.isPassenger() || flag6) {
+                    this.setSprinting(false);
+                }
+            } else if (ModernMovementPhysics.isInModernSprintStopBand()) {
+                if (this.isSwimming()) {
+                    if (!flag4 || this.isPassenger() || !this.isInWater()
+                            || noForwardImpulse && !this.onGround && !this.movementInput.sneaking) {
+                        this.setSprinting(false);
+                    }
+                } else if (!flag4 || this.isPassenger() || !canWaterSprint || noForwardImpulse || hardCollision) {
+                    this.setSprinting(false);
+                }
+            } else if (targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_14_1) && this.movementInput.sneaking) {
+                this.setSprinting(false);
+            } else if (!legacy18Movement && this.isSwimming()) {
                 if (!this.onGround && !this.movementInput.sneaking && flag5 || !this.isInWater()) {
                     this.setSprinting(false);
                 }
@@ -1007,6 +1061,13 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
         double d1 = this.getPosZ();
         super.move(typeIn, eventMove.vector);
         this.updateAutoJump((float) (this.getPosX() - d0), (float) (this.getPosZ() - d1));
+    }
+
+    @Override
+    protected boolean isHorizontalCollisionMinor(Vector3d resolvedMovement) {
+        return this.movementInput != null && ModernMovementPhysics.isHorizontalCollisionMinor(
+                this.rotationYaw, this.movementInput.moveStrafe, this.movementInput.moveForward,
+                resolvedMovement.x, resolvedMovement.z);
     }
 
     public boolean isAutoJumpEnabled() {

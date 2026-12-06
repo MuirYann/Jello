@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -16,6 +17,9 @@ import net.minecraft.util.Direction;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
+
+import java.util.HashSet;
+import java.util.Set;
 
 
 
@@ -43,6 +47,7 @@ public class AutoHoleFill extends Module {
     private final BooleanSetting web;
 
     private final Chronometer timer = new Chronometer(1_000_000L);
+    private final Set<BlockPos> attempted = new HashSet<>();
     private int progress;
 
     public AutoHoleFill() {
@@ -65,9 +70,32 @@ public class AutoHoleFill extends Module {
         instance = this;
     }
 
+    @Override
+    public void onDisable() {
+        resetState();
+    }
+
+    @EventTarget
+    public void onWorldChange(EventLoadWorld event) {
+        resetState();
+    }
+
+    private void resetState() {
+        progress = 0;
+        attempted.clear();
+        timer.reset();
+    }
+
     @EventTarget
     public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) {
+            return;
+        }
         if (mc.player == null || mc.world == null) {
+            resetState();
+            return;
+        }
+        if (mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator() || mc.player.isCreative()) {
             return;
         }
         if (!timer.hasPassed((long) (float) placeDelay.getCurrentValue())) {
@@ -84,9 +112,13 @@ public class AutoHoleFill extends Module {
         }
 
         progress = 0;
+        attempted.clear();
         double self = selfRange.getCurrentValue();
 
         for (PlayerEntity enemy : CombatUtil.getEnemies(enemyRange.getCurrentValue())) {
+            if (progress >= (int) (float) blocksPer.getCurrentValue()) {
+                break;
+            }
             Vector3d base = CombatUtil.getEntityPosVec(enemy, (int) (float) predictTicks.getCurrentValue());
             for (BlockPos pos : BlockPlace.getSphere(holeRange.getCurrentValue(), base)) {
                 if (new Vector3d(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D)
@@ -101,70 +133,131 @@ public class AutoHoleFill extends Module {
     }
 
     private void tryPlace(BlockPos pos) {
-        if (progress >= (int) (float) blocksPer.getCurrentValue()) {
+        if (pos == null || !attempted.add(pos) || progress >= (int) (float) blocksPer.getCurrentValue()) {
             return;
         }
-        if (detectMining.getCurrentValue() && PacketMine.instance.isMining(pos)) {
+        if (detectMining.getCurrentValue() && PacketMine.instance != null && PacketMine.instance.isMining(pos)) {
             return;
         }
-        if (!BlockPlace.canPlace(pos, placeRange.getCurrentValue(), !breakCrystal.getCurrentValue())) {
+        if (!BlockPlace.canReplace(pos) || BlockPlace.hasEntity(pos, true)) {
             return;
         }
-        int slot = findBlockSlot();
-        if (slot == -1) {
-            return;
-        }
-        if (breakCrystal.getCurrentValue()) {
-            CombatUtil.attackCrystal(pos, rotate.getCurrentValue(), false);
+        if (breakCrystal.getCurrentValue() && BlockPlace.hasCrystal(pos)) {
+            CombatUtil.attackCrystal(pos, rotate.getCurrentValue(), usingPause.getCurrentValue());
+            if (BlockPlace.hasCrystal(pos)) {
+                return;
+            }
         }
 
-        int old = mc.player.inventory.currentItem;
-        boolean swapped = slot != old;
-        if (swapped) {
-            InventorySwitch.switchToSlot(slot);
+        net.minecraft.block.Block block = getBlockToUse();
+        if (block == null) {
+            return;
         }
-        BlockPlace.place(pos, rotate.getCurrentValue());
-        if (swapped) {
-            InventorySwitch.switchToSlot(old);
+        boolean placed = placeBlock(pos, block);
+        if (placed) {
+            progress++;
+            timer.reset();
         }
-        progress++;
-        timer.reset();
     }
 
+    private boolean placeBlock(BlockPos pos, net.minecraft.block.Block block) {
+        int hotbar = InventorySwitch.findBlock(block);
+        if (hotbar >= 0) {
+            int old = mc.player.inventory.currentItem;
+            boolean swapped = hotbar != old;
+            if (swapped) {
+                InventorySwitch.switchToSlot(hotbar);
+            }
+            try {
+                return InventorySwitch.isHolding(block.asItem())
+                        && BlockPlace.tryPlace(pos, rotate.getCurrentValue(), placeRange.getCurrentValue(), false);
+            } finally {
+                if (swapped) {
+                    InventorySwitch.switchToSlot(old);
+                }
+            }
+        }
 
-    private boolean isHole(BlockPos pos) {
-        if (!mc.world.getBlockState(pos).isAir() || !mc.world.getBlockState(pos.up()).isAir()) {
+        int container = InventorySwitch.findBlockContainerSlot(block);
+        if (container < 9 || container > 44 || !InventorySwitch.canSwapInventory() || InventorySwitch.isSwapPending()) {
             return false;
         }
-        if (!mc.world.getBlockState(pos.down()).getMaterial().isSolid()) {
+        int selected = mc.player.inventory.currentItem;
+        InventorySwitch.silentSwap(container, selected);
+        if (!InventorySwitch.isSwapPending() || !InventorySwitch.isHolding(block.asItem())) {
+            if (InventorySwitch.isSwapPending()) {
+                InventorySwitch.swapBack();
+            }
+            return false;
+        }
+        try {
+            return BlockPlace.tryPlace(pos, rotate.getCurrentValue(), placeRange.getCurrentValue(), false);
+        } finally {
+            InventorySwitch.swapBack();
+        }
+    }
+
+    private boolean isHole(BlockPos pos) {
+        if (!hasHeadRoom(pos) || !isBlastResistantBoundary(pos.down())) {
             return false;
         }
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (!mc.world.getBlockState(pos.offset(direction)).getMaterial().isSolid()) {
+            if (!isBlastResistantBoundary(pos.offset(direction))
+                    && !isDoubleHole(pos, direction)) {
                 return false;
             }
         }
         return true;
     }
 
+    private boolean isDoubleHole(BlockPos pos, Direction opening) {
+        BlockPos second = pos.offset(opening);
+        if (!hasHeadRoom(second) || !isBlastResistantBoundary(second.down())) {
+            return false;
+        }
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
+            if (direction != opening && !isBlastResistantBoundary(pos.offset(direction))) {
+                return false;
+            }
+            if (direction != opening.getOpposite() && !isBlastResistantBoundary(second.offset(direction))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private boolean hasHeadRoom(BlockPos pos) {
+        return BlockPlace.validPos(pos) && BlockPlace.validPos(pos.up()) && BlockPlace.validPos(pos.up(2))
+                && mc.world.getBlockState(pos).isAir()
+                && mc.world.getBlockState(pos.up()).isAir()
+                && mc.world.getBlockState(pos.up(2)).isAir();
+    }
+
+    private boolean isBlastResistantBoundary(BlockPos pos) {
+        if (!BlockPlace.validPos(pos)) {
+            return false;
+        }
+        net.minecraft.block.Block block = mc.world.getBlockState(pos).getBlock();
+        return block == Blocks.BEDROCK || block == Blocks.OBSIDIAN;
+    }
+
+    private net.minecraft.block.Block getBlockToUse() {
+        if (web.getCurrentValue() && hasBlock(Blocks.COBWEB)) {
+            return Blocks.COBWEB;
+        }
+        return hasBlock(Blocks.OBSIDIAN) ? Blocks.OBSIDIAN : null;
+    }
+
+    private boolean hasBlock(net.minecraft.block.Block block) {
+        return InventorySwitch.findBlock(block) >= 0 || InventorySwitch.findBlockContainerSlot(block) >= 0;
+    }
+
     private int findBlockSlot() {
-        int cobweb = -1;
-        if (web.getCurrentValue()) {
-            for (int i = 0; i < 9; i++) {
-                if (mc.player.inventory.getStackInSlot(i).getItem() == Blocks.COBWEB.asItem()) {
-                    cobweb = i;
-                    break;
-                }
-            }
+        net.minecraft.block.Block block = getBlockToUse();
+        if (block == null) {
+            return -1;
         }
-        if (cobweb != -1) {
-            return cobweb;
-        }
-        for (int i = 0; i < 9; i++) {
-            if (mc.player.inventory.getStackInSlot(i).getItem() == Blocks.OBSIDIAN.asItem()) {
-                return i;
-            }
-        }
-        return -1;
+        int slot = InventorySwitch.findBlock(block);
+        return slot >= 0 ? slot : InventorySwitch.findBlockContainerSlot(block);
     }
 }

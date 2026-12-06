@@ -1,3 +1,8 @@
+/*
+ * Local teleport/reset-motion contract adapted from LiquidBounce GlobalSettingsTeleport,
+ * Copyright (c) 2015-2026 CCBlueX. SPDX-License-Identifier: GPL-3.0-or-later
+ * Path sampling and the retained Jello click/render frontend are local adaptation code.
+ */
 package com.mentalfrostbyte.jello.module.impl.movement.clicktp;
 
 import com.mentalfrostbyte.jello.event.impl.game.action.EventClick;
@@ -38,50 +43,44 @@ public class BasicClickTP extends Module {
 
     @EventTarget
     public void onClick(EventClick event) {
-        if (this.isEnabled() && (mc.player.isSneaking() || !this.getParent().getBooleanValueFromSettingName("Sneak"))) {
-            if (event.getButton() == EventClick.Button.RIGHT) {
-                BlockPos hit = ((ClickTP)this.getParent()).getRotationHit();
-
-                double targetX = (double) hit.getX() + 0.5;
-                double targetY = hit.getY() + 1;
-                double targetZ = (double) hit.getZ() + 0.5;
-                double dX = mc.player.getPosX() - targetX;
-                double dZ = mc.player.getPosZ() - targetZ;
-                double dY = mc.player.getPosY() - targetY;
-                double horMag = dX * dX + dZ * dZ;
-                double mag = Math.sqrt(horMag) + Math.abs(dY);
-                double maxDist = mag / 8.0;
-                double divX = dX / maxDist;
-                double divZ = dZ / maxDist;
-                double divY = dY / maxDist;
-                double curX = mc.player.getPosX();
-                double curZ = mc.player.getPosZ();
-                double curY = mc.player.getPosY();
-                this.positions.clear();
-                this.positions.add(new com.mentalfrostbyte.jello.util.system.math.vector.Vector3d(curX, curY, curZ));
-
-                for (int i = 0; (double) i < maxDist - 1.0; i++) {
-                    curX -= divX;
-                    curZ -= divZ;
-                    curY -= divY;
-                    double speed = 0.3;
-                    AxisAlignedBB var39 = new AxisAlignedBB(curX - speed, curY, curZ - speed, curX + speed,
-                            curY + 1.9, curZ + speed);
-                    if (mc.world.getCollisionShapes(mc.player, var39).count() == 0L) {
-                        mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(curX, curY, curZ, true));
-                    }
-
-                    this.positions.add(new com.mentalfrostbyte.jello.util.system.math.vector.Vector3d(curX, curY, curZ));
-                }
-
-                this.positions.add(new com.mentalfrostbyte.jello.util.system.math.vector.Vector3d(targetX, targetY, targetZ));
-                mc.player.setPosition(targetX, targetY, targetZ);
-                this.timer.reset();
-                this.timer.start();
-                if (this.getParent().getBooleanValueFromSettingName("Auto Disable")) {
-                    this.getParent().toggle();
-                }
+        if (!this.isEnabled() || mc.player == null || mc.world == null || mc.getConnection() == null
+                || mc.player.isPassenger() || event.getButton() != EventClick.Button.RIGHT
+                || !mc.player.isSneaking() && this.getParent().getBooleanValueFromSettingName("Sneak")) {
+            return;
+        }
+        var destination = ((ClickTP) this.getParent()).getTeleportDestination();
+        if (destination == null) {
+            return;
+        }
+        var start = new com.mentalfrostbyte.jello.module.impl.movement.compat.TeleportPath.Point(
+                mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
+        var end = new com.mentalfrostbyte.jello.module.impl.movement.compat.TeleportPath.Point(
+                destination.x, destination.y, destination.z);
+        // Validate the player's entire path at 1/4-block intervals before sending anything.
+        for (var point : com.mentalfrostbyte.jello.module.impl.movement.compat.TeleportPath.steps(start, end, 0.25)) {
+            if (!mc.world.hasNoCollisions(mc.player, mc.player.getBoundingBox().offset(
+                    point.x() - start.x(), point.y() - start.y(), point.z() - start.z()))) {
+                return;
             }
+        }
+        this.positions.clear();
+        this.positions.add(new com.mentalfrostbyte.jello.util.system.math.vector.Vector3d(start.x(), start.y(), start.z()));
+        var path = com.mentalfrostbyte.jello.module.impl.movement.compat.TeleportPath.steps(start, end, 8.0);
+        for (int index = 0; index < path.size(); index++) {
+            var point = path.get(index);
+            boolean onGround = index == path.size() - 1;
+            mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(point.x(), point.y(), point.z(), onGround));
+            this.positions.add(new com.mentalfrostbyte.jello.util.system.math.vector.Vector3d(point.x(), point.y(), point.z()));
+        }
+        // Same local teleport/reset-motion contract as LB GlobalSettingsTeleport.teleportPlayer.
+        mc.player.setPosition(destination.x, destination.y, destination.z);
+        mc.player.setMotion(0.0, 0.0, 0.0);
+        mc.player.fallDistance = 0.0F;
+        event.cancelled = true;
+        this.timer.reset();
+        this.timer.start();
+        if (this.getParent().getBooleanValueFromSettingName("Auto Disable")) {
+            this.getParent().setEnabled(false);
         }
     }
 

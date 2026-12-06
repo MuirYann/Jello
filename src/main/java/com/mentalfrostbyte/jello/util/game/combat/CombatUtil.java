@@ -43,11 +43,11 @@ public final class CombatUtil {
 
     public static List<PlayerEntity> getEnemies(double range) {
         List<PlayerEntity> list = new ArrayList<PlayerEntity>();
+        if (mc.player == null || mc.world == null) return list;
         for (PlayerEntity player : mc.world.getPlayers()) {
-            if (isValid(player, range)) {
-                list.add(player);
-            }
+            if (isValid(player, range)) list.add(player);
         }
+        list.sort(java.util.Comparator.comparingDouble(mc.player::getDistanceSq));
         return list;
     }
 
@@ -62,11 +62,12 @@ public final class CombatUtil {
     }
 
     public static boolean isValid(Entity entity, double range) {
-        if (entity == null || !entity.isAlive() || entity == mc.player) {
-            return false;
-        }
-        if (entity instanceof PlayerEntity && Client.getInstance().friendManager.isFriendPure(entity)) {
-            return false;
+        if (mc.player == null || mc.world == null || entity == null || !entity.isAlive()
+                || entity == mc.player || entity.world != mc.world || range < 0.0D) return false;
+        if (entity instanceof PlayerEntity) {
+            PlayerEntity player = (PlayerEntity) entity;
+            if (player.isSpectator() || player.abilities.isCreativeMode || player.getHealth() <= 0.0F) return false;
+            if (Client.getInstance().friendManager != null && Client.getInstance().friendManager.isFriendPure(entity)) return false;
         }
         return mc.player.getDistanceSq(entity) <= range * range;
     }
@@ -86,7 +87,9 @@ public final class CombatUtil {
 
 
     public static void attackCrystal(Entity crystal, boolean rotate, boolean usingPause) {
-        if (crystal == null || mc.getConnection() == null) {
+        if (!(crystal instanceof EnderCrystalEntity) || !crystal.isAlive() || mc.player == null
+                || mc.world == null || crystal.world != mc.world || mc.getConnection() == null
+                || mc.playerController == null || mc.player.getEyePosition(1.0F).squareDistanceTo(crystal.getPositionVec()) > 36.0D) {
             return;
         }
         if (usingPause && mc.player.isHandActive()) {
@@ -118,8 +121,9 @@ public final class CombatUtil {
 
     public static Vector3d getMotionVec(Entity entity, float ticks) {
         double deltaX = entity.getPosX() - entity.lastTickPosX;
+        double deltaY = entity.getPosY() - entity.lastTickPosY;
         double deltaZ = entity.getPosZ() - entity.lastTickPosZ;
-        return new Vector3d(deltaX * ticks, 0.0D, deltaZ * ticks);
+        return new Vector3d(deltaX * ticks, deltaY * ticks, deltaZ * ticks);
     }
 
 

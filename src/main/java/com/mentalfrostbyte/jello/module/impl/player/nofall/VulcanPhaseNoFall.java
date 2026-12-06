@@ -16,10 +16,23 @@ public class VulcanPhaseNoFall extends Module {
         super(ModuleCategory.PLAYER, "VulcanPhase", "Vulcan Phase NoFall");
     }
 
+    @Override
+    public void onEnable() {
+        this.isFalling = false;
+        this.shouldPhase = false;
+        this.hasPhased = false;
+    }
+
+    @Override
+    public void onDisable() {
+        this.isFalling = false;
+        this.shouldPhase = false;
+        this.hasPhased = false;
+    }
+
     @EventTarget
     public void onUpdate(EventMotion event) {
-        if (!this.isEnabled()) return;
-        assert mc.player != null;
+        if (!this.isEnabled() || mc.player == null) return;
 
         if (mc.player.getMotion().y < 0 && !mc.player.onGround && mc.player.fallDistance > 3) {
             isFalling = true;
@@ -45,7 +58,9 @@ public class VulcanPhaseNoFall extends Module {
         double cX = mc.player.getPosX();
         double cY = mc.player.getPosY();
         double cZ = mc.player.getPosZ();
-        mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(cX, cY - 0.1, cZ, true));
+        if (mc.getConnection() != null) {
+            mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(cX, cY - 0.1, cZ, true));
+        }
     }
 
 }

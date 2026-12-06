@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl.altmanager;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.combined.AnimatedIconPanel;
 import com.mentalfrostbyte.jello.managers.util.account.microsoft.Account;
@@ -67,7 +68,7 @@ public class Info extends AnimatedIconPanel {
             int var5 = this.xA + 5;
             RenderUtil.drawImage(
                     (float) var5,
-                    (float) ((Minecraft.getInstance().getMainWindow().getHeight() - var4 * 342 / 460) / 2 - 60),
+                    (float) ((GuiManager.getScreenHeight() - var4 * 342 / 460) / 2 - 60),
                     (float) var4,
                     (float) (var4 * 342 / 460),
                     Resources.imgPNG

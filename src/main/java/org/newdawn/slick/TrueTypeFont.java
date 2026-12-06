@@ -1,6 +1,10 @@
 package org.newdawn.slick;
 
 import com.mentalfrostbyte.jello.util.system.network.ImageUtil;
+import com.mentalfrostbyte.jello.util.client.render.text.FontSpec;
+import com.mentalfrostbyte.jello.util.client.render.text.TextLayout;
+import com.mentalfrostbyte.jello.util.client.render.text.TextLayouts;
+import com.mentalfrostbyte.jello.util.client.render.text.TextRenderer;
 import org.newdawn.slick.opengl.Texture;
 import org.newdawn.slick.opengl.renderer.Renderer;
 import org.newdawn.slick.opengl.renderer.SGL;
@@ -66,6 +70,8 @@ public class TrueTypeFont implements Font {
      * The font metrics for our Java AWT font
      */
     private FontMetrics fontMetrics;
+    private final float[] atlasAdvances = new float[256];
+    private FontSpec fontSpec;
 
     /**
      * Constructor for the TrueTypeFont class Pass in the preloaded standard
@@ -126,6 +132,7 @@ public class TrueTypeFont implements Font {
 
         g2d.setFont(this.font);
         this.fontMetrics = g2d.getFontMetrics();
+        g2d.dispose();
         int charWidth = this.fontMetrics.charWidth(of);
         if (charWidth <= 0) {
             charWidth = 1;
@@ -145,6 +152,7 @@ public class TrueTypeFont implements Font {
         g2d2.setFont(this.font);
         g2d2.setColor(java.awt.Color.WHITE);
         g2d2.drawString(String.valueOf(of), this.size, this.size + this.fontMetrics.getAscent());
+        g2d2.dispose();
         return this.size <= 0 ? bufferedImage2 : ImageUtil.applyGaussianBlur(bufferedImage2, this.size);
     }
 
@@ -157,6 +165,7 @@ public class TrueTypeFont implements Font {
 
         g2d.setFont(this.font);
         this.fontMetrics = g2d.getFontMetrics();
+        g2d.dispose();
         int charWidth = this.fontMetrics.charWidth(var1);
         if (charWidth <= 0) {
             charWidth = 1;
@@ -230,11 +239,13 @@ public class TrueTypeFont implements Font {
                 positionX += newIntObject.width + 1;
                 if (i < 256) { // standard characters
                     this.charArray[i] = newIntObject;
+                    this.atlasAdvances[i] = newIntObject.actualWidth;
                 } else { // custom characters
                     this.customChars.put(ch, newIntObject);
                 }
             }
 
+            g2d.dispose();
             this.fontTexture = BufferedImageUtil.getTexture(this.font.toString(), imgTemp);
         } catch (IOException var15) {
             System.err.println("Failed to create font.");
@@ -282,21 +293,46 @@ public class TrueTypeFont implements Font {
      * @return The width of the characters
      */
     public int getWidth(String whatchars) {
-        int totalwidth = 0;
-        IntObject intObject;
-        char currentChar;
-        for (int i = 0; i < whatchars.length(); i++) {
-            currentChar = whatchars.charAt(i);
-            if (currentChar < 256) {
-                intObject = charArray[currentChar];
-            } else {
-                intObject = (IntObject) customChars.get(currentChar);
-            }
+        return Math.round(getTextLayout(whatchars).getAdvance());
+    }
 
-            if (intObject != null)
-                totalwidth += intObject.width;
+    public java.awt.Font getAwtFont() { return this.font; }
+
+    public boolean isAtlasText(String text) {
+        if (text == null) return true;
+        for (int i = 0; i < text.length(); ++i) {
+            char ch = text.charAt(i);
+            if (ch >= this.charArray.length || this.charArray[ch] == null) return false;
         }
-        return totalwidth;
+        return true;
+    }
+
+    public TextLayout getTextLayout(String text) {
+        if (this.fontSpec == null) this.fontSpec = FontSpec.of(this.font);
+        if (isAtlasText(text)) {
+            float ascent = this.fontMetrics == null ? this.fontHeight : this.fontMetrics.getAscent();
+            return TextLayouts.layoutAtlas(this.fontSpec, text, this.atlasAdvances, this.fontHeight, ascent);
+        }
+        return TextLayouts.layout(this.fontSpec, text);
+    }
+
+    /** Top-aligned logical coordinates; legacy ASCII retains the existing atlas. */
+    public void drawLayout(TextLayout layout, float x, float top, int argb) {
+        if (layout == null || layout.isEmpty()) return;
+        if (layout.isAtlas() && (this.size > 0
+                || com.mentalfrostbyte.jello.managers.GuiManager.getRenderScaleFactor() <= 1.0F)) {
+            int color = com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext.applyOpacity(argb);
+            com.mojang.blaze3d.systems.RenderSystem.enableBlend();
+            com.mojang.blaze3d.systems.RenderSystem.defaultBlendFunc();
+            com.mojang.blaze3d.systems.RenderSystem.enableTexture();
+            org.newdawn.slick.opengl.TextureImpl.unbind();
+            com.mojang.blaze3d.platform.GlStateManager.bindTexture(this.fontTexture.getTextureID());
+            drawString(x, top, layout.getText(), new Color((color >>> 16) & 255,
+                    (color >>> 8) & 255, color & 255, (color >>> 24) & 255));
+            com.mojang.blaze3d.systems.RenderSystem.disableBlend();
+        } else {
+            TextRenderer.draw(layout, x, top, argb);
+        }
     }
 
     /**
@@ -313,8 +349,8 @@ public class TrueTypeFont implements Font {
      *
      * @return The height of a given string
      */
-    public int getHeight(String HeightString) {
-        return fontHeight;
+    public int getHeight(String text) {
+        return Math.round(getTextLayout(text).getHeight());
     }
 
     /**
@@ -344,6 +380,16 @@ public class TrueTypeFont implements Font {
      */
     @Override
     public void drawString(float x, float y, String string, Color color, int startIndex, int endIndex) {
+        if (string == null || string.isEmpty()) return;
+        if (!isAtlasText(string)) {
+            int start = TextLayout.clampCodePointBoundary(string, startIndex);
+            int end = TextLayout.clampCodePointBoundary(string, Math.min(string.length(), endIndex + 1));
+            TextLayout full = getTextLayout(string);
+            int argb = Math.round(color.a * 255) << 24 | Math.round(color.r * 255) << 16
+                    | Math.round(color.g * 255) << 8 | Math.round(color.b * 255);
+            TextRenderer.drawRange(full, x, y, argb, start, end);
+            return;
+        }
         color.bind();
         this.fontTexture.bind();
         IntObject intObject = null;
@@ -364,7 +410,7 @@ public class TrueTypeFont implements Font {
             }
 
             if (intObject != null) {
-                if (var11 >= startIndex || var11 <= endIndex) {
+                if (var11 >= startIndex && var11 <= endIndex) {
                     this.drawQuad(
                             x + (float) charIdx,
                             y,

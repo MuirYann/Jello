@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.critical.Screen;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
@@ -9,9 +10,11 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.ToGoPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.WaypointPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.WaypointPropertiesPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.Waypoint;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
+import com.mentalfrostbyte.jello.gui.base.animations.Animation;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiScreenLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.math.vector.Vector3i;
 import org.newdawn.slick.opengl.Texture;
@@ -22,6 +25,7 @@ public class ToGoScreen extends Screen {
     private static final Minecraft field21033 = Minecraft.getInstance();
     private Texture field21034;
     public Date field21035;
+    private final Animation openingAnimation = new Animation(200, 0);
     public MapPanel field21036;
     public ToGoPanel toGoPanel;
     public boolean field21037 = false;
@@ -36,8 +40,8 @@ public class ToGoScreen extends Screen {
     public ToGoScreen() {
         super("ToGo");
         this.field21035 = new Date();
-        int width = Math.max(520, Math.min(1320, Minecraft.getInstance().getMainWindow().getWidth() - 40));
-        int height = Math.max(460, Math.min(700, Minecraft.getInstance().getMainWindow().getHeight() - 60));
+        int width = Math.max(520, Math.min(1320, GuiManager.getScreenWidth() - 40));
+        int height = Math.max(460, Math.min(700, GuiManager.getScreenHeight() - 60));
         int sidebarWidth = 300;
         int gap = 12;
         int mapWidth = width - sidebarWidth - gap;
@@ -61,7 +65,6 @@ public class ToGoScreen extends Screen {
         this.field21036.waypointList.selectionHandler = this.toGoPanel::setWaypoint;
         this.field21036.waypointList.rightClickHandler = this::openWaypointProperties;
         this.toGoPanel.setWaypointEditHandler(this::openWaypointProperties);
-        RenderUtil2.blur();
     }
 
     private void openAddWaypoint(int mouseX, int mouseY, Vector3i position) {
@@ -78,7 +81,8 @@ public class ToGoScreen extends Screen {
     private void method13389(WaypointPanel var1) {
         var1.method13131((var1x, var2, var3, var4) -> {
             this.field21036.waypointList.addWaypoint(var2, var3, var4);
-            Client.getInstance().waypointsManager.method29990(new Waypoint2(var2, var3.getX(), var3.getZ(), var4));
+            Client.getInstance().waypointsManager.method29990(
+                    new Waypoint2(var2, var3.getX(), var3.getY(), var3.getZ(), var4));
             this.method13390();
         });
     }
@@ -149,7 +153,7 @@ public class ToGoScreen extends Screen {
             waypoint.field21291 = updated.name;
             waypoint.field21293 = updated.color;
             waypoint.field21292 = new net.minecraft.util.math.vector.Vector3i(
-                    updated.x, waypoint.field21292.getY(), updated.z);
+                    updated.x, Math.round(updated.field35893), updated.z);
         }
 
         for (Waypoint2 candidate : Client.getInstance().waypointsManager.getWaypoints()) {
@@ -199,16 +203,35 @@ public class ToGoScreen extends Screen {
     public void keyPressed(int keyCode) {
         super.keyPressed(keyCode);
         if (keyCode == 256) {
-            RenderUtil2.resetShaders();
             field21033.displayGuiScreen(null);
         }
     }
 
     @Override
+    protected boolean usesGuiBlur() {
+        return true;
+    }
+
+    @Override
+    public void onShown() {
+        this.field21035 = new Date();
+        this.openingAnimation.changeDirection(Animation.Direction.FORWARDS);
+        this.openingAnimation.updateStartTime(0.0F);
+        super.onShown();
+    }
+
+    protected float openingProgress() {
+        return this.openingAnimation.calcPercent();
+    }
+
+    @Override
+    protected UiTransform getContentTransform() {
+        return UiScreenLayout.openingTransform(this.widthA, this.heightA, this.openingProgress());
+    }
+
+    @Override
     public void draw(float partialTicks) {
-        partialTicks = (float) Math.min(200L, new Date().getTime() - this.field21035.getTime()) / 200.0F;
-        float progress = EasingFunctions.easeOutBack(partialTicks, 0.0F, 1.0F, 1.0F);
-        this.method13279(0.8F + progress * 0.2F, 0.8F + progress * 0.2F);
+        partialTicks = this.openingProgress();
         RenderUtil.drawRoundedRect(
                 (float) this.xA,
                 (float) this.yA,
@@ -216,7 +239,7 @@ public class ToGoScreen extends Screen {
                 (float) (this.yA + this.heightA),
                 RenderUtil2.applyAlpha(0xFF010101, 0.25F * partialTicks)
         );
-        super.method13224();
+        // The opening zoom belongs to the content; the dim layer stays full screen.
         super.draw(partialTicks);
     }
 

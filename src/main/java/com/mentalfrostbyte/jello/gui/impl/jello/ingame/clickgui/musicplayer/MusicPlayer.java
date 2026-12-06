@@ -13,6 +13,7 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.musicplayer.elem
 import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
+import com.mentalfrostbyte.jello.util.game.render.SafeTextureUploader;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.ScrollableContentPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.ClickGuiScreen;
@@ -32,11 +33,8 @@ import com.mentalfrostbyte.jello.util.client.network.youtube.YoutubeUtil;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
 import com.mentalfrostbyte.jello.util.system.network.ImageUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
-import org.lwjgl.opengl.GL11;
 import org.newdawn.slick.opengl.Texture;
-import org.newdawn.slick.util.BufferedImageUtil;
 
-import java.io.IOException;
 import java.util.*;
 
 public class MusicPlayer extends AnimatedIconPanel {
@@ -605,17 +603,13 @@ public class MusicPlayer extends AnimatedIconPanel {
 
                                               
             if (this.neteaseQrTexture == null && this.neteaseQrImage != null) {
-                try {
-                    java.awt.image.BufferedImage argbImage = new java.awt.image.BufferedImage(
-                            this.neteaseQrImage.getWidth(), this.neteaseQrImage.getHeight(),
-                            java.awt.image.BufferedImage.TYPE_INT_ARGB);
-                    java.awt.Graphics2D g2d = argbImage.createGraphics();
-                    g2d.drawImage(this.neteaseQrImage, 0, 0, null);
-                    g2d.dispose();
-                    this.neteaseQrTexture = BufferedImageUtil.getTexture("neteaseQr", argbImage);
-                } catch (IOException e) {
-                    e.printStackTrace();
-                }
+                java.awt.image.BufferedImage argbImage = new java.awt.image.BufferedImage(
+                        this.neteaseQrImage.getWidth(), this.neteaseQrImage.getHeight(),
+                        java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                java.awt.Graphics2D g2d = argbImage.createGraphics();
+                g2d.drawImage(this.neteaseQrImage, 0, 0, null);
+                g2d.dispose();
+                this.neteaseQrTexture = SafeTextureUploader.upload("neteaseQr", argbImage);
             }
 
                                 
@@ -744,10 +738,7 @@ public class MusicPlayer extends AnimatedIconPanel {
 
                                                                                    
                                                                          
-        GL11.glDisable(GL11.GL_TEXTURE_2D);
-        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-        RenderSystem.disableTexture();
+        RenderSystem.bindTexture(0);
         RenderSystem.color4f(1.0f, 1.0f, 1.0f, 1.0f);
         RenderSystem.enableTexture();
     }
@@ -904,18 +895,13 @@ public class MusicPlayer extends AnimatedIconPanel {
     private void method13196(float var1) {
         this.field20852.setReAddChildren(false);
         if (this.field20863 != this.field20852.method13513()) {
-            try {
-                if (this.texture != null) {
-                    this.texture.release();
-                }
-
-                this.texture = BufferedImageUtil.getTexture(
-                        "blur",
-                        ImageUtil.method35037(this.getXA() + this.width, this.getYA(), this.getWidthA() - this.width,
-                                this.field20847, 10, 10));
-            } catch (IOException var5) {
-                var5.printStackTrace();
+            if (this.texture != null) {
+                this.texture.release();
             }
+            this.texture = SafeTextureUploader.upload(
+                    "blur",
+                    ImageUtil.method35037(this.getXA() + this.width, this.getYA(), this.getWidthA() - this.width,
+                            this.field20847, 10, 10));
         }
 
         float var4 = this.field20863 < 50 ? (float) this.field20863 / 50.0F : 1.0F;
@@ -943,11 +929,13 @@ public class MusicPlayer extends AnimatedIconPanel {
             int sh = net.minecraft.client.Minecraft.getInstance().getMainWindow().getFramebufferHeight();
             float fontSize = 25.0f;
             float titleWidth = SkijaFontRenderer.getTextWidth(this.field20849, fontSize);
-            float titleX = (float) ((this.getWidthA() - (int) titleWidth + this.width) / 2);
-            float titleY = 16.0F + (1.0F - var4) * 14.0F;
+            float titleX = this.width + (this.getWidthA() - this.width - titleWidth) / 2.0F;
+            float titleHeight = SkijaFontRenderer.layout(
+                    this.field20849, fontSize, SkijaFontRenderer.FontWeight.REGULAR).getHeight();
+            float titleY = (this.field20847 - titleHeight) / 2.0F + (1.0F - var4) * 14.0F;
             SkijaFontRenderer.beginFrame(sw, sh);
-            SkijaFontRenderer.drawText(this.field20849, titleX, titleY, fontSize,
-                    RenderUtil2.applyAlpha(0xFFFDFDFD, var4));
+            SkijaFontRenderer.drawGuiText(this.field20849, titleX, titleY, fontSize,
+                    RenderUtil2.applyAlpha(0xFFFDFDFD, var4), SkijaFontRenderer.FontWeight.REGULAR);
             SkijaFontRenderer.endFrame();
         } else {
                                                 

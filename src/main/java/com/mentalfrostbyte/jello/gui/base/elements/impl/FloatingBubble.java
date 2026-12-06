@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.mainmenu.MainMenuScreen;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
@@ -39,19 +40,19 @@ public class FloatingBubble extends CustomGuiScreen {
         this.xA = Math.round(this.field20932);
         this.yA = Math.round(this.field20933);
         if (!(this.field20932 + (float) this.widthA < 0.0F)) {
-            if (this.field20932 > (float) Minecraft.getInstance().getMainWindow().getWidth()) {
+            if (this.field20932 > (float) GuiManager.getScreenWidth()) {
                 this.field20932 = (float) (-this.widthA);
             }
         } else {
-            this.field20932 = (float) Minecraft.getInstance().getMainWindow().getWidth();
+            this.field20932 = (float) GuiManager.getScreenWidth();
         }
 
         if (!(this.field20933 + (float) this.heightA < 0.0F)) {
-            if (this.field20933 > (float) Minecraft.getInstance().getMainWindow().getHeight()) {
+            if (this.field20933 > (float) GuiManager.getScreenHeight()) {
                 this.field20933 = (float) (-this.heightA);
             }
         } else {
-            this.field20933 = (float) Minecraft.getInstance().getMainWindow().getHeight();
+            this.field20933 = (float) GuiManager.getScreenHeight();
         }
 
         float var5 = (float) (newHeight - this.method13271());

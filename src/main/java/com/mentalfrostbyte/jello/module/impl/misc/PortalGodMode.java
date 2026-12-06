@@ -1,6 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.misc;
 
-import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
+import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import net.minecraft.network.play.client.CConfirmTeleportPacket;
@@ -12,11 +12,9 @@ public class PortalGodMode extends Module {
     }
 
     @EventTarget
-    public void onReceivePacket(EventReceivePacket var1) {
-        if (this.isEnabled()) {
-            if (var1.packet instanceof CConfirmTeleportPacket) {
-                var1.cancelled = true;
-            }
+    public void onSendPacket(EventSendPacket event) {
+        if (this.isEnabled() && event.packet instanceof CConfirmTeleportPacket) {
+            event.cancelled = true;
         }
     }
 }

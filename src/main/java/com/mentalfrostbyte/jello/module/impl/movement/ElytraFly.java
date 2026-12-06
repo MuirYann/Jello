@@ -1,3 +1,8 @@
+/*
+ * Control/Freeze and basic Boost behavior adapted from LiquidBounce ElytraFlyModeStatic/Boost,
+ * Copyright (c) 2015-2026 CCBlueX. SPDX-License-Identifier: GPL-3.0-or-later
+ * Bounce and the existing Jello inventory/rocket controls are retained.
+ */
 package com.mentalfrostbyte.jello.module.impl.movement;
 
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
@@ -23,7 +28,6 @@ import net.minecraft.network.play.client.CHeldItemChangePacket;
 import net.minecraft.network.play.client.CPlayerTryUseItemPacket;
 import net.minecraft.network.play.server.SEntityVelocityPacket;
 import net.minecraft.util.Hand;
-import net.minecraft.util.math.MathHelper;
 
 import team.sdhq.eventBus.annotations.EventTarget;
 
@@ -60,7 +64,22 @@ public class ElytraFly extends Module {
     private final Chronometer fireworkTimer = new Chronometer(1_000_000L);
 
     private boolean fireworkPitchTick;
-    private boolean bounceLatch;
+    private boolean toGoControl;
+    private float toGoYaw;
+    private double toGoDistance;
+    private double toGoDeltaY;
+
+    /** Temporary route input; it does not alter the user's flight mode or camera. */
+    public void setToGoControl(float yaw, double distance, double deltaY) {
+        this.toGoControl = true;
+        this.toGoYaw = yaw;
+        this.toGoDistance = Math.max(0.0D, distance);
+        this.toGoDeltaY = deltaY;
+    }
+
+    public void clearToGoControl() {
+        this.toGoControl = false;
+    }
 
 
     private long equipPendingSince;
@@ -94,22 +113,26 @@ public class ElytraFly extends Module {
 
     @Override
     public void onEnable() {
-        if (mc.player == null) {
+        if (!this.isEnabled() || mc.player == null) {
             return;
         }
         this.fireworkPitchTick = false;
         this.equipPendingSince = 0L;
-        this.tryEquipElytra(true);
-        if (mc.player.isOnGround()) {
-            mc.player.setMotion(mc.player.getMotion().x, 0.3994F, mc.player.getMotion().z);
+        if (this.autoEquip.getCurrentValue()) {
+            this.tryEquipElytra(false);
         }
     }
 
     @Override
     public void onDisable() {
         this.fireworkPitchTick = false;
-        if ("Bounce".equals(this.mode.getCurrentValue())) {
-            mc.gameSettings.keyBindJump.setPressed(false);
+        this.clearToGoControl();
+    }
+
+    @EventTarget
+    public void onInput(com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveInput event) {
+        if (this.isEnabled() && this.canOperate() && !this.toGoControl && "Bounce".equals(this.mode.getCurrentValue())) {
+            event.jumping = true;
         }
     }
 
@@ -117,27 +140,23 @@ public class ElytraFly extends Module {
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
-        if (mc.player == null || mc.world == null) {
+        if (!this.isEnabled() || mc.player == null || mc.world == null) {
             return;
         }
         if (this.autoEquip.getCurrentValue()) {
             this.tryEquipElytra(false);
         }
 
+        if (!this.canOperate() || this.toGoControl) {
+            this.fireworkTimer.reset();
+            return;
+        }
         if ("Bounce".equals(this.mode.getCurrentValue())) {
-            this.bounceLatch = true;
-            mc.gameSettings.keyBindJump.setPressed(true);
-            if (!mc.player.isElytraFlying() && this.wearsElytra() && this.startTimer.hasPassed(300L)) {
+            if (!mc.player.isOnGround() && !mc.player.isElytraFlying() && this.startTimer.hasPassed(300L)) {
                 this.startTimer.reset();
                 this.sendStart();
             }
             return;
-        }
-
-
-        if (this.bounceLatch) {
-            this.bounceLatch = false;
-            mc.gameSettings.keyBindJump.setPressed(false);
         }
 
         if (!mc.player.isElytraFlying()) {
@@ -162,7 +181,7 @@ public class ElytraFly extends Module {
 
     @EventTarget
     public void onMotion(EventMotion event) {
-        if (mc.player == null) {
+        if (!this.isEnabled() || mc.player == null || !event.isPre() || this.toGoControl) {
             return;
         }
         if ("Bounce".equals(this.mode.getCurrentValue()) && mc.player.isElytraFlying()) {
@@ -179,73 +198,73 @@ public class ElytraFly extends Module {
 
     @EventTarget
     public void onMove(EventMove event) {
-        if (mc.player == null) {
+        if (!this.isEnabled() || !this.canOperate() || !mc.player.isElytraFlying()) {
             return;
         }
-        if (!this.wearsElytra() || !mc.player.isElytraFlying()) {
+        if (this.toGoControl) {
+            double horizontalSpeed = Math.min(this.toGoDistance, this.speed.getCurrentValue());
+            if (this.speedLimit.getCurrentValue()) horizontalSpeed = Math.min(horizontalSpeed, this.maxSpeed.getCurrentValue());
+            double radians = Math.toRadians(this.toGoYaw);
+            double x = -Math.sin(radians) * horizontalSpeed;
+            double z = Math.cos(radians) * horizontalSpeed;
+            double y = Math.max(-this.downFactor.getCurrentValue(), Math.min(this.upFactor.getCurrentValue(), this.toGoDeltaY));
+            event.setX(x);
+            event.setY(y);
+            event.setZ(z);
+            mc.player.setMotion(x, y, z);
             return;
         }
-
         String currentMode = this.mode.getCurrentValue();
         if ("Bounce".equals(currentMode)) {
             return;
         }
+        double x = event.getX();
+        double y = event.getY();
+        double z = event.getZ();
         if ("Boost".equals(currentMode)) {
-            this.applyBoost();
-            return;
-        }
-
-        double originalX = event.getX();
-        double originalZ = event.getZ();
-        double y = 0.0D;
-
-        boolean jumping = mc.player.isJumping;
-        boolean sneaking = mc.player.isSneaking() || mc.gameSettings.keyBindSneak.isKeyDown();
-
-        if (jumping) {
-            y = this.upFactor.getCurrentValue();
-        } else if (sneaking) {
-            y = -this.downFactor.getCurrentValue();
-        }
-
-        if ("Freeze".equals(currentMode) && !MovementUtil.isMoving()) {
-            event.setX(0.0D);
-            event.setY(0.0D);
-            event.setZ(0.0D);
-            return;
-        }
-
-
-        float[] direction = MovementUtil.getDirectionArray();
-        float forward = direction[1];
-        float side = direction[2];
-        double yawRadians = Math.toRadians(direction[0]);
-        double cos = Math.cos(yawRadians);
-        double sin = Math.sin(yawRadians);
-        double targetX = (forward * cos + side * sin) * this.speed.getCurrentValue();
-        double targetZ = (forward * sin - side * cos) * this.speed.getCurrentValue();
-
-        double x = originalX + (targetX - originalX) * 0.1D;
-        double z = originalZ + (targetZ - originalZ) * 0.1D;
-
-        if (!this.noDrag.getCurrentValue()) {
-            y *= 0.9900000095367432D;
-            x *= 0.9800000190734863D;
-            z *= 0.9900000095367432D;
-        }
-
-        if (this.speedLimit.getCurrentValue()) {
-            double horizontal = Math.sqrt(x * x + z * z);
-            double cap = this.maxSpeed.getCurrentValue();
-            if (horizontal > cap) {
-                x = x / horizontal * cap;
-                z = z / horizontal * cap;
+            if (MovementUtil.isMoving()) {
+                // LB Boost steers the current move and adds velocity along the look direction.
+                var horizontal = com.mentalfrostbyte.jello.module.impl.movement.compat.MovementPhysics.strafe(
+                        x, z, mc.player.rotationYaw, mc.player.movementInput.moveForward,
+                        mc.player.movementInput.moveStrafe, Math.max(Math.hypot(x, z), this.speed.getCurrentValue()), 1.0);
+                double acceleration = this.boost.getCurrentValue() / 100.0;
+                var look = mc.player.getLookVec();
+                x = horizontal.x() + look.x * acceleration;
+                y += look.y * acceleration;
+                z = horizontal.z() + look.z * acceleration;
+            }
+            if (mc.player.movementInput.jump != mc.player.movementInput.sneaking) {
+                y += mc.player.movementInput.jump ? this.upFactor.getCurrentValue() : -this.downFactor.getCurrentValue();
+            }
+        } else {
+            // Control and Freeze retain their configuration names and use LB's Static direct movement.
+            var horizontal = com.mentalfrostbyte.jello.module.impl.movement.compat.MovementPhysics.strafe(
+                    x, z, mc.player.rotationYaw, mc.player.movementInput.moveForward,
+                    mc.player.movementInput.moveStrafe, this.speed.getCurrentValue(), 1.0);
+            x = horizontal.x();
+            z = horizontal.z();
+            y = com.mentalfrostbyte.jello.module.impl.movement.compat.MovementPhysics.vertical(
+                    mc.player.movementInput.jump, mc.player.movementInput.sneaking,
+                    this.upFactor.getCurrentValue(), this.downFactor.getCurrentValue(), 0.0);
+            if ("Freeze".equals(currentMode) && !MovementUtil.isMoving()) {
+                x = y = z = 0.0;
             }
         }
-
+        if (this.noDrag.getCurrentValue()) {
+            // Vanilla 1.16 applies 0.99/0.98/0.99 before EventMove; compensate each matching axis.
+            x /= (double) 0.99F;
+            y /= (double) 0.98F;
+            z /= (double) 0.99F;
+        }
+        if (this.speedLimit.getCurrentValue()) {
+            var capped = com.mentalfrostbyte.jello.module.impl.movement.compat.MovementPhysics.cap(x, z, this.maxSpeed.getCurrentValue());
+            x = capped.x();
+            z = capped.z();
+        }
         event.setX(x);
         event.setY(y);
         event.setZ(z);
+        mc.player.setMotion(x, y, z);
     }
 
     
@@ -254,7 +273,7 @@ public class ElytraFly extends Module {
 
     @EventTarget
     public void onReceive(EventReceivePacket event) {
-        if (mc.player == null || mc.world == null) {
+        if (!this.isEnabled() || mc.player == null || mc.world == null) {
             return;
         }
         if (!(event.packet instanceof SEntityVelocityPacket)) {
@@ -277,24 +296,19 @@ public class ElytraFly extends Module {
 
 
 
-    private void applyBoost() {
-        if (!mc.player.isElytraFlying()) {
-            return;
-        }
-        if (!mc.gameSettings.keyBindForward.isKeyDown()) {
-            return;
-        }
-        float yaw = (float) Math.toRadians(mc.player.rotationYaw);
-        double value = this.boost.getCurrentValue() / 10.0D;
-        mc.player.addVelocity(-MathHelper.sin(yaw) * value, 0.0D, MathHelper.cos(yaw) * value);
+    private boolean wearsElytra() {
+        return mc.player != null && mc.player.inventory.armorInventory.get(2).getItem() == Items.ELYTRA
+                && net.minecraft.item.ElytraItem.isUsable(mc.player.inventory.armorInventory.get(2));
     }
 
-    private boolean wearsElytra() {
-        return mc.player != null && mc.player.inventory.armorInventory.get(2).getItem() == Items.ELYTRA;
+    private boolean canOperate() {
+        return mc.player != null && this.wearsElytra() && !mc.player.isPassenger()
+                && !mc.player.abilities.isFlying && !mc.player.isInWater() && !mc.player.isInLava()
+                && !mc.player.isPotionActive(net.minecraft.potion.Effects.LEVITATION);
     }
 
     private void sendStart() {
-        if (mc.player == null || mc.getConnection() == null) {
+        if (!this.isEnabled() || mc.player == null || mc.getConnection() == null) {
             return;
         }
         mc.getConnection().sendPacket(new CEntityActionPacket(mc.player, CEntityActionPacket.Action.START_FALL_FLYING));
@@ -329,7 +343,7 @@ public class ElytraFly extends Module {
 
 
     private void tryEquipElytra(boolean force) {
-        if (mc.player == null || mc.world == null) {
+        if (!this.isEnabled() || mc.player == null || mc.world == null) {
             return;
         }
 

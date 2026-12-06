@@ -134,12 +134,10 @@ public class JelloMainMenu extends CustomGuiScreen {
     @Override
     public void draw(float partialTicks) {
         this.method13224();
-        Texture largeLogo = Resources.logoLargePNG;
+        Texture largeLogo = GuiManager.getRenderScaleFactor() > 1.0F
+                ? Resources.logoLarge2xPNG : Resources.logoLargePNG;
         int imageWidth = largeLogo.getImageWidth();
         int imageHeight = largeLogo.getImageHeight();
-        if (GuiManager.scaleFactor > 1.0F) {
-            largeLogo = Resources.logoLarge2xPNG;
-        }
 
         RenderUtil.drawImage(
                 (float) (this.getWidthA() / 2 - imageWidth / 2),

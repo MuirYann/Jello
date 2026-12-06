@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.combined.AnimatedIconPanel;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
@@ -18,7 +19,7 @@ public class BrainFreezeOverlay extends AnimatedIconPanel {
     public RandomIntGenerator random = new RandomIntGenerator();
 
     public BrainFreezeOverlay(CustomGuiScreen parentScreen, String name) {
-        super(parentScreen, name, 0, 0, Minecraft.getInstance().getMainWindow().getWidth(), Minecraft.getInstance().getMainWindow().getHeight(), false);
+        super(parentScreen, name, 0, 0, GuiManager.getScreenWidth(), GuiManager.getScreenHeight(), false);
         this.setFocused(false);
         this.setHovered(false);
         this.setReAddChildren(false);

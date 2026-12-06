@@ -1,124 +1,124 @@
+/*
+ * Target/trajectory flow adapted from LiquidBounce AutoBowAimbotFeature and
+ * SituationalProjectileAngleCalculator.VerifyHitResult. CCBlueX 2015-2026.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * The discrete solver uses this client's Minecraft 1.16 arrow physics.
+ */
 package com.mentalfrostbyte.jello.module.impl.combat;
 
-import com.mentalfrostbyte.Client;
-import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
-import com.mentalfrostbyte.jello.module.impl.combat.bowaimbot.BowAngleSorter;
-import com.mentalfrostbyte.jello.module.impl.combat.bowaimbot.BowRangeSorter;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CombatMath;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CombatTargeting;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
-import com.mentalfrostbyte.jello.util.game.player.PlayerUtil;
-import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
-import com.mentalfrostbyte.jello.util.game.player.combat.RotationUtil;
+import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.item.ArmorStandEntity;
-import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.BowItem;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.RayTraceContext;
+import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Iterator;
 import java.util.List;
 
 public class BowAimbot extends Module {
-    private List<Entity> field23754 = new ArrayList<Entity>();
+    private Entity target;
 
     public BowAimbot() {
-        super(ModuleCategory.COMBAT, "BowAimbot", "Automatically aims at players while using a bow");
-        this.registerSetting(new ModeSetting("Sort mode", "Sort mode", 0, "Angle", "Range"));
-        this.registerSetting(new NumberSetting<Float>("Range", "Range value", 70.0F, 10.0F, 100.0F, 1.0F));
-        this.registerSetting(new BooleanSetting("Silent", "Server-sided rotations.", false));
-        this.registerSetting(new BooleanSetting("Teams", "Target team", true));
-        this.registerSetting(new BooleanSetting("Players", "Target players", true));
-        this.registerSetting(new BooleanSetting("Animals/Monsters", "Target animals and monsters", false));
-        this.registerSetting(new BooleanSetting("Anti-Bot", "Doesn't target bots", true));
-        this.registerSetting(new BooleanSetting("Invisible", "Target invisible entites", true));
+        super(ModuleCategory.COMBAT, "BowAimbot", "Projectile targeting with 1.16 arrow trajectory validation");
+        registerSetting(new ModeSetting("Sort mode", "Target priority", 0, "Angle", "Range"));
+        registerSetting(new NumberSetting<>("Range", "Maximum target box distance", 70F, 5F, 100F, 1F));
+        registerSetting(new NumberSetting<>("FOV", "Maximum crosshair angle", 180F, 1F, 180F, 1F));
+        registerSetting(new BooleanSetting("Silent", "Server view rotations", false));
+        registerSetting(new BooleanSetting("Teams", "Allow targeting teammates", false));
+        registerSetting(new BooleanSetting("Players", "Target players", true));
+        registerSetting(new BooleanSetting("Animals/Monsters", "Target other living entities", false));
+        registerSetting(new BooleanSetting("Anti-Bot", "Ignore detected bots", true));
+        registerSetting(new BooleanSetting("Invisible", "Target invisible entities", true));
+        registerSetting(new BooleanSetting("Prediction", "Lead target movement for at most 20 ticks", true));
+        registerSetting(new BooleanSetting("Through walls", "Allow trajectories through blocks", false));
     }
 
-    @Override
-    public void onDisable() {
-        this.field23754.clear();
-    }
+    @Override public void onDisable() { target = null; }
+    @EventTarget public void onWorld(EventLoadWorld event) { target = null; }
 
     @EventTarget
-    public void method16569(EventMotion event) {
-        if (this.isEnabled() && event.isPre()) {
-            if (!(mc.player.getActiveItemStack().getItem() instanceof BowItem)) {
-                this.field23754.clear();
-            } else {
-                this.field23754 = this.validEntity(this.getParent().getNumberValueBySettingName("Range"));
+    public void onMotion(EventMotion event) {
+        if (!isEnabled() || !event.isPre()) return;
+        target = null;
+        if (mc.player == null || mc.world == null || mc.currentScreen != null || !mc.player.isAlive()
+                || mc.player.isSpectator() || KillAura.targetEntity != null || !mc.player.isHandActive()
+                || !(mc.player.getActiveItemStack().getItem() instanceof BowItem)) return;
+        double speed = CombatMath.bowSpeed(mc.player.getItemInUseMaxCount());
+        if (speed < 0.1) return;
+        Vector3d eyes = mc.player.getEyePosition(1).add(0, -0.1, 0);
+        Vector3d playerMotion = mc.player.getMotion();
+        Vector3d inherited = new Vector3d(playerMotion.x, mc.player.isOnGround() ? 0 : playerMotion.y, playerMotion.z);
+        for (Entity entity : validEntity(getNumberValueBySettingName("Range"))) {
+            Vector3d center = entity.getBoundingBox().getCenter();
+            Vector3d relative = center.subtract(eyes);
+            Vector3d velocity = new Vector3d(CombatMath.clamp(entity.getPosX() - entity.lastTickPosX, -1.5, 1.5),
+                    CombatMath.clamp(entity.getPosY() - entity.lastTickPosY, -1.5, 1.5),
+                    CombatMath.clamp(entity.getPosZ() - entity.lastTickPosZ, -1.5, 1.5));
+            double[] solution = CombatMath.bowIntercept(relative.x, relative.y, relative.z,
+                    velocity.x, velocity.y, velocity.z, inherited.x, inherited.y, inherited.z,
+                    speed, getBooleanValueFromSettingName("Prediction"));
+            if (solution == null) continue;
+            Rotation rotation = new Rotation((float) solution[0], (float) solution[1]);
+            if (!verifyTrajectory(entity, eyes, rotation, speed, inherited, velocity, solution[2])) continue;
+            target = entity;
+            event.setYaw(rotation.yaw);
+            event.setPitch(rotation.pitch);
+            if (!getBooleanValueFromSettingName("Silent")) {
+                mc.player.rotationYaw = rotation.yaw;
+                mc.player.rotationPitch = rotation.pitch;
             }
-
-            if (!this.field23754.isEmpty() && this.getBooleanValueFromSettingName("Silent")) {
-                float[] rots = RotationUtil.method34146((LivingEntity) this.field23754.get(0));
-                event.setYaw(rots[0]);
-                event.setPitch(rots[1]);
-            }
+            return;
         }
     }
 
-    @EventTarget
-    public void method16570(EventRender3D var1) {
-        if (this.isEnabled() && !this.getBooleanValueFromSettingName("Silent")) {
-            if (!this.field23754.isEmpty()) {
-                float[] var4 = RotationUtil.method34146((LivingEntity) this.field23754.get(0));
-                mc.player.rotationYaw = var4[0];
-                mc.player.rotationPitch = var4[1];
+    private boolean verifyTrajectory(Entity entity, Vector3d start, Rotation rotation, double speed,
+                                     Vector3d inherited, Vector3d targetVelocity, double flightTicks) {
+        Vector3d position = start;
+        Vector3d velocity = CombatTargeting.direction(rotation).scale(speed).add(inherited);
+        boolean predict = getBooleanValueFromSettingName("Prediction");
+        for (int tick = 0; tick < Math.min(164, Math.ceil(flightTicks) + 3); tick++) {
+            Vector3d next = position.add(velocity);
+            // The solver models air drag. Reject water instead of reporting a false hit.
+            if (mc.world.getFluidState(new net.minecraft.util.math.BlockPos(next)).isTagged(net.minecraft.tags.FluidTags.WATER)) return false;
+            double lead = predict ? Math.min(tick + 0.5, 20) : 0;
+            AxisAlignedBB box = entity.getBoundingBox().offset(targetVelocity.scale(lead)).grow(0.1);
+            Vector3d hit = box.contains(position) ? position : box.rayTrace(position, next).orElse(null);
+            RayTraceResult block = mc.world.rayTraceBlocks(new RayTraceContext(position, next,
+                    RayTraceContext.BlockMode.COLLIDER, RayTraceContext.FluidMode.NONE, mc.player));
+            if (!getBooleanValueFromSettingName("Through walls") && block.getType() != RayTraceResult.Type.MISS
+                    && (hit == null || position.squareDistanceTo(block.getHitVec()) < position.squareDistanceTo(hit))) return false;
+            Vector3d limit = hit == null ? next : hit;
+            double targetDistance = hit == null ? Double.POSITIVE_INFINITY : position.squareDistanceTo(hit);
+            for (Entity other : mc.world.getEntitiesInAABBexcluding(mc.player,
+                    new AxisAlignedBB(position, next).grow(0.3), candidate -> candidate != entity
+                            && !candidate.isSpectator() && candidate.canBeCollidedWith())) {
+                AxisAlignedBB otherBox = other.getBoundingBox().grow(0.3);
+                Vector3d otherHit = otherBox.contains(position) ? position : otherBox.rayTrace(position, limit).orElse(null);
+                if (otherHit != null && position.squareDistanceTo(otherHit) <= targetDistance + 1.0E-7) return false;
             }
+            if (hit != null) return true;
+            position = next;
+            velocity = velocity.scale(0.99).add(0, -0.05, 0);
         }
+        return false;
     }
 
-    public List<Entity> validEntity(float var1) {
-        List var4 = PlayerUtil.getAllEntitiesInWorld();
-        Iterator var5 = var4.iterator();
-
-        while (var5.hasNext()) {
-            Entity var6 = (Entity) var5.next();
-            if (var6 == mc.player) {
-                var5.remove();
-            } else if (Client.getInstance().friendManager.isFriendPure(var6)) {
-                var5.remove();
-            } else if (!(var6 instanceof LivingEntity)) {
-                var5.remove();
-            } else if (((LivingEntity) var6).getHealth() == 0.0F) {
-                var5.remove();
-            } else if (mc.player.getDistance(var6) > var1) {
-                var5.remove();
-            } else if (!mc.player.canAttack((LivingEntity) var6)) {
-                var5.remove();
-            } else if (var6 instanceof ArmorStandEntity) {
-                var5.remove();
-            } else if (!this.getBooleanValueFromSettingName("Players") && var6 instanceof PlayerEntity) {
-                var5.remove();
-            } else if (this.getBooleanValueFromSettingName("Anti-Bot") && var6 instanceof PlayerEntity && Client.getInstance().botManager.isBot(var6)) {
-                var5.remove();
-            } else if (!this.getBooleanValueFromSettingName("Invisible") && var6.isInvisible()) {
-                var5.remove();
-            } else if (!this.getBooleanValueFromSettingName("Animals/Monsters") && !(var6 instanceof PlayerEntity)) {
-                var5.remove();
-            } else if (mc.player.getRidingEntity() != null && mc.player.getRidingEntity().equals(var6)) {
-                var5.remove();
-            } else if (var6.isInvulnerable()) {
-                var5.remove();
-            } else if (var6 instanceof PlayerEntity && CombatUtil.arePlayersOnSameTeam((PlayerEntity) var6) && !this.getBooleanValueFromSettingName("Teams")) {
-                var5.remove();
-            }
-        }
-
-        String var8 = this.getStringSettingValueByName("Sort mode");
-        switch (var8) {
-            case "Range":
-                Collections.sort(var4, new BowRangeSorter(this));
-                break;
-            case "Angle":
-                Collections.sort(var4, new BowAngleSorter(this));
-        }
-
-        return var4;
+    public List<Entity> validEntity(float range) {
+        List<Entity> result = new ArrayList<>();
+        for (LivingEntity entity : CombatTargeting.collect(this, range, getStringSettingValueByName("Sort mode"), target)) result.add(entity);
+        return result;
     }
 }

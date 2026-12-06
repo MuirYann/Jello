@@ -11,12 +11,13 @@ import com.mentalfrostbyte.jello.util.game.player.InvManagerUtil;
 import com.mentalfrostbyte.jello.util.system.math.counter.TimerUtil;
 import net.minecraft.client.gui.screen.ChatScreen;
 import net.minecraft.client.gui.screen.inventory.InventoryScreen;
+import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.EquipmentSlotType;
 import net.minecraft.inventory.container.ClickType;
 import net.minecraft.item.ElytraItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.network.play.client.CClientStatusPacket;
 import net.minecraft.network.play.client.CCloseWindowPacket;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.HigherPriority;
@@ -38,10 +39,14 @@ public class AutoArmor extends Module {
     private final TimerUtil timer = new TimerUtil();
     private final Random random = new Random();
     private boolean fakeInventoryOpen;
+    private PlayerEntity fakeOwner;
+    private int fakeWindowId = -1;
     private int clickCount;
     private double lastDelay;
     private double lastClickX = -1.0;
     private double lastClickY = -1.0;
+    private int pendingDelaySlot = -1;
+    private double pendingClickDelay;
 
     public AutoArmor() {
         super(ModuleCategory.ITEM, "AutoArmor", "Automatically equips the strongest armour available");
@@ -62,10 +67,13 @@ public class AutoArmor extends Module {
 
     @Override
     public void onEnable() {
+        closeFakeInventory();
         if (!this.timer.isEnabled()) {
             this.timer.start();
         }
         this.fakeInventoryOpen = false;
+        this.fakeOwner = null;
+        this.fakeWindowId = -1;
         field23798 = false;
         this.resetHumanState();
     }
@@ -73,7 +81,36 @@ public class AutoArmor extends Module {
     @Override
     public void onDisable() {
         field23798 = false;
+        this.closeFakeInventory();
+        this.resetHumanState();
+    }
+
+    private void closeFakeInventory() {
+        try {
+            if (this.fakeInventoryOpen && mc.player != null && mc.player == this.fakeOwner
+                    && mc.getConnection() != null && mc.player.openContainer == mc.player.container
+                    && mc.player.container.windowId == this.fakeWindowId
+                    && !(mc.currentScreen instanceof InventoryScreen)) {
+                InvManagerUtil.flushQueuedWindowClicks();
+                mc.getConnection().sendPacket(new CCloseWindowPacket(this.fakeWindowId));
+            }
+        } finally {
+            this.clearFakeInventory();
+        }
+    }
+
+    private void clearFakeInventory() {
         this.fakeInventoryOpen = false;
+        this.fakeOwner = null;
+        this.fakeWindowId = -1;
+    }
+
+    @EventTarget
+    public void onWorldChange(com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld event) {
+        this.clearFakeInventory();
+        field23798 = false;
+        this.field23799 = false;
+        this.field23800 = false;
         this.resetHumanState();
     }
 
@@ -82,6 +119,8 @@ public class AutoArmor extends Module {
         this.lastDelay = 0.0;
         this.lastClickX = -1.0;
         this.lastClickY = -1.0;
+        this.pendingDelaySlot = -1;
+        this.pendingClickDelay = 0.0;
     }
 
     private double computeSmartDelay(double dist) {
@@ -99,7 +138,11 @@ public class AutoArmor extends Module {
     @EventTarget
     @HigherPriority
     public void method16615(EventUpdate event) {
-        if (!this.isEnabled() || mc.player == null || mc.player.container == null) {
+        field23798 = false;
+        if (!this.isEnabled() || mc.player == null || mc.world == null || mc.getConnection() == null
+                || !mc.player.isAlive() || mc.player.isSpectator()
+                || mc.player.openContainer != mc.player.container) {
+            this.closeFakeInventory();
             return;
         }
 
@@ -107,45 +150,41 @@ public class AutoArmor extends Module {
             this.timer.start();
         }
 
-
-
-        field23798 = false;
-
         this.updateElytraMode();
 
         String mode = this.getStringSettingValueByName("Mode");
         if ("OpenInv".equals(mode) && !(mc.currentScreen instanceof InventoryScreen)) {
+            this.closeFakeInventory();
             return;
         }
 
         if (!(mc.currentScreen == null || mc.currentScreen instanceof InventoryScreen || mc.currentScreen instanceof ChatScreen)) {
+            this.closeFakeInventory();
             return;
         }
 
         if (mc.currentScreen instanceof InventoryScreen) {
-            this.fakeInventoryOpen = false;
+            this.clearFakeInventory();
         }
 
-
-
         if (InvManager.fakeInventoryOpen && !(mc.currentScreen instanceof InventoryScreen)) {
+            this.closeFakeInventory();
             return;
         }
 
         boolean fakeInv = "FakeInv".equals(mode);
 
-        if (this.equipNextPiece(fakeInv)) {
-            field23798 = true;
-            return;
+        try {
+            if (this.equipNextPiece(fakeInv)) {
+                field23798 = true;
+                return;
+            }
+        } catch (RuntimeException | Error failure) {
+            this.closeFakeInventory();
+            throw failure;
         }
 
-
-
-        if (this.fakeInventoryOpen) {
-            InvManagerUtil.flushQueuedWindowClicks();
-            mc.getConnection().sendPacket(new CCloseWindowPacket(mc.player.container.windowId));
-            this.fakeInventoryOpen = false;
-        }
+        this.closeFakeInventory();
     }
 
     private void updateElytraMode() {
@@ -180,8 +219,13 @@ public class AutoArmor extends Module {
             ItemStack current = mc.player.container.getSlot(armorSlot).getStack();
             boolean currentElytra = current.getItem() == Items.ELYTRA;
             boolean wantElytra = this.field23799 && type == EquipmentSlotType.CHEST;
+            if (!mc.player.container.getSlot(armorSlot).canTakeStack(mc.player)
+                    || currentElytra && (mc.player.isElytraFlying()
+                    || "Ignore".equals(this.getStringSettingValueByName("Elytra")))) {
+                continue;
+            }
 
-            float currentScore = InvManagerUtil.getArmorScore(current, type);
+            float currentScore = ItemArmorScoring.score(current, type);
             if (currentElytra) {
                 currentScore = wantElytra ? Float.MAX_VALUE : -1.0F;
             }
@@ -192,6 +236,8 @@ public class AutoArmor extends Module {
             int bestSlot = -1;
             float bestScore = currentScore;
             boolean bestFromHotbar = false;
+            int bestDurability = current.isEmpty() ? -1 : current.getMaxDamage() - current.getDamage();
+            int bestPriority = 0;
 
 
             if (wantElytra && !currentElytra) {
@@ -216,13 +262,18 @@ public class AutoArmor extends Module {
                         continue;
                     }
 
-                    float score = InvManagerUtil.getArmorScore(candidate, type);
-                    if (score < 0.0F || score <= bestScore) {
+                    float score = ItemArmorScoring.score(candidate, type);
+                    int durability = candidate.getMaxDamage() - candidate.getDamage();
+                    int priority = slot >= 36 ? 1 : 2;
+                    if (score < 0.0F || !InventoryDecision.better(score, durability, priority, slot,
+                            bestScore, bestDurability, bestPriority, bestSlot < 0 ? armorSlot : bestSlot)) {
                         continue;
                     }
 
                     bestSlot = slot;
                     bestScore = score;
+                    bestDurability = durability;
+                    bestPriority = priority;
                     bestFromHotbar = slot >= 36;
                 }
             }
@@ -251,6 +302,7 @@ public class AutoArmor extends Module {
 
                 this.pickupSwap(bestSlot, armorSlot);
                 this.timer.reset();
+                this.pendingDelaySlot = -1;
                 this.clickCount++;
                 return true;
             }
@@ -262,6 +314,7 @@ public class AutoArmor extends Module {
                 InvManagerUtil.clickSlot(mc.player.container.windowId, bestSlot, 0, ClickType.QUICK_MOVE, mc.player, true);
             }
             this.timer.reset();
+            this.pendingDelaySlot = -1;
             this.clickCount++;
             return true;
         }
@@ -270,7 +323,9 @@ public class AutoArmor extends Module {
     }
 
     private boolean canUseCandidate(int slot, ItemStack candidate) {
-        if (candidate.isEmpty()) {
+        if (candidate.isEmpty() || !mc.player.container.getSlot(slot).canTakeStack(mc.player)
+                || EnchantmentHelper.hasBindingCurse(candidate)
+                || candidate.getItem() == Items.ELYTRA && !ElytraItem.isUsable(candidate)) {
             return false;
         }
         if (this.getBooleanValueFromSettingName("Fake Items")
@@ -282,9 +337,19 @@ public class AutoArmor extends Module {
 
     private void pickupSwap(int sourceSlot, int armorSlot) {
         int windowId = mc.player.container.windowId;
-        InvManagerUtil.clickSlot(windowId, sourceSlot, 0, ClickType.PICKUP, mc.player, true);
-        InvManagerUtil.clickSlot(windowId, armorSlot, 0, ClickType.PICKUP, mc.player, true);
-        InvManagerUtil.clickSlot(windowId, sourceSlot, 0, ClickType.PICKUP, mc.player, true);
+        try {
+            InvManagerUtil.clickSlot(windowId, sourceSlot, 0, ClickType.PICKUP, mc.player, true);
+            InvManagerUtil.clickSlot(windowId, armorSlot, 0, ClickType.PICKUP, mc.player, true);
+            InvManagerUtil.clickSlot(windowId, sourceSlot, 0, ClickType.PICKUP, mc.player, true);
+        } finally {
+            // If packet submission fails between clicks, put the displaced stack back instead
+            // of leaving it attached to the cursor where the next inventory action can corrupt it.
+            if (mc.player != null && mc.player.openContainer == mc.player.container
+                    && mc.player.container.windowId == windowId
+                    && !mc.player.inventory.getItemStack().isEmpty()) {
+                InvManagerUtil.clickSlot(windowId, sourceSlot, 0, ClickType.PICKUP, mc.player, true);
+            }
+        }
     }
 
     private boolean hasFreeInventorySlot() {
@@ -297,9 +362,12 @@ public class AutoArmor extends Module {
     }
 
     private boolean sendOpenInventory(boolean fakeInv) {
-        if (fakeInv && !this.fakeInventoryOpen && !(mc.currentScreen instanceof InventoryScreen)) {
-            mc.getConnection().sendPacket(new CClientStatusPacket(CClientStatusPacket.State.OPEN_INVENTORY));
+        if (fakeInv && !this.fakeInventoryOpen && !(mc.currentScreen instanceof InventoryScreen)
+                && InvManagerUtil.supportsInventoryOpenStatus()) {
+            this.fakeOwner = mc.player;
+            this.fakeWindowId = mc.player.container.windowId;
             this.fakeInventoryOpen = true;
+            InvManagerUtil.sendInventoryOpenStatus();
             return true;
         }
         return false;
@@ -325,7 +393,11 @@ public class AutoArmor extends Module {
             }
 
             double distance = Math.sqrt(Math.pow(targetX - this.lastClickX, 2) + Math.pow(targetY - this.lastClickY, 2));
-            double delay = this.computeSmartDelay(distance);
+            if (this.pendingDelaySlot != slot) {
+                this.pendingDelaySlot = slot;
+                this.pendingClickDelay = this.computeSmartDelay(distance);
+            }
+            double delay = this.pendingClickDelay;
             if (this.timer.getElapsedTime() < delay * 1000.0D) {
                 return false;
             }
@@ -335,6 +407,7 @@ public class AutoArmor extends Module {
             return true;
         }
 
+        this.pendingDelaySlot = -1;
         float delay = this.getNumberValueBySettingName("Delay");
         return delay <= 0.0F || this.timer.getElapsedTime() >= (double) delay * 1000.0D;
     }

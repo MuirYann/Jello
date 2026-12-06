@@ -1,9 +1,12 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.Waypoint2;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
+import com.mentalfrostbyte.jello.gui.base.animations.Animation;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiScreenLayout;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.critical.Screen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.MapPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.WaypointPropertiesPanel;
@@ -29,6 +32,7 @@ public class MapsScreen extends Screen {
    private static final Minecraft field21033 = Minecraft.getInstance();
    private Texture field21034;
    public Date field21035;
+   private final Animation openingAnimation = new Animation(200, 0);
    public MapPanel field21036;
    public boolean field21037 = false;
    public boolean field21038;
@@ -42,17 +46,21 @@ public class MapsScreen extends Screen {
    public MapsScreen() {
       super("KeybindManager");
       this.field21035 = new Date();
-      int var3 = Math.max(300, Math.min(850, Minecraft.getInstance().getMainWindow().getWidth() - 40));
-      int var4 = Math.max(200, Math.min(550, Minecraft.getInstance().getMainWindow().getHeight() - 80));
+      int var3 = Math.max(300, Math.min(850, GuiManager.getScreenWidth() - 40));
+      int var4 = Math.max(200, Math.min(550, GuiManager.getScreenHeight() - 80));
       this.addToList(this.field21036 = new MapPanel(this, "mapView", (this.widthA - var3) / 2, (this.heightA - var4) / 2, var3, var4));
-      this.field21036.field20614.method13080((var2, mouseX, mouseY, position) -> new Class774(this, this, mouseX, mouseY, position).run());
+      this.field21036.field20614.method13080((var2, mouseX, mouseY, position) -> {
+         UiTransform.Point local = this.getChildrenScreenTransform().inverse(mouseX, mouseY);
+         if (Double.isFinite(local.x()) && Double.isFinite(local.y())) {
+            new Class774(this, this, (int) Math.round(local.x()), (int) Math.round(local.y()), position).run();
+         }
+      });
       this.field21036.field20614.method13082(var1 -> this.method13390());
       this.field21036.waypointList.selectionHandler = waypoint -> {
          this.field21036.field20614.method13077(waypoint.x, waypoint.z);
          this.field21036.field20614.method13084(waypoint);
       };
       this.field21036.waypointList.rightClickHandler = this::openWaypointProperties;
-      RenderUtil2.blur();
    }
 
    private void method13389(WaypointPanel var1) {
@@ -180,16 +188,31 @@ public class MapsScreen extends Screen {
    public void keyPressed(int keyCode) {
       super.keyPressed(keyCode);
       if (keyCode == 256) {
-         RenderUtil2.resetShaders();
          field21033.displayGuiScreen(null);
       }
    }
 
    @Override
+   protected boolean usesGuiBlur() {
+      return true;
+   }
+
+   @Override
+   public void onShown() {
+      this.field21035 = new Date();
+      this.openingAnimation.changeDirection(Animation.Direction.FORWARDS);
+      this.openingAnimation.updateStartTime(0.0F);
+      super.onShown();
+   }
+
+   @Override
+   protected UiTransform getContentTransform() {
+      return UiScreenLayout.openingTransform(this.widthA, this.heightA, this.openingAnimation.calcPercent());
+   }
+
+   @Override
    public void draw(float partialTicks) {
-      partialTicks = (float)Math.min(200L, new Date().getTime() - this.field21035.getTime()) / 200.0F;
-      float var4 = EasingFunctions.easeOutBack(partialTicks, 0.0F, 1.0F, 1.0F);
-      this.method13279(0.8F + var4 * 0.2F, 0.8F + var4 * 0.2F);
+      partialTicks = this.openingAnimation.calcPercent();
       float var5 = 0.25F * partialTicks;
       RenderUtil.drawRoundedRect(
          (float)this.xA,
@@ -198,7 +221,6 @@ public class MapsScreen extends Screen {
          (float)(this.yA + this.heightA),
               RenderUtil2.applyAlpha(0xFF010101, var5)
       );
-      super.method13224();
       super.draw(partialTicks);
    }
 

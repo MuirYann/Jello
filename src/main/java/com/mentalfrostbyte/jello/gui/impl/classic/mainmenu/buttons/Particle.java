@@ -3,6 +3,7 @@ package com.mentalfrostbyte.jello.gui.impl.classic.mainmenu.buttons;
 import java.awt.Color;
 import java.util.Random;
 
+import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import org.lwjgl.opengl.GL11;
 
@@ -53,7 +54,7 @@ public class Particle {
       GL11.glPushMatrix();
       GL11.glScalef(0.5F, 0.5F, 0.5F);
       GL11.glBegin(2);
-      GL11.glColor4fv(RenderUtil2.intColorToFloatArrayColor(var3));
+      GL11.glColor4fv(RenderUtil2.intColorToFloatArrayColor(UiDrawContext.applyOpacity(var3)));
 
       for (int var11 = 0; var11 < 32; var11++) {
          GL11.glVertex2f(var9 + var0, var10 + var1);

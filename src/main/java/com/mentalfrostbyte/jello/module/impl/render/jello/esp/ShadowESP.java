@@ -18,8 +18,6 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.IRenderTypeBuffer;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.texture.AtlasTexture;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
@@ -30,7 +28,8 @@ import team.sdhq.eventBus.annotations.EventTarget;
 
 public class ShadowESP extends Module {
     private static RenderState currentRenderMode = RenderState.DEFAULT;
-    private final IRenderTypeBuffer.Impl renderBuffer = IRenderTypeBuffer.getImpl(mc.getRenderTypeBuffers().fixedBuffers, new BufferBuilder(256));
+    // Sharing vanilla builders also overwrites their owner in IRenderTypeBuffer.Impl.
+    private final IRenderTypeBuffer.Impl renderBuffer = IRenderTypeBuffer.getImpl(new BufferBuilder(256));
 
     public ShadowESP() {
         super(ModuleCategory.RENDER, "Shadow", "Draws a line arround entities");
@@ -56,48 +55,51 @@ public class ShadowESP extends Module {
         if (mc.player != null && mc.world != null) {
             this.setup();
             RenderUtil.beginStencilWrite();
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            this.applyRenderMode(RenderState.PRE_RENDER);
-            RenderUtil.configureStencilTest(RenderShapeMode.OUTLINE);
-            GL11.glLineWidth(1.0F);
-            this.renderShadowSprites();
-            this.applyRenderMode(RenderState.OUTLINE);
-            RenderSystem.alphaFunc(518, 0.0F);
-            RenderSystem.enableAlphaTest();
-            GL11.glColor4f(1.0F, 0.0F, 1.0F, 0.1F);
-            GL11.glEnable(3042);
-            GL11.glDisable(2896);
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderUtil.endStencilWrite();
-            this.reset();
-            this.renderBuffer.finish();
+            try {
+                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+                this.applyRenderMode(RenderState.PRE_RENDER);
+                RenderUtil.configureStencilTest(RenderShapeMode.OUTLINE);
+                GL11.glLineWidth(1.0F);
+                this.renderShadowSprites();
+                this.applyRenderMode(RenderState.OUTLINE);
+            } finally {
+                // Recover the write masks even if rendering failed during the stencil-only pass.
+                RenderSystem.colorMask(true, true, true, true);
+                GL11.glColorMask(true, true, true, true);
+                RenderSystem.depthMask(false);
+                GL11.glDepthMask(false);
+                RenderUtil.endStencilWrite();
+                this.reset();
+            }
         }
     }
 
     public void renderShadowSprites() {
-        int color = RenderUtil.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.8F);
+        int color = RenderUtil.applyAlpha(this.parseSettingValueToIntBySettingName("Color"), 0.8F);
         mc.world.entitiesById.forEach((i, entity) -> {
             if (this.isValid(entity)) {
                 double x = PositionUtil.getRelativePosition(entity).x;
                 double y = PositionUtil.getRelativePosition(entity).y;
                 double z = PositionUtil.getRelativePosition(entity).z;
                 GL11.glPushMatrix();
-                GL11.glAlphaFunc(519, 0.0F);
-                GL11.glTranslated(x, y, z);
-                GL11.glTranslatef(0.0F, entity.getHeight(), 0.0F);
-                GL11.glTranslatef(0.0F, 0.1F, 0.0F);
-                GL11.glRotatef(mc.gameRenderer.getActiveRenderInfo().getYaw(), 0.0F, -1.0F, 0.0F);
-                GL11.glScalef(-0.11F, -0.11F, -0.11F);
-                RenderUtil.drawImage2(
-                        -entity.getWidth() * 22.0F,
-                        -entity.getHeight() * 5.5F,
-                        entity.getWidth() * 44.0F,
-                        entity.getHeight() * 21.0F,
-                        Resources.shadowPNG,
-                        color,
-                        false);
-                Resources.shoutIconPNG.bind();
-                GL11.glPopMatrix();
+                try {
+                    GL11.glAlphaFunc(519, 0.0F);
+                    GL11.glTranslated(x, y, z);
+                    GL11.glTranslatef(0.0F, entity.getHeight(), 0.0F);
+                    GL11.glTranslatef(0.0F, 0.1F, 0.0F);
+                    GL11.glRotatef(mc.gameRenderer.getActiveRenderInfo().getYaw(), 0.0F, -1.0F, 0.0F);
+                    GL11.glScalef(-0.11F, -0.11F, -0.11F);
+                    RenderUtil.drawImage2(
+                            -entity.getWidth() * 22.0F,
+                            -entity.getHeight() * 5.5F,
+                            entity.getWidth() * 44.0F,
+                            entity.getHeight() * 21.0F,
+                            Resources.shadowPNG,
+                            color,
+                            false);
+                } finally {
+                    GL11.glPopMatrix();
+                }
             }
         });
     }
@@ -126,53 +128,60 @@ public class ShadowESP extends Module {
             GL11.glEnable(2896);
         }
 
-        for (Entity entity : mc.world.getAllEntities()) {
-            if (this.isValid(entity)) {
-                GL11.glPushMatrix();
+        try {
+            for (Entity entity : mc.world.getAllEntities()) {
+                if (this.isValid(entity)) {
+                    GL11.glPushMatrix();
 
-                Vector3d cameraPos = mc.gameRenderer.getActiveRenderInfo().getPos();
-                double renderPosX = cameraPos.getX();
-                double renderPosY = cameraPos.getY();
-                double renderPosZ = cameraPos.getZ();
+                    Vector3d cameraPos = mc.gameRenderer.getActiveRenderInfo().getPos();
+                    double renderPosX = cameraPos.getX();
+                    double renderPosY = cameraPos.getY();
+                    double renderPosZ = cameraPos.getZ();
 
-                MatrixStack matrixStack = new MatrixStack();
-                boolean previousShadowState = mc.gameSettings.entityShadows;
+                    MatrixStack matrixStack = new MatrixStack();
+                    boolean previousShadowState = mc.gameSettings.entityShadows;
 
-                RenderSystem.disableLighting();
-                RenderSystem.color4f(0.0F, 0.0F, 1.0F, 0.5F);
-                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-                RenderSystem.enableBlend();
+                    RenderSystem.disableLighting();
+                    RenderSystem.color4f(0.0F, 0.0F, 1.0F, 0.5F);
+                    RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+                    RenderSystem.enableBlend();
 
-                mc.gameSettings.entityShadows = false;
-                int fireTimer = entity.getFireTimer();
-                boolean burning = entity.getFlag(0);
+                    mc.gameSettings.entityShadows = false;
+                    int fireTimer = entity.getFireTimer();
+                    boolean burning = entity.getFlag(0);
 
-                entity.setFire(0);
-                entity.setFlag(0, false);
+                    entity.forceFireTicks(0);
+                    entity.setFlag(0, false);
 
-                this.renderEntity(entity, renderPosX, renderPosY, renderPosZ, mc.timer.renderPartialTicks, matrixStack, this.renderBuffer);
+                    try {
+                        this.renderEntity(entity, renderPosX, renderPosY, renderPosZ, mc.timer.renderPartialTicks, matrixStack, this.renderBuffer);
+                    } finally {
+                        // setFire accepts seconds and only increases the timer; restore the exact ticks.
+                        entity.forceFireTicks(fireTimer);
+                        entity.setFlag(0, burning);
+                        mc.gameSettings.entityShadows = previousShadowState;
+                        GL11.glPopMatrix();
+                    }
+                }
+            }
 
-                entity.setFire(fireTimer);
-                entity.setFlag(0, burning);
-                mc.gameSettings.entityShadows = previousShadowState;
-                GL11.glPopMatrix();
+            // Flush this pass now: the caller switches the stencil func right after, and leftovers from the entity
+            // batch would otherwise be drawn under the next pass's stencil/polygon state.
+            this.renderBuffer.finish();
+        } finally {
+            try {
+                // Flush before leaving this stencil pass, including a partially rendered entity.
+                this.renderBuffer.finish();
+            } finally {
+                if (currentRenderMode == RenderState.OUTLINE) {
+                    GL11.glPolygonMode(1032, 6914);
+                    GL11.glDisable(10754);
+                }
+                currentRenderMode = RenderState.DEFAULT;
+                RenderSystem.depthFunc(GL11.GL_LEQUAL);
+                GL11.glDepthFunc(GL11.GL_LEQUAL);
             }
         }
-
-        this.renderBuffer.finish(RenderType.getEntitySolid(AtlasTexture.LOCATION_BLOCKS_TEXTURE));
-        this.renderBuffer.finish(RenderType.getEntityCutout(AtlasTexture.LOCATION_BLOCKS_TEXTURE));
-        this.renderBuffer.finish(RenderType.getEntityCutoutNoCull(AtlasTexture.LOCATION_BLOCKS_TEXTURE));
-        this.renderBuffer.finish(RenderType.getEntitySmoothCutout(AtlasTexture.LOCATION_BLOCKS_TEXTURE));
-        this.renderBuffer.finish(RenderType.getLines());
-        this.renderBuffer.finish();
-
-        if (currentRenderMode == RenderState.OUTLINE) {
-            GL11.glPolygonMode(1032, 6914);
-            GL11.glDisable(10754);
-        }
-
-        currentRenderMode = RenderState.DEFAULT;
-        GL11.glDepthFunc(515);
     }
 
     public void renderEntity(Entity entity, double offsetX, double offsetY, double offsetZ, float partialTicks, MatrixStack matrixStack, IRenderTypeBuffer typeBuffer) {

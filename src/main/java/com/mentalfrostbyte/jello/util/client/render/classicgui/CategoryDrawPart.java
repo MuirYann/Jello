@@ -1,9 +1,10 @@
 package com.mentalfrostbyte.jello.util.client.render.classicgui;
 
+import com.mentalfrostbyte.jello.gui.base.animations.FrameClock;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
-import net.minecraft.client.Minecraft;
 
 import java.util.List;
 
@@ -12,6 +13,7 @@ public class CategoryDrawPart extends CategoryDrawPartBackground {
     private int maxCategoryWidth;
     public int currentOffset;
     public int scrollOffset;
+    private long lastScrollFrame = Long.MIN_VALUE;
 
     public CategoryDrawPart(List<String> categoryList, int priority) {
         super(priority);
@@ -62,6 +64,8 @@ public class CategoryDrawPart extends CategoryDrawPartBackground {
         int gradientStart = -15781024;
         int gradientEnd = -15626304;
         RenderUtil.drawQuad(startX, startY, startX + width, startY + 25, gradientStart, gradientEnd, gradientEnd, gradientStart);
+        HudWetness.draw((float) this.getStartX(), (float) this.getStartY(), (float) this.getWidth(),
+                (float) this.getHeight(), 8.0F, 0x71658C + this.priority, partialTicks);
 
         float categoryOffsetY = 6;
         for (String categoryName : this.categories) {
@@ -115,7 +119,9 @@ public class CategoryDrawPart extends CategoryDrawPartBackground {
         float targetOffset = (float) (this.currentOffset * 25);
         float delta = Math.abs(targetOffset - (float) this.scrollOffset);
         boolean isNegative = targetOffset - (float) this.scrollOffset != delta;
-        float frameFactor = 60.0F / (float) Minecraft.getFps();
+        long frameIndex = FrameClock.frameIndex();
+        float frameFactor = (float) (60.0 * FrameClock.deltaSecondsSince(this.lastScrollFrame));
+        this.lastScrollFrame = frameIndex;
         float adjustment = Math.min(delta * 0.8F, delta * 0.3F * frameFactor);
         if (isNegative) {
             adjustment *= -1.0F;

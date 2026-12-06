@@ -1,94 +1,82 @@
+/*
+ * Delayed velocity behavior adapted from LiquidBounce ModuleVelocity.kt.
+ * https://github.com/CCBlueX/LiquidBounce/tree/7be2a92c2c79b4ce33b9d1dc87e9049940bdf335
+ * Copyright (c) 2015 - 2026 CCBlueX
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * This program is free software: you can redistribute it and/or modify it under
+ * the GNU General Public License, version 3 or any later version, WITHOUT ANY
+ * WARRANTY; without even MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See https://www.gnu.org/licenses/ for the GNU General Public License.
+ */
 package com.mentalfrostbyte.jello.module.impl.combat.antikb;
 
-import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
-import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
-import com.mentalfrostbyte.jello.module.Module;
-import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
-import net.minecraft.network.IPacket;
 import net.minecraft.network.play.server.SEntityVelocityPacket;
 import net.minecraft.network.play.server.SExplosionPacket;
-import team.sdhq.eventBus.annotations.EventTarget;
 
-import java.util.ArrayList;
-import java.util.List;
-
-public class DelayAntiKB extends Module {
-    public int delay = 0;
-    private final List<IPacket<?>> packets = new ArrayList<>();
+/** Delays knockback only. Transaction, keepalive and world packets keep their normal timing. */
+public final class DelayAntiKB extends BasicAntiKB {
+    private final NumberSetting<Float> delayTicks;
+    private final KnockbackDelayQueue<Runnable> pending = new KnockbackDelayQueue<>(256);
 
     public DelayAntiKB() {
-        super(ModuleCategory.COMBAT, "Delay", "For anticheats with \"good\" velocity checks");
-        this.registerSetting(new NumberSetting<>("Delay", "Ticks delay", 7.0F, 1.0F, 20.0F, 1.0F));
-        this.registerSetting(new NumberSetting<>("H-Multiplier", "Horizontal velocity multiplier", 0.0F, 0.0F, 1.0F, 0.01F));
-        this.registerSetting(new NumberSetting<>("V-Multiplier", "Vertical velocity multiplier", 0.0F, 0.0F, 1.0F, 0.01F));
+        super("Delay", "Delays individual knockback impulses before applying Basic scaling");
+        registerSetting(delayTicks = new NumberSetting<>("Delay", "Ticks before each impulse is applied", 7.0F, 0.0F, 40.0F, 1.0F));
     }
 
-
-    @EventTarget
-    public void onReceivePacket(EventReceivePacket event) {
-        if (this.isEnabled()) {
-            if (event.packet instanceof SExplosionPacket packet) {
-				this.packets.add(packet);
-                event.cancelled = true;
+    @Override
+    public void handleVelocity(SEntityVelocityPacket packet, AntiKBSession session, long tick) {
+        enqueue(tick, () -> {
+            if (session.isCurrent()) {
+                super.handleVelocity(packet, session, tick);
             }
+        });
+    }
 
-            if (mc.player != null && event.packet instanceof SEntityVelocityPacket packet) {
-				if (packet.getEntityID() == mc.player.getEntityId()) {
-                    this.packets.add(packet);
-                    event.cancelled = true;
-                    if (this.delay == 0) {
-                        this.delay = (int) this.getNumberValueBySettingName("Delay");
-                    }
-                }
-            }
+    @Override
+    public void handleExplosion(SExplosionPacket packet, AntiKBSession session, long tick) {
+        float x = packet.motionX;
+        float y = packet.motionY;
+        float z = packet.motionZ;
+        packet.motionX = packet.motionY = packet.motionZ = 0.0F;
+        try {
+            // Apply the explosion once, immediately, without its knockback.
+            session.connection.handleExplosion(packet);
+        } finally {
+            packet.motionX = x;
+            packet.motionY = y;
+            packet.motionZ = z;
         }
+        enqueue(tick, () -> {
+            if (session.isCurrent()) {
+                applyExplosionImpulse(x, y, z, session);
+            }
+        });
     }
 
+    private void enqueue(long tick, Runnable impulse) {
+        int delay = VelocityMath.ticks(delayTicks.getCurrentValue(), 0, 40, 7);
+        pending.drainDue(tick, Runnable::run);
+        if (!pending.offer(tick, delay, impulse)) {
+            // Bound memory without silently dropping already accepted impulses.
+            pending.drainAll(Runnable::run);
+            pending.offer(tick, delay, impulse);
+        }
+        pending.drainDue(tick, Runnable::run);
+    }
 
+    @Override
+    public void tick(AntiKBSession session, long tick) {
+        pending.drainDue(tick, Runnable::run);
+    }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-    @EventTarget
-    public void onTick(EventUpdate _event) {
-        if (this.delay != 0) {
-            if (this.delay > 0) {
-                this.delay--;
-            }
+    @Override
+    public void reset(boolean releasePending) {
+        if (releasePending) {
+            pending.drainAll(Runnable::run);
         } else {
-            this.handlePackets();
+            pending.clear();
         }
-    }
-
-
-    private void handlePackets() {
-        for (IPacket base : this.packets) {
-            if (!(base instanceof SEntityVelocityPacket packet)) {
-                if (base instanceof SExplosionPacket packet) {
-					packet.motionX = packet.motionX * this.getNumberValueBySettingName("H-Multiplier");
-                    packet.motionZ = packet.motionZ * this.getNumberValueBySettingName("H-Multiplier");
-                    packet.motionY = packet.motionY * this.getNumberValueBySettingName("V-Multiplier");
-                    mc.getConnection().handleExplosion(packet);
-                }
-            } else {
-				packet.motionX = (int) ((float) packet.motionX * this.getNumberValueBySettingName("H-Multiplier"));
-                packet.motionZ = (int) ((float) packet.motionZ * this.getNumberValueBySettingName("H-Multiplier"));
-                packet.motionY = (int) ((float) packet.motionY * this.getNumberValueBySettingName("V-Multiplier"));
-                mc.getConnection().handleEntityVelocity(packet);
-            }
-        }
-
-        this.packets.clear();
     }
 }

@@ -8,6 +8,7 @@ import com.mentalfrostbyte.jello.managers.util.command.ChatCommandArguments;
 import com.mentalfrostbyte.jello.managers.util.command.ChatCommandExecutor;
 import com.mentalfrostbyte.jello.managers.util.command.CommandException;
 import com.mentalfrostbyte.jello.module.Module;
+import com.mentalfrostbyte.jello.util.client.ClientMode;
 import net.minecraft.client.util.InputMappings;
 import net.minecraft.util.text.StringTextComponent;
 
@@ -23,8 +24,15 @@ public class Bind extends Command {
     @Override
     public void run(String var1, ChatCommandArguments[] args, ChatCommandExecutor executor) throws CommandException {
         if (args.length == 0) {
-            CommandManager.runRunnable(() ->
-                    mc.displayGuiScreen(new KeyboardHolder(new StringTextComponent("GuiKeybinds"))));
+            if (Client.getInstance().clientMode == ClientMode.JELLO) {
+                CommandManager.runRunnable(() -> {
+                    if (Client.getInstance().clientMode == ClientMode.JELLO) {
+                        mc.displayGuiScreen(new KeyboardHolder(new StringTextComponent("GuiKeybinds")));
+                    }
+                });
+            } else {
+                executor.send("Usage: .bind <module> <key/none>");
+            }
             return;
         }
 

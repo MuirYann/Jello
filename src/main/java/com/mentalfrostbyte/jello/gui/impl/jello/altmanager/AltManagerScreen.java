@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.altmanager;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.alerts.AlertComponent;
@@ -85,18 +86,18 @@ public class AltManagerScreen extends Screen {
                         "alts",
                         0,
                         114,
-                        (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21014) - 4,
-                        Minecraft.getInstance().getMainWindow().getHeight() - 119 - this.titleOffset
+                        (int) ((float) GuiManager.getScreenWidth() * this.field21014) - 4,
+                        GuiManager.getScreenHeight() - 119 - this.titleOffset
                 )
         );
         this.addToList(
                 this.altView = new ScrollableContentPanel(
                         this,
                         "altView",
-                        (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21014),
+                        (int) ((float) GuiManager.getScreenWidth() * this.field21014),
                         114,
-                        (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015) - this.titleOffset,
-                        Minecraft.getInstance().getMainWindow().getHeight() - 119 - this.titleOffset
+                        (int) ((float) GuiManager.getScreenWidth() * this.field21015) - this.titleOffset,
+                        GuiManager.getScreenHeight() - 119 - this.titleOffset
                 )
         );
         this.alts.setListening(false);
@@ -108,13 +109,13 @@ public class AltManagerScreen extends Screen {
                                 this.altView,
                                 "",
                                 (int) (
-                                        (float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015
-                                                - (float) ((int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015))
+                                        (float) GuiManager.getScreenWidth() * this.field21015
+                                                - (float) ((int) ((float) GuiManager.getScreenWidth() * this.field21015))
                                 )
                                         / 2
                                         - 10,
-                                Minecraft.getInstance().getMainWindow().getHeight() / 12,
-                                (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015),
+                                GuiManager.getScreenHeight() / 12,
+                                (int) ((float) GuiManager.getScreenWidth() * this.field21015),
                                 350,
                                 "8667ba71-b85a-4004-af54-457a9734eed7"
                         )
@@ -125,17 +126,17 @@ public class AltManagerScreen extends Screen {
                                 this.altView,
                                 "info",
                                 (int) (
-                                        (float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015
-                                                - (float) ((int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015))
+                                        (float) GuiManager.getScreenWidth() * this.field21015
+                                                - (float) ((int) ((float) GuiManager.getScreenWidth() * this.field21015))
                                 )
                                         / 2
                                         - 10,
                                 this.method13374(),
-                                (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015),
+                                (int) ((float) GuiManager.getScreenWidth() * this.field21015),
                                 500
                         )
                 );
-        Dropdown filterDropdown = new Dropdown(this, "drop", (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21014) - 220, 44, 200, 32, sortingOptions, 0);
+        Dropdown filterDropdown = new Dropdown(this, "drop", (int) ((float) GuiManager.getScreenWidth() * this.field21014) - 220, 44, 200, 32, sortingOptions, 0);
         filterDropdown.method13643(servers, 1);
         filterDropdown.method13656(2);
         this.addToList(filterDropdown);
@@ -164,7 +165,7 @@ public class AltManagerScreen extends Screen {
                 this.searchBox = new TextField(
                         this,
                         "textbox",
-                        (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21014),
+                        (int) ((float) GuiManager.getScreenWidth() * this.field21014),
                         44,
                         150,
                         32,
@@ -268,14 +269,16 @@ public class AltManagerScreen extends Screen {
     private void getLoginDialog() {
         AlertComponent header = new AlertComponent(ComponentType.HEADER, "Add Alt", 50);
         AlertComponent firstline1 = new AlertComponent(ComponentType.FIRST_LINE, "Login with your minecraft", 15);
-        AlertComponent firstline2 = new AlertComponent(ComponentType.FIRST_LINE, "account here!", 25);
+        AlertComponent firstline2 = new AlertComponent(ComponentType.FIRST_LINE, "Empty password = offline account", 25);
         AlertComponent emailInput = new AlertComponent(ComponentType.SECOND_LINE, "Email", 50);
         AlertComponent passwordInput = new AlertComponent(ComponentType.SECOND_LINE, "Password", 50);
+        AlertComponent cookieInput = new AlertComponent(ComponentType.SECOND_LINE, "Cookie", 50);
+        AlertComponent tokenInput = new AlertComponent(ComponentType.SECOND_LINE, "Token", 50);
         AlertComponent button = new AlertComponent(ComponentType.BUTTON, "Add alt", 50);
         AlertComponent button2 = new AlertComponent(ComponentType.BUTTON, "Cookie login", 50);
         AlertComponent button3 = new AlertComponent(ComponentType.BUTTON, "Web login", 50);
         AlertComponent button4 = new AlertComponent(ComponentType.BUTTON, "Token login", 50);
-        this.addToList(this.loginDialog = new Alert(this, "Add alt dialog", true, "Add Alt", header, firstline1, firstline2, emailInput, passwordInput, button, button2, button3, button4));
+        this.addToList(this.loginDialog = new Alert(this, "Add alt dialog", true, "Add Alt", header, firstline1, firstline2, emailInput, passwordInput, cookieInput, tokenInput, button, button2, button3, button4));
 
         this.loginDialog.onPress(element -> {
             if (!this.loginDialog.getInputMap().get("Email").contains(":")) {
@@ -315,10 +318,10 @@ public class AltManagerScreen extends Screen {
     public void draw(float partialTicks) {
         this.drawBackground();
         RenderUtil.method11465(
-                (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21014),
+                (int) ((float) GuiManager.getScreenWidth() * this.field21014),
                 114,
-                (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * this.field21015) - this.titleOffset,
-                Minecraft.getInstance().getMainWindow().getHeight() - 119 - this.titleOffset,
+                (int) ((float) GuiManager.getScreenWidth() * this.field21015) - this.titleOffset,
+                GuiManager.getScreenHeight() - 119 - this.titleOffset,
                 ClientColors.LIGHT_GREYISH_BLUE.getColor()
         );
         this.method13367();
@@ -341,7 +344,7 @@ public class AltManagerScreen extends Screen {
             if (!(var5 instanceof VerticalScrollBar)) {
                 for (CustomGuiScreen var7 : var5.getChildren()) {
                     if (var7 instanceof AccountUI accountUI) {
-                        if (var7.getYA() <= Minecraft.getInstance().getMainWindow().getHeight() && this.alts.getScrollBarOffset() == 0) {
+                        if (var7.getYA() <= GuiManager.getScreenHeight() && this.alts.getScrollBarOffset() == 0) {
                             if (var3 > 0.2F) {
                                 accountUI.field20805.changeDirection(Animation.Direction.FORWARDS);
                             }
@@ -455,7 +458,7 @@ public class AltManagerScreen extends Screen {
     }
 
     public int method13374() {
-        return Minecraft.getInstance().getMainWindow().getHeight() / 12 + 280 + Minecraft.getInstance().getMainWindow().getHeight() / 12;
+        return GuiManager.getScreenHeight() / 12 + 280 + GuiManager.getScreenHeight() / 12;
     }
 
 

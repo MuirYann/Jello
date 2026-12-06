@@ -7,6 +7,7 @@ import com.mentalfrostbyte.jello.gui.base.elements.impl.dropdown.Class7262;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
@@ -138,8 +139,9 @@ public class Sub extends Element {
 
    @Override
    public boolean method13114(int var1, int var2) {
-      var1 -= this.method13271();
-      var2 -= this.method13272();
-      return var1 >= -10 && var1 <= this.getWidthA() && var2 >= 0 && var2 <= this.getHeightA() + this.method13635();
+      if (!this.isWithinAncestorClips(var1, var2)) return false;
+      UiTransform.Point local = this.screenToLocal(var1, var2);
+      return local.x() >= -10 && local.x() < this.getWidthA()
+         && local.y() >= 0 && local.y() < this.getHeightA() + this.method13635();
    }
 }

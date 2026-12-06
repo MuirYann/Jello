@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.base.elements.Element;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.button.Button;
@@ -38,8 +39,8 @@ public class WaypointPanel extends Element {
         super(var1, var2, var3 - 122, var4 + 10, 244, 170, ColorHelper.field27961, "", false);
         this.field20727 = var5;
 
-        int screenWidth = Minecraft.getInstance().getMainWindow().getWidth();
-        int screenHeight = Minecraft.getInstance().getMainWindow().getHeight();
+        int screenWidth = GuiManager.getScreenWidth();
+        int screenHeight = GuiManager.getScreenHeight();
         this.xA = Math.max(6, Math.min(this.xA, screenWidth - this.widthA - 6));
         if (this.yA + this.heightA <= screenHeight - 6) {
             this.yA += 10;

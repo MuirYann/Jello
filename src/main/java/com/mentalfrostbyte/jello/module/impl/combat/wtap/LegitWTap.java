@@ -1,35 +1,45 @@
 package com.mentalfrostbyte.jello.module.impl.combat.wtap;
-import com.mentalfrostbyte.Client;
-import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
+
+import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveInput;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
-import com.mentalfrostbyte.jello.module.impl.movement.BlockFly;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.util.InputMappings;
-import net.minecraft.util.math.EntityRayTraceResult;
-import team.sdhq.eventBus.annotations.EventTarget;
-public class LegitWTap extends Module {
-    public LegitWTap() {
-        super(ModuleCategory.COMBAT, "Legit", "Increase the knockback you give to players");
-    }
-    @EventTarget
-    public void TickEvent(EventUpdate event) {
-        if (this.isEnabled()
-                && !Client.getInstance().moduleManager.getModuleByClass(BlockFly.class).isEnabled2()
-                && mc.objectMouseOver instanceof EntityRayTraceResult entityRayTrace) {
-			if (entityRayTrace.getEntity() != null) {
-                mc.gameSettings.keyBindSprint.setPressed(true);
+import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 
-                if (mc.player.swingProgressInt != 1) {
-                    if (mc.player.swingProgressInt == 0) {
-                        mc.gameSettings.keyBindForward.setPressed(
-                                InputMappings.isKeyDown(
-                                        Minecraft.getInstance().getMainWindow().getHandle(), mc.gameSettings.keyBindForward.keyCode.getKeyCode()));
-                    }
-                } else {
-                    mc.gameSettings.keyBindForward.setPressed(false);
-                }
-            }
+/** LB ModuleSuperKnockback.WTap (7be2a92). Never changes physical KeyBinding state. */
+public class LegitWTap extends Module {
+    private final WTapSequence sequence = new WTapSequence();
+
+    public LegitWTap() {
+        super(ModuleCategory.COMBAT, "Legit", "LB WTap movement sequence on attack");
+        registerSetting(new NumberSetting<>("Until Movement Block", "Input ticks before stopping movement", 0, 0, 10, 1));
+        registerSetting(new NumberSetting<>("Until Allowed Movement", "Input ticks with movement stopped", 1, 1, 10, 1));
+    }
+
+    @Override
+    public void onEnable() { reset(); }
+
+    @Override
+    public void onDisable() { reset(); }
+
+    public void reset() { sequence.reset(); }
+
+    public void tap() {
+        if (mc.player.isSprinting() && mc.player.serverSprintState) {
+            sequence.begin((int) getNumberValueBySettingName("Until Movement Block"),
+                    (int) getNumberValueBySettingName("Until Allowed Movement"));
+        }
+    }
+
+    public void onInput(EventMoveInput event) {
+        if (mc.currentScreen != null || mc.player == null || !mc.player.isAlive()
+                || event.forward == 0.0F && event.strafe == 0.0F) {
+            reset();
+            return;
+        }
+        if (sequence.blockNextInput()) {
+            event.forward = 0.0F;
+            event.strafe = 0.0F;
+            mc.player.setSprinting(false);
         }
     }
 }

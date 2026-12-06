@@ -19,6 +19,14 @@ public class AutoSprint extends Module {
 
     @EventTarget
     public void TickEvent(EventUpdate event) {
+        if (mc.player == null || mc.gameSettings == null) {
+            return;
+        }
+
+        if (this.getBooleanValueFromSettingName("NoJumpDelay")) {
+            mc.player.jumpTicks = 0;
+        }
+
         Module blockFlyModule = Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
         if (blockFlyModule instanceof BlockFly blockFly && blockFly.isEnabled2()) {
             mc.gameSettings.keyBindSprint.setPressed(false);
@@ -36,6 +44,8 @@ public class AutoSprint extends Module {
 
     @Override
     public void onDisable() {
-        mc.gameSettings.keyBindSprint.setPressed(mc.gameSettings.keyBindSprint.isKeyDown());
+        if (mc.gameSettings != null) {
+            mc.gameSettings.keyBindSprint.setPressed(mc.gameSettings.keyBindSprint.isKeyDown());
+        }
     }
 }

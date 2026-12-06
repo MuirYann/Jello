@@ -4,6 +4,7 @@ import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import net.minecraft.network.play.server.SChatPacket;
+import java.util.Locale;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 public class ChatCleaner extends Module {
@@ -23,37 +24,42 @@ public class ChatCleaner extends Module {
     }
 
     public String cleanChatMessage(String message) {
-        if (!message.startsWith("<")) {
-            message = message.replaceAll("^(.*?): ", "");
-        } else {
-            message = message.replaceAll("^(.*?)> ", "");
+        if (message == null) {
+            return "";
         }
-
-        return message.toLowerCase();
+        String body = message.startsWith("<")
+                ? message.replaceFirst("^<[^>]*>\\s*", "")
+                : message.replaceFirst("^[^:]*:\\s*", "");
+        return body.toLowerCase(Locale.ROOT);
     }
 
     public boolean isSpam(String input) {
+        if (input == null || input.isEmpty()) {
+            return false;
+        }
+
+        String normalized = input.toLowerCase(Locale.ROOT);
         String[] spamKeywords = {
-                "> ", "http://", "https://", "discord.gg", "www.", "ʳᵘˢʰᵉʳʰᵃᶜᵏ", "♿", "/ignore", "#TeamRusher",
-                "Default Message", "wwe", "future", "iknowimez", "lol get gud"
+                "> ", "http://", "https://", "discord.gg", "www.", "ʳᵘˢʰᵉʳʰᵃᶜᵏ", "♿", "/ignore", "#teamrusher",
+                "default message", "wwe", "future", "iknowimez", "lol get gud"
         };
 
         String[] spamPhrases = {
-                ": [", "] [", "!", "TPS: ", "Hey, ", "Hello, ", "Farewell, ", "Howdy, ", "Good evening, ",
-                "Good bye, ", "Bye, ", "Later, ", "See you next time, ", "See you later, ",
-                "Welcome to 2b2t.org, ", "Greetings, ", "Catch ya later, ", "Good to see you, ",
-                "Hope you had a good time, ", "Aww, it's you ", "Well, It was nice to have you here, ",
-                "Bye, Bye ", "I just "
+                ": [", "] [", "!", "tps: ", "hey, ", "hello, ", "farewell, ", "howdy, ", "good evening, ",
+                "good bye, ", "bye, ", "later, ", "see you next time, ", "see you later, ",
+                "welcome to 2b2t.org, ", "greetings, ", "catch ya later, ", "good to see you, ",
+                "hope you had a good time, ", "aww, it's you ", "well, it was nice to have you here, ",
+                "bye, bye ", "i just "
         };
 
         for (String keyword : spamKeywords) {
-            if (input.contains(keyword)) {
+            if (normalized.contains(keyword)) {
                 return true;
             }
         }
 
         for (String phrase : spamPhrases) {
-            if (input.startsWith(phrase) && input.endsWith(".")) {
+            if (normalized.startsWith(phrase) && normalized.endsWith(".")) {
                 return true;
             }
         }

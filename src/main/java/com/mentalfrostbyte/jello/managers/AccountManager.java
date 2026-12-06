@@ -7,6 +7,7 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.managers.data.Manager;
 import com.mentalfrostbyte.jello.managers.util.account.microsoft.Account;
 import com.mentalfrostbyte.jello.managers.util.account.microsoft.BanListener;
+import com.mentalfrostbyte.jello.util.client.network.microsoft.ElaraMicrosoftAuth;
 import com.mentalfrostbyte.jello.util.system.FileUtil;
 import fr.litarvan.openauth.microsoft.MicrosoftAuthenticationException;
 import net.minecraft.client.Minecraft;
@@ -35,7 +36,7 @@ public class AccountManager extends Manager {
 
     public void updateAccount(Account account) {
         for (int i = 0; i < this.accounts.size(); i++) {
-            if (this.accounts.get(i).getEmail().equals(account.getEmail())) {
+            if (this.sameIdentity(this.accounts.get(i), account)) {
                 this.accounts.set(i, account);
                 return;
             }
@@ -46,7 +47,7 @@ public class AccountManager extends Manager {
 
     public void removeAccount(Account account) {
         for (int i = 0; i < this.accounts.size(); i++) {
-            if (this.accounts.get(i).getEmail().equals(account.getEmail())) {
+            if (this.sameIdentity(this.accounts.get(i), account)) {
                 this.accounts.remove(i);
                 return;
             }
@@ -55,12 +56,26 @@ public class AccountManager extends Manager {
 
     public boolean containsAccount(Account account) {
         for (Account acc : this.accounts) {
-            if (acc.getEmail().equals(account.getEmail())) {
+            if (this.sameIdentity(acc, account)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private boolean sameIdentity(Account first, Account second) {
+        if (first == null || second == null) {
+            return false;
+        }
+        String firstUuid = first.getUUID();
+        String secondUuid = second.getUUID();
+        boolean firstHasUuid = firstUuid != null && !firstUuid.isEmpty() && !"8667ba71-b85a-4004-af54-457a9734eed7".equals(firstUuid);
+        boolean secondHasUuid = secondUuid != null && !secondUuid.isEmpty() && !"8667ba71-b85a-4004-af54-457a9734eed7".equals(secondUuid);
+        if (firstHasUuid && secondHasUuid && firstUuid.equalsIgnoreCase(secondUuid)) {
+            return true;
+        }
+        return first.getEmail() != null && first.getEmail().equalsIgnoreCase(second.getEmail());
     }
 
     public Account containsAccount() {
@@ -103,6 +118,110 @@ public class AccountManager extends Manager {
         } catch (MicrosoftAuthenticationException var5) {
             return false;
         }
+    }
+
+    public Account loginWithCookies(String rawCookie) {
+        try {
+            String code = ElaraMicrosoftAuth.codeFromCookies(normalizeCookie(rawCookie));
+            ElaraMicrosoftAuth.MicrosoftTokens tokens = ElaraMicrosoftAuth.tokensFromCode(code);
+            ElaraMicrosoftAuth.MinecraftAuth auth =
+                    ElaraMicrosoftAuth.completeXboxChain(tokens.accessToken(), tokens.refreshToken());
+            Account account = Account.refreshToken(auth);
+            if (!this.login(account)) {
+                return null;
+            }
+            this.updateAccount(account);
+            this.saveAlts();
+            return account;
+        } catch (Exception failure) {
+            Client.logger.warn("Cookie login failed: " + failure.getMessage());
+            return null;
+        }
+    }
+
+    public Account loginWithAccessToken(String token) {
+        try {
+            String clean = token == null ? "" : token.trim();
+            JsonObject profile = ElaraMicrosoftAuth.minecraftProfile(clean);
+            Account account = Account.accessToken(clean, profile);
+            if (!this.login(account)) {
+                return null;
+            }
+            this.updateAccount(account);
+            this.saveAlts();
+            return account;
+        } catch (Exception failure) {
+            Client.logger.warn("Access token login failed: " + failure.getMessage());
+            return null;
+        }
+    }
+
+    public Account loginWithRefreshToken(String token) {
+        try {
+            String clean = token == null ? "" : token.trim();
+            ElaraMicrosoftAuth.MicrosoftTokens tokens = ElaraMicrosoftAuth.refreshMicrosoft(clean);
+            ElaraMicrosoftAuth.MinecraftAuth auth =
+                    ElaraMicrosoftAuth.completeXboxChain(tokens.accessToken(), tokens.refreshToken());
+            Account account = Account.refreshToken(auth);
+            if (!this.login(account)) {
+                return null;
+            }
+            this.updateAccount(account);
+            this.saveAlts();
+            return account;
+        } catch (Exception failure) {
+            Client.logger.warn("Refresh token login failed: " + failure.getMessage());
+            return null;
+        }
+    }
+
+    public Account addOfflineAccount(String name) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty()) {
+            return null;
+        }
+        Account account = Account.offline(clean);
+        if (!this.login(account)) {
+            return null;
+        }
+        this.updateAccount(account);
+        this.saveAlts();
+        return account;
+    }
+
+    public Account refreshAccount(Account account) {
+        if (account == null) {
+            return null;
+        }
+        if (account.getAuthType() == Account.Type.OFFLINE) {
+            return account;
+        }
+        if (account.getAuthType() == Account.Type.ACCESS) {
+            return this.loginWithAccessToken(account.getToken());
+        }
+        return this.loginWithRefreshToken(account.getToken());
+    }
+
+    private static String normalizeCookie(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String cleaned = raw.trim();
+        if (cleaned.toLowerCase().startsWith("cookie:")) {
+            cleaned = cleaned.substring(7).trim();
+        }
+        StringBuilder out = new StringBuilder();
+        for (String part : cleaned.split("[;\\r\\n]+")) {
+            String item = part.trim();
+            if (item.isEmpty() || item.indexOf('=') <= 0) {
+                continue;
+            }
+            if (out.length() > 0) {
+                out.append("; ");
+            }
+            out.append(item);
+        }
+        return out.toString();
     }
 
     public void removeAccountDirectly(Account var1) {

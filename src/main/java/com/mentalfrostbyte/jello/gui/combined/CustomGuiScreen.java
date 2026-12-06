@@ -11,6 +11,9 @@ import com.mentalfrostbyte.jello.gui.impl.jello.buttons.ScrollableContentPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.TextField;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiRect;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.system.other.GsonUtil;
 import org.newdawn.slick.TrueTypeFont;
 import com.mojang.blaze3d.platform.GlStateManager;
@@ -22,6 +25,8 @@ import java.util.List;
 
 public class CustomGuiScreen implements IGuiEventListener {
     private final List<CustomGuiScreen> children = new ArrayList<>();
+    private final List<CustomGuiScreen> reorderScratch = new ArrayList<>();
+    private boolean childrenOrderDirty = true;
     private final List<IWidthSetter> field20894 = new ArrayList<>();
     private final List<CustomGuiScreen> pendingChildren = new ArrayList<>();
     private final List<CustomGuiScreen> field20918 = new ArrayList<>();
@@ -104,7 +109,11 @@ public class CustomGuiScreen implements IGuiEventListener {
     }
 
     private void reorderChildren() {
-        for (CustomGuiScreen screen : new ArrayList<CustomGuiScreen>(this.children)) {
+        if (!this.childrenOrderDirty) return;
+        this.childrenOrderDirty = false;
+        this.reorderScratch.clear();
+        this.reorderScratch.addAll(this.children);
+        for (CustomGuiScreen screen : this.reorderScratch) {
             if (screen.shouldReAddChildren()) {
                 this.children.remove(screen);
                 this.children.add(screen);
@@ -147,87 +156,146 @@ public class CustomGuiScreen implements IGuiEventListener {
 
 
     private void processPendingChildren() {
-        for (CustomGuiScreen var4 : this.field20918) {
-            this.children.remove(var4);
-            if (this.focusedChild == var4) {
-                this.focusedChild = null;
-            }
+        for (CustomGuiScreen child : this.field20918) {
+            this.children.remove(child);
+            this.pendingChildren.remove(child);
+            if (this.focusedChild == child) this.focusedChild = null;
         }
-
-        this.pendingChildren.clear();
-
+        if (!this.field20918.isEmpty() || !this.pendingChildren.isEmpty()) this.childrenOrderDirty = true;
+        this.field20918.clear();
         this.children.addAll(this.pendingChildren);
-
         this.pendingChildren.clear();
-        if (this.focusedChild != null) {
+        if (this.focusedChild != null && this.children.contains(this.focusedChild)
+                && this.children.get(this.children.size() - 1) != this.focusedChild) {
             this.children.remove(this.focusedChild);
             this.children.add(this.focusedChild);
+            this.childrenOrderDirty = true;
         }
-
         this.reorderChildren();
     }
 
-    public void updatePanelDimensions(int newHeight, int newWidth) {
-        this.widthO = newWidth;
-        this.heightO = newHeight;
-        this.field20908 = this.isVisible() && this.method13229(newHeight, newWidth);
-
-        try {
-            for (Runnable runnable : this.runOnDimensionUpdate) {
-                if (runnable != null) {
-                    runnable.run();
-                }
-            }
-        } catch (ConcurrentModificationException e) {
-            Client.getInstance().logger.info("kys concurrent modification exception go away");
+    public void updatePanelDimensions(int mouseX, int mouseY) {
+        this.widthO = mouseY;
+        this.heightO = mouseX;
+        List<Runnable> callbacks;
+        synchronized (this) {
+            callbacks = this.runOnDimensionUpdate.isEmpty() ? List.of() : new ArrayList<>(this.runOnDimensionUpdate);
+            this.runOnDimensionUpdate.clear();
         }
-
-        this.runOnDimensionUpdate.clear();
         this.field20917 = true;
-
         try {
-            for (CustomGuiScreen iconPanel : this.children) {
-                iconPanel.updatePanelDimensions(newHeight, newWidth);
+            for (Runnable callback : callbacks) callback.run();
+            this.processPendingChildren();
+            this.field20908 = this.isVisible() && this.method13229(mouseX, mouseY);
+            for (CustomGuiScreen child : this.children) child.updatePanelDimensions(mouseX, mouseY);
+            this.field20909 &= this.field20908;
+            for (IWidthSetter setter : this.method13260()) {
+                if (this.visible) setter.setWidth(this, this.getParent());
             }
-        } catch (ConcurrentModificationException e) {
-            e.printStackTrace();
+        } finally {
+            this.field20917 = false;
+            this.processPendingChildren();
         }
-
-        this.field20909 = this.field20909 & this.field20908;
-
-        for (IWidthSetter var11 : this.method13260()) {
-            if (this.visible) {
-                var11.setWidth(this, this.getParent());
-            }
-        }
-
-        this.processPendingChildren();
-        this.field20917 = false;
     }
 
     public void method13224() {
-        GL11.glTranslatef((float) (this.getXA() + this.getWidthA() / 2), (float) (this.getYA() + this.getHeightA() / 2), 0.0F);
-        GL11.glScalef(this.method13273(), this.method13275(), 0.0F);
-        GL11.glTranslatef((float) (-this.getXA() - this.getWidthA() / 2), (float) (-this.getYA() - this.getHeightA() / 2), 0.0F);
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null && context.isRendering(this)) {
+            context.setComponentTransform(this.getRenderTransform());
+            return;
+        }
+        GL11.glTranslatef(this.getXA() + this.getWidthA() * 0.5F, this.getYA() + this.getHeightA() * 0.5F, 0);
+        GL11.glScalef(this.method13273(), this.method13275(), 1);
+        GL11.glTranslatef(-this.getXA() - this.getWidthA() * 0.5F, -this.getYA() - this.getHeightA() * 0.5F, 0);
     }
 
     public void method13225() {
-        GL11.glTranslatef((float) this.method13280(), (float) this.method13282(), 0.0F);
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null && context.isRendering(this)) {
+            context.setComponentTransform(this.getRenderTransform());
+        } else {
+            GL11.glTranslatef(this.method13280(), this.method13282(), 0);
+        }
     }
 
-    public void draw(float partialTicks) {
-        this.drawChildren(partialTicks);
+    /** Draw a component through its inherited transform, clip and opacity state. */
+    public final void render(UiDrawContext context, float opacity) {
+        if (!this.isSelfVisible() || !(opacity > 0)) return;
+        boolean wasTraversing = this.field20917;
+        this.field20917 = true;
+        try (UiDrawContext.Scope ignored = context.component(this, opacity)) {
+            context.setComponentTransform(this.getRenderTransform());
+            // Inherited opacity lives in the context; the legacy parameter now carries
+            // only local visual effects, so descendants do not multiply it twice.
+            this.draw(1.0F);
+        } finally {
+            this.field20917 = wasTraversing;
+            if (!wasTraversing) this.processPendingChildren();
+        }
     }
 
-    public final void drawChildren(float partialTicks) {
+    /** Compatibility entry for screens with custom child ordering. */
+    public final void render(float opacity) {
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null) render(context, opacity);
+        else {
+            GL11.glPushMatrix();
+            try { draw(opacity); } finally { GL11.glPopMatrix(); }
+        }
+    }
+
+    protected double getVisualOffsetX() { return this.field20901; }
+    protected double getVisualOffsetY() { return this.field20902; }
+    protected UiTransform getContentTransform() { return UiTransform.IDENTITY; }
+
+    private UiTransform getRenderTransform() {
+        // Legacy draw methods use parent coordinates, whereas hit testing uses local ones.
+        return UiTransform.component(this.xA, this.yA, this.widthA, this.heightA,
+                this.field20899, this.field20900, this.getVisualOffsetX(), this.getVisualOffsetY())
+                .translate(-this.xA, -this.yA);
+    }
+
+    public UiTransform getScreenTransform() {
+        UiTransform local = UiTransform.component(this.xA, this.yA, this.widthA, this.heightA,
+                this.field20899, this.field20900, this.getVisualOffsetX(), this.getVisualOffsetY());
+        return this.parent == null ? local : this.parent.getChildrenScreenTransform().multiply(local);
+    }
+
+    public UiTransform getChildrenScreenTransform() {
+        return this.getScreenTransform().multiply(this.getContentTransform());
+    }
+
+    public UiTransform.Point screenToLocal(double x, double y) {
+        return this.getScreenTransform().inverse(x, y);
+    }
+
+    public void draw(float opacity) {
+        this.drawChildren(opacity);
+    }
+
+    public final void drawChildren(float opacity) {
         GlStateManager.enableAlphaTest();
-        GL11.glAlphaFunc(519, 0.0F);
-        GL11.glTranslatef((float) this.getXA(), (float) this.getYA(), 0.0F);
-
-        for (CustomGuiScreen child : this.children) {
-            if (child.isSelfVisible()) {
-                GL11.glPushMatrix();
-                child.draw(partialTicks);
+        GlStateManager.alphaFunc(GL11.GL_ALWAYS, 0.0F);
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null) {
+            try (UiDrawContext.Scope ignored = context.push()) {
+                context.translate(this.getXA(), this.getYA());
+                context.apply(this.getContentTransform());
+                if (!context.isClippedOut()) {
+                    for (CustomGuiScreen child : this.children) child.render(context, opacity);
+                }
+            }
+        } else {
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(this.getXA(), this.getYA(), 0);
+                UiTransform content = this.getContentTransform();
+                GL11.glMultMatrixd(new double[]{content.m00(), content.m10(), 0, 0,
+                        content.m01(), content.m11(), 0, 0, 0, 0, 1, 0, content.tx(), content.ty(), 0, 1});
+                for (CustomGuiScreen child : this.children) {
+                    if (child.isSelfVisible()) child.render(opacity);
+                }
+            } finally {
                 GL11.glPopMatrix();
             }
         }
@@ -253,6 +321,15 @@ public class CustomGuiScreen implements IGuiEventListener {
                 var5.modifierPressed(var1);
             }
         }
+    }
+
+    public void charTypedCodePoint(int codePoint) {
+        if (!Character.isValidCodePoint(codePoint)) return;
+        for (CustomGuiScreen child : this.children) {
+            boolean focusedBranch = child.isFocused() || child.method13227();
+            if ((child.isHovered() || focusedBranch) && child.isSelfVisible()) child.charTypedCodePoint(codePoint);
+        }
+        for (char unit : Character.toChars(codePoint)) this.callCharTypedListeners(unit);
     }
 
     @Override
@@ -345,10 +422,20 @@ public class CustomGuiScreen implements IGuiEventListener {
         }
     }
 
-    public boolean method13114(int var1, int var2) {
-        var1 -= this.method13271();
-        var2 -= this.method13272();
-        return var1 >= 0 && var1 <= this.widthA && var2 >= 0 && var2 <= this.heightA;
+    public boolean method13114(int mouseX, int mouseY) {
+        UiTransform.Point local = this.screenToLocal(mouseX, mouseY);
+        return new UiRect(0, 0, this.widthA, this.heightA).contains(local.x(), local.y())
+                && this.isWithinAncestorClips(mouseX, mouseY);
+    }
+
+    protected boolean isWithinAncestorClips(int mouseX, int mouseY) {
+        for (CustomGuiScreen ancestor = this.parent; ancestor != null; ancestor = ancestor.parent) {
+            if (ancestor instanceof ScrollableContentPanel panel && panel.isScissor()) {
+                UiTransform.Point clipped = ancestor.screenToLocal(mouseX, mouseY);
+                if (!new UiRect(0, 0, ancestor.widthA, ancestor.heightA).contains(clipped.x(), clipped.y())) return false;
+            }
+        }
+        return true;
     }
 
     public boolean method13228(int var1, int var2, boolean var3) {
@@ -393,6 +480,7 @@ public class CustomGuiScreen implements IGuiEventListener {
             }
 
             var1.setParent(this);
+            this.childrenOrderDirty = true;
             if (this.field20917) {
                 this.pendingChildren.add(var1);
             } else {
@@ -454,6 +542,7 @@ public class CustomGuiScreen implements IGuiEventListener {
     }
 
     public void removeChildren(CustomGuiScreen guiIn) {
+        this.childrenOrderDirty = true;
         this.children.remove(guiIn);
         if (this.focusedChild != null && this.focusedChild.equals(guiIn)) {
             this.focusedChild = null;
@@ -490,6 +579,7 @@ public class CustomGuiScreen implements IGuiEventListener {
         this.setFocused(true);
         if (this.parent != null) {
             this.parent.focusedChild = this;
+            this.parent.childrenOrderDirty = true;
             this.parent.method13242();
         }
     }
@@ -775,6 +865,7 @@ public class CustomGuiScreen implements IGuiEventListener {
     }
 
     public void setReAddChildren(boolean reAddChildren) {
+        if (this.reAddChildren != reAddChildren && this.parent != null) this.parent.childrenOrderDirty = true;
         this.reAddChildren = reAddChildren;
     }
 
@@ -783,6 +874,7 @@ public class CustomGuiScreen implements IGuiEventListener {
     }
 
     public void method13294(boolean var1) {
+        if (this.field20907 != var1 && this.parent != null) this.parent.childrenOrderDirty = true;
         this.field20907 = var1;
     }
 

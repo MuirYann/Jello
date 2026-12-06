@@ -42,6 +42,7 @@ public class PathFinder {
    public void method32446(int var1, int var2) {
       this.field40286.clear();
       this.field40288.clear();
+       this.field40287.clear();
       ArrayList var5 = new ArrayList();
       var5.add(this.field40284);
       this.field40288.add(new Path(this.field40284, null, var5, this.field40284.method29881(this.field40285), 0.0, 0.0));
@@ -80,7 +81,7 @@ public class PathFinder {
          }
       }
 
-      if (this.field40290) {
+      if (this.field40290 && this.field40286.isEmpty() && !this.field40287.isEmpty()) {
          Collections.sort(this.field40287, new Class3604(this));
          this.field40286 = this.field40287.get(0).method30356();
       }

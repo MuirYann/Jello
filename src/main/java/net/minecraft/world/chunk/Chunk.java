@@ -53,6 +53,7 @@ import net.minecraft.world.gen.feature.structure.StructureStart;
 import net.minecraft.world.lighting.WorldLightManager;
 import net.minecraft.world.server.ChunkHolder;
 import net.minecraft.world.server.ServerWorld;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -61,7 +62,7 @@ public class Chunk implements IChunk
     private static final Logger LOGGER = LogManager.getLogger();
     @Nullable
     public static final ChunkSection EMPTY_SECTION = null;
-    private final ChunkSection[] sections = new ChunkSection[16];
+    private final ChunkSection[] sections = new ChunkSection[WorldHeightHelper.getSectionCount()];
     private BiomeContainer blockBiomeArray;
     private final Map<BlockPos, CompoundNBT> deferredTileEntities = Maps.newHashMap();
     public boolean loaded;
@@ -72,7 +73,7 @@ public class Chunk implements IChunk
     private final ClassInheritanceMultiMap<Entity>[] entityLists;
     private final Map < Structure<?>, StructureStart<? >> structureStarts = Maps.newHashMap();
     private final Map < Structure<?>, LongSet > structureReferences = Maps.newHashMap();
-    private final ShortList[] packedBlockPositions = new ShortList[16];
+    private final ShortList[] packedBlockPositions = new ShortList[WorldHeightHelper.getSectionCount()];
     private ITickList<Block> blocksToBeTicked;
     private ITickList<Fluid> fluidsToBeTicked;
     private boolean hasEntities;
@@ -95,7 +96,7 @@ public class Chunk implements IChunk
 
     public Chunk(World worldIn, ChunkPos chunkPosIn, BiomeContainer biomeContainerIn, UpgradeData upgradeDataIn, ITickList<Block> tickBlocksIn, ITickList<Fluid> tickFluidsIn, long inhabitedTimeIn, @Nullable ChunkSection[] sectionsIn, @Nullable Consumer<Chunk> postLoadConsumerIn)
     {
-        this.entityLists = new ClassInheritanceMultiMap[16];
+        this.entityLists = new ClassInheritanceMultiMap[WorldHeightHelper.getSectionCount()];
         this.world = worldIn;
         this.pos = chunkPosIn;
         this.upgradeData = upgradeDataIn;
@@ -124,6 +125,10 @@ public class Chunk implements IChunk
             if (this.sections.length == sectionsIn.length)
             {
                 System.arraycopy(sectionsIn, 0, this.sections, 0, this.sections.length);
+            }
+            else if (sectionsIn.length == 16)
+            {
+                System.arraycopy(sectionsIn, 0, this.sections, WorldHeightHelper.getSectionOffset(), 16);
             }
             else
             {
@@ -218,9 +223,9 @@ public class Chunk implements IChunk
         {
             try
             {
-                if (j >= 0 && j >> 4 < this.sections.length)
+                if (!WorldHeightHelper.isYOutOfBounds(j))
                 {
-                    ChunkSection chunksection = this.sections[j >> 4];
+                    ChunkSection chunksection = this.sections[WorldHeightHelper.blockYToSectionIndex(j)];
 
                     if (!ChunkSection.isEmpty(chunksection))
                     {
@@ -252,9 +257,9 @@ public class Chunk implements IChunk
     {
         try
         {
-            if (by >= 0 && by >> 4 < this.sections.length)
+            if (!WorldHeightHelper.isYOutOfBounds(by))
             {
-                ChunkSection chunksection = this.sections[by >> 4];
+                ChunkSection chunksection = this.sections[WorldHeightHelper.blockYToSectionIndex(by)];
 
                 if (!ChunkSection.isEmpty(chunksection))
                 {
@@ -281,8 +286,11 @@ public class Chunk implements IChunk
     {
         int i = pos.getX() & 15;
         int j = pos.getY();
+        if (WorldHeightHelper.isYOutOfBounds(j))
+            return null;
         int k = pos.getZ() & 15;
-        ChunkSection chunksection = this.sections[j >> 4];
+        int sectionIndex = WorldHeightHelper.blockYToSectionIndex(j);
+        ChunkSection chunksection = this.sections[sectionIndex];
 
         if (chunksection == EMPTY_SECTION)
         {
@@ -291,8 +299,8 @@ public class Chunk implements IChunk
                 return null;
             }
 
-            chunksection = new ChunkSection(j >> 4 << 4);
-            this.sections[j >> 4] = chunksection;
+            chunksection = new ChunkSection(WorldHeightHelper.sectionToBlockY(sectionIndex));
+            this.sections[sectionIndex] = chunksection;
         }
 
         boolean flag = chunksection.isEmpty();
@@ -391,21 +399,28 @@ public class Chunk implements IChunk
 
         int k = MathHelper.floor(entityIn.getPosY() / 16.0D);
 
-        if (k < 0)
+        if (k < WorldHeightHelper.getMinSection())
         {
-            k = 0;
+            k = WorldHeightHelper.getMinSection();
         }
 
-        if (k >= this.entityLists.length)
+        int sectionIndex = WorldHeightHelper.sectionToIndex(k);
+
+        if (sectionIndex >= this.entityLists.length)
         {
-            k = this.entityLists.length - 1;
+            sectionIndex = this.entityLists.length - 1;
+        }
+
+        if (sectionIndex < 0)
+        {
+            sectionIndex = 0;
         }
 
         entityIn.addedToChunk = true;
         entityIn.chunkCoordX = this.pos.x;
         entityIn.chunkCoordY = k;
         entityIn.chunkCoordZ = this.pos.z;
-        this.entityLists[k].add(entityIn);
+        this.entityLists[sectionIndex].add(entityIn);
     }
 
     public void setHeightmap(Heightmap.Type type, long[] data)
@@ -426,22 +441,24 @@ public class Chunk implements IChunk
      */
     public void removeEntityAtIndex(Entity entityIn, int index)
     {
-        if (index < 0)
+        int sectionIndex = WorldHeightHelper.sectionToIndex(index);
+
+        if (sectionIndex < 0)
         {
-            index = 0;
+            sectionIndex = 0;
         }
 
-        if (index >= this.entityLists.length)
+        if (sectionIndex >= this.entityLists.length)
         {
-            index = this.entityLists.length - 1;
+            sectionIndex = this.entityLists.length - 1;
         }
 
-        this.entityLists[index].remove(entityIn);
+        this.entityLists[sectionIndex].remove(entityIn);
     }
 
     public int getTopBlockY(Heightmap.Type heightmapType, int x, int z)
     {
-        return Math.max(this.heightMap.get(heightmapType).getHeight(x & 15, z & 15) - 1, -64); // Allow negative Y (I hope i am doing this right)
+        return Math.max(this.heightMap.get(heightmapType).getHeight(x & 15, z & 15) - 1, WorldHeightHelper.getMinY());
     }
 
     @Nullable
@@ -587,6 +604,8 @@ public class Chunk implements IChunk
     {
         int i = MathHelper.floor((aabb.minY - 2.0D) / 16.0D);
         int j = MathHelper.floor((aabb.maxY + 2.0D) / 16.0D);
+        i = WorldHeightHelper.sectionToIndex(i);
+        j = WorldHeightHelper.sectionToIndex(j);
         i = MathHelper.clamp(i, 0, this.entityLists.length - 1);
         j = MathHelper.clamp(j, 0, this.entityLists.length - 1);
 
@@ -626,6 +645,8 @@ public class Chunk implements IChunk
     {
         int i = MathHelper.floor((aabb.minY - 2.0D) / 16.0D);
         int j = MathHelper.floor((aabb.maxY + 2.0D) / 16.0D);
+        i = WorldHeightHelper.sectionToIndex(i);
+        j = WorldHeightHelper.sectionToIndex(j);
         i = MathHelper.clamp(i, 0, this.entityLists.length - 1);
         j = MathHelper.clamp(j, 0, this.entityLists.length - 1);
 
@@ -645,6 +666,8 @@ public class Chunk implements IChunk
     {
         int i = MathHelper.floor((aabb.minY - 2.0D) / 16.0D);
         int j = MathHelper.floor((aabb.maxY + 2.0D) / 16.0D);
+        i = WorldHeightHelper.sectionToIndex(i);
+        j = WorldHeightHelper.sectionToIndex(j);
         i = MathHelper.clamp(i, 0, this.entityLists.length - 1);
         j = MathHelper.clamp(j, 0, this.entityLists.length - 1);
 
@@ -676,12 +699,19 @@ public class Chunk implements IChunk
     public void read(@Nullable BiomeContainer biomeContainerIn, PacketBuffer packetBufferIn, CompoundNBT nbtIn, int availableSections)
     {
         boolean flag = biomeContainerIn != null;
+        // ViaBackwards still emits the native 1.16.4 section mask (bits 0..15)
+        // after translating a modern chunk.  The extended client stores those
+        // sections at their real Y positions (0..15 -> indices 4..19).
+        int sectionMask = WorldHeightHelper.isExtendedHeight()
+                ? availableSections << WorldHeightHelper.getSectionOffset() : availableSections;
         Predicate<BlockPos> predicate = flag ? (pos) ->
         {
             return true;
         } : (pos) ->
         {
-            return (availableSections & 1 << (pos.getY() >> 4)) != 0;
+            int sectionIndex = WorldHeightHelper.blockYToSectionIndex(pos.getY());
+            return sectionIndex >= 0 && sectionIndex < this.sections.length
+                    && (sectionMask & (1 << sectionIndex)) != 0;
         };
         Sets.newHashSet(this.tileEntities.keySet()).stream().filter(predicate).forEach(this.world::removeTileEntity);
 
@@ -689,7 +719,7 @@ public class Chunk implements IChunk
         {
             ChunkSection chunksection = this.sections[i];
 
-            if ((availableSections & 1 << i) == 0)
+            if ((sectionMask & 1 << i) == 0)
             {
                 if (flag && chunksection != EMPTY_SECTION)
                 {
@@ -700,7 +730,7 @@ public class Chunk implements IChunk
             {
                 if (chunksection == EMPTY_SECTION)
                 {
-                    chunksection = new ChunkSection(i << 4);
+                    chunksection = new ChunkSection(WorldHeightHelper.sectionToBlockY(i));
                     this.sections[i] = chunksection;
                 }
 
@@ -721,6 +751,11 @@ public class Chunk implements IChunk
             {
                 this.setHeightmap(heightmap$type, nbtIn.getLongArray(s));
             }
+        }
+
+        if (WorldHeightHelper.isExtendedHeight())
+        {
+            Heightmap.updateChunkHeightmaps(this, java.util.EnumSet.copyOf(this.heightMap.keySet()));
         }
 
         for (TileEntity tileentity : this.tileEntities.values())

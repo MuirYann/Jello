@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -88,9 +89,36 @@ public class AutoTrap extends Module {
         instance = this;
     }
 
+    @Override
+    public void onDisable() {
+        resetState();
+    }
+
+    @EventTarget
+    public void onWorldChange(EventLoadWorld event) {
+        resetState();
+    }
+
+    private void resetState() {
+        target = null;
+        trapList.clear();
+        placeList.clear();
+        planned.clear();
+        lastTrapPos = null;
+        progress = 0;
+        timer.reset();
+    }
+
     @EventTarget
     public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) {
+            return;
+        }
         if (mc.player == null || mc.world == null) {
+            resetState();
+            return;
+        }
+        if (mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator() || mc.player.isCreative()) {
             return;
         }
         trapList.clear();
@@ -114,7 +142,7 @@ public class AutoTrap extends Module {
         }
 
         if (!multi.getCurrentValue()) {
-            target = CombatUtil.getClosestEnemy((float) range.getCurrentValue());
+            target = findTarget();
             if (target == null) {
                 if (autoDisable.getCurrentValue()) {
                     this.setEnabled(false);
@@ -125,6 +153,9 @@ public class AutoTrap extends Module {
         } else {
             boolean found = false;
             for (PlayerEntity player : CombatUtil.getEnemies((float) range.getCurrentValue())) {
+                if (!isTrapTarget(player)) {
+                    continue;
+                }
                 found = true;
                 target = player;
                 doTrap(new BlockPos(player.getPosX(), player.getPosY(), player.getPosZ()));
@@ -136,6 +167,21 @@ public class AutoTrap extends Module {
                 target = null;
             }
         }
+    }
+
+    private PlayerEntity findTarget() {
+        PlayerEntity best = null;
+        for (PlayerEntity player : CombatUtil.getEnemies((float) range.getCurrentValue())) {
+            if (isTrapTarget(player) && (best == null || mc.player.getDistanceSq(player) < mc.player.getDistanceSq(best))) {
+                best = player;
+            }
+        }
+        return best;
+    }
+
+    private boolean isTrapTarget(PlayerEntity player) {
+        return player != null && player.isAlive() && !player.isSpectator() && !player.isCreative()
+                && CombatUtil.isValid(player, range.getCurrentValue());
     }
 
 
@@ -163,12 +209,21 @@ public class AutoTrap extends Module {
     }
 
     private void doTrap(BlockPos pos) {
-        if (pos == null || trapList.contains(pos)) {
+        if (pos == null) {
             return;
         }
         if (lastTrapPos == null || !lastTrapPos.equals(pos)) {
             planned.clear();
-            lastTrapPos = pos;
+            lastTrapPos = pos.toImmutable();
+        }
+        doTrapRecursive(pos, lastTrapPos, 0);
+    }
+
+    private void doTrapRecursive(BlockPos pos, BlockPos root, int depth) {
+        if (pos == null || depth > 1 || trapList.contains(pos) || trapList.size() >= 9
+                || Math.abs(pos.getX() - root.getX()) > 1 || Math.abs(pos.getZ() - root.getZ()) > 1
+                || progress >= (int) (float) blocksPer.getCurrentValue()) {
+            return;
         }
         trapList.add(pos);
 
@@ -219,76 +274,119 @@ public class AutoTrap extends Module {
             for (int x : new int[]{1, 0, -1}) {
                 for (int z : new int[]{1, 0, -1}) {
                     BlockPos neighbour = pos.add(x, 0, z);
-                    if (crystalHere(neighbour) || PacketMine.instance.isMining(neighbour)) {
-                        doTrap(neighbour);
+                    if (crystalHere(neighbour) || isMining(neighbour)) {
+                        doTrapRecursive(neighbour, root, depth + 1);
                     }
                 }
             }
         }
     }
 
-    private void tryPlace(BlockPos targetPos) {
-        if (targetPos == null || placeList.contains(targetPos)) {
-            return;
+    private boolean tryPlace(BlockPos targetPos) {
+        if (targetPos == null || placeList.contains(targetPos)
+                || lastTrapPos != null && (Math.abs(targetPos.getX() - lastTrapPos.getX()) > 1
+                || Math.abs(targetPos.getZ() - lastTrapPos.getZ()) > 1)) {
+            return false;
         }
         if (!planned.contains(targetPos)) {
             planned.add(targetPos);
         }
         if (progress >= (int) (float) blocksPer.getCurrentValue()) {
-            return;
+            return false;
+        }
+        if (!BlockPlace.canReplace(targetPos) || BlockPlace.hasEntity(targetPos, true)) {
+            return false;
         }
 
-        BlockPos pos = targetPos;
-        if (!BlockPlace.canPlace(pos, 6.0D, breakCrystal.getCurrentValue())) {
-            BlockPos helperPos = getHelper(pos);
-            if (helperPos == null || placeList.contains(helperPos)) {
-                return;
+        if (breakCrystal.getCurrentValue() && crystalHere(targetPos)) {
+            CombatUtil.attackCrystal(targetPos, rotate.getCurrentValue(), usingPause.getCurrentValue());
+            if (crystalHere(targetPos)) {
+                return false;
             }
-            pos = helperPos;
         }
 
-        double distance = mc.player.getEyePosition(1.0F).distanceTo(BlockPlace.center(pos));
-        if (distance > placeRange.getCurrentValue()) {
-            return;
-        }
-        int slot = InventorySwitch.findBlock(Blocks.OBSIDIAN);
-        if (slot == -1) {
-            return;
-        }
-
-        placeList.add(pos);
-        if (breakCrystal.getCurrentValue()) {
-            CombatUtil.attackCrystal(pos, rotate.getCurrentValue(), usingPause.getCurrentValue());
-        }
-
-        int old = mc.player.inventory.currentItem;
-        boolean swapped = slot != old;
-        if (swapped) {
-            InventorySwitch.switchToSlot(slot);
-        }
-        BlockPlace.place(pos, rotate.getCurrentValue());
-        if (swapped) {
-            InventorySwitch.switchToSlot(old);
+        BlockPos placementPos = targetPos;
+        if (!placeObsidian(placementPos)) {
+            BlockPos helperPos = getHelper(targetPos);
+            if (helperPos == null || placeList.contains(helperPos)) {
+                return false;
+            }
+            placementPos = helperPos;
+            if (breakCrystal.getCurrentValue() && crystalHere(placementPos)) {
+                CombatUtil.attackCrystal(placementPos, rotate.getCurrentValue(), usingPause.getCurrentValue());
+                if (crystalHere(placementPos)) {
+                    return false;
+                }
+            }
+            if (!BlockPlace.canReplace(placementPos) || BlockPlace.hasEntity(placementPos, false)
+                    || !placeObsidian(placementPos)) {
+                return false;
+            }
         }
 
+        placeList.add(targetPos);
+        placeList.add(placementPos);
         progress++;
         timer.reset();
+        return true;
     }
 
+    private boolean placeObsidian(BlockPos pos) {
+        int slot = InventorySwitch.findBlock(Blocks.OBSIDIAN);
+        if (slot >= 0) {
+            int old = mc.player.inventory.currentItem;
+            boolean swapped = slot != old;
+            if (swapped) {
+                InventorySwitch.switchToSlot(slot);
+            }
+            try {
+                return InventorySwitch.isHolding(Blocks.OBSIDIAN.asItem())
+                        && BlockPlace.tryPlace(pos, rotate.getCurrentValue(), placeRange.getCurrentValue(), false);
+            } finally {
+                if (swapped) {
+                    InventorySwitch.switchToSlot(old);
+                }
+            }
+        }
+
+        int container = InventorySwitch.findBlockContainerSlot(Blocks.OBSIDIAN);
+        if (container < 9 || container > 44 || !InventorySwitch.canSwapInventory() || InventorySwitch.isSwapPending()) {
+            return false;
+        }
+        int hotbar = mc.player.inventory.currentItem;
+        InventorySwitch.silentSwap(container, hotbar);
+        if (!InventorySwitch.isSwapPending() || !InventorySwitch.isHolding(Blocks.OBSIDIAN.asItem())) {
+            if (InventorySwitch.isSwapPending()) {
+                InventorySwitch.swapBack();
+            }
+            return false;
+        }
+        try {
+            return BlockPlace.tryPlace(pos, rotate.getCurrentValue(), placeRange.getCurrentValue(), false);
+        } finally {
+            InventorySwitch.swapBack();
+        }
+    }
 
     private BlockPos getHelper(BlockPos pos) {
         if (!helper.getCurrentValue()) {
             return null;
         }
         for (Direction direction : Direction.values()) {
-            if (PacketMine.instance.isMining(pos.offset(direction))) {
+            BlockPos neighbour = pos.offset(direction);
+            if (isMining(neighbour) || !BlockPlace.canReplace(neighbour)
+                    || BlockPlace.hasEntity(neighbour, false)) {
                 continue;
             }
-            if (BlockPlace.canPlace(pos.offset(direction), (float) placeRange.getCurrentValue(), breakCrystal.getCurrentValue())) {
-                return pos.offset(direction);
+            if (BlockPlace.getPlaceSide(neighbour, placeRange.getCurrentValue()) != null) {
+                return neighbour;
             }
         }
         return null;
+    }
+
+    private boolean isMining(BlockPos pos) {
+        return PacketMine.instance != null && PacketMine.instance.isMining(pos);
     }
 
     private boolean crystalHere(BlockPos pos) {

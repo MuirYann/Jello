@@ -1,6 +1,7 @@
 package net.minecraft.world;
 
 import com.google.common.collect.Lists;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import com.mojang.serialization.Codec;
 import java.io.IOException;
 import java.util.Collection;
@@ -177,7 +178,7 @@ public abstract class World implements IWorld, AutoCloseable
 
     public static boolean isYOutOfBounds(int y)
     {
-        return y < 0 || y >= 256;
+        return WorldHeightHelper.isYOutOfBounds(y);
     }
 
     public Chunk getChunkAt(BlockPos pos)
@@ -291,6 +292,12 @@ public abstract class World implements IWorld, AutoCloseable
 
     public void onBlockStateChange(BlockPos pos, BlockState blockStateIn, BlockState newState)
     {
+        if (this.isRemote && blockStateIn != newState)
+        {
+            // Client-only: hand the mutation to the rain surface cache before the next frame draws.
+            com.mentalfrostbyte.jello.module.impl.render.rain.RainBlockWatcher.blockChanged(
+                    pos.getX(), pos.getY(), pos.getZ());
+        }
     }
 
     public boolean removeBlock(BlockPos pos, boolean isMoving)
@@ -422,11 +429,11 @@ public abstract class World implements IWorld, AutoCloseable
         if (x >= -30000000 && z >= -30000000 && x < 30000000 && z < 30000000) {
             if (this.chunkExists(x >> 4, z >> 4)) {
                 i = this.getChunk(x >> 4, z >> 4).getTopBlockY(heightmapType, x & 15, z & 15) + 1;
-                if (i < -64) { // Allow negative Y values (trust)
-                    i = -64;
+                if (i < WorldHeightHelper.getMinY()) {
+                    i = WorldHeightHelper.getMinY();
                 }
             } else {
-                i = -64; // trying to do 1.17+
+                i = WorldHeightHelper.getMinY();
             }
         } else {
             i = this.getSeaLevel() + 1;

@@ -4,6 +4,7 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderGUI;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import com.mentalfrostbyte.jello.module.Module;
@@ -70,17 +71,16 @@ import java.util.*;
 
         int listBottomPixels = this.getActiveModsBottomPixels();
         int targetTop = (listBottomPixels + 4) / guiScale;
-
         Module scoreboard = Client.getInstance().moduleManager.getModuleByClass(ScoreboardHUD.class);
         boolean hideTitle = scoreboard instanceof ScoreboardHUD
                 && scoreboard.getBooleanValueFromSettingName("Hide Title");
 
         int scoreboardHeight = rows * 9 + (hideTitle ? 0 : 10);
-        int vanillaBottom = mc.getMainWindow().getScaledHeight() / 2 + rows * 9 / 3;
+        int vanillaBottom = GuiManager.getHudScaledHeight() / 2 + rows * 9 / 3;
         int vanillaTop = vanillaBottom - scoreboardHeight;
 
         int desired = targetTop - vanillaTop;
-        int maxOffset = mc.getMainWindow().getScaledHeight() - 2 - vanillaBottom;
+        int maxOffset = GuiManager.getHudScaledHeight() - 2 - vanillaBottom;
         return Math.min(desired, maxOffset);
     }
 
@@ -239,7 +239,7 @@ import java.util.*;
             if (!Minecraft.getInstance().gameSettings.hideGUI) {
                 int margin = 10;
                 float scale = 1;
-                int screenWidth = Minecraft.getInstance().getMainWindow().getWidth();
+                int screenWidth = GuiManager.getHudWidth();
                 int screenHeight = margin - 4;
 
                 if (this.font == ResourceRegistry.JelloLightFont14) {

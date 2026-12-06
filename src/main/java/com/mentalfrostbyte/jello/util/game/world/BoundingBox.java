@@ -33,9 +33,9 @@ public class BoundingBox {
                 this.minX - amount,
                 this.minY - amount,
                 this.minZ - amount,
-                this.maxX + amount * 2.0,
-                this.maxY + amount * 2.0,
-                this.maxZ + amount * 2.0
+                this.maxX + amount,
+                this.maxY + amount,
+                this.maxZ + amount
         );
     }
 }

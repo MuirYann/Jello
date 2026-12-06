@@ -1,41 +1,11 @@
 package com.mentalfrostbyte.jello.module.impl.combat.criticals;
 
-import com.mentalfrostbyte.jello.event.impl.player.movement.EventStep;
-import com.mentalfrostbyte.jello.event.impl.player.movement.EventJump;
-import com.mentalfrostbyte.jello.module.Module;
-import com.mentalfrostbyte.jello.module.data.ModuleCategory;
-
-
-
-import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
-import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
-import net.minecraft.network.play.client.CPlayerPacket;
-import team.sdhq.eventBus.annotations.EventTarget;
 
-public class MinisCriticals extends Module {
+/** Old config name retained as LB Low/BlocksMC/Vanilla packet presets; no global jump/step hooks. */
+public class MinisCriticals extends PacketCriticals {
     public MinisCriticals() {
-        super(ModuleCategory.COMBAT, "Minis", "Minis criticals");
-        this.registerSetting(new ModeSetting("Mode", "Mode", 0, "Basic", "Hypixel", "Cubecraft"));
-        this.registerSetting(new BooleanSetting("Avoid Fall Damage", "Avoid fall damages", false));
-    }
-
-    @EventTarget
-    public void onJump(EventJump event) {
-        if (this.isEnabled()) {
-            if (KillAura.isActive) {
-                mc.getConnection()
-                        .sendPacket(new CPlayerPacket.PositionPacket(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ(), true));
-            }
-        }
-    }
-
-    @EventTarget
-    public void onStep(EventStep event) {
-        if (this.isEnabled()) {
-            if (KillAura.isActive) {
-                event.cancelled = true;
-            }
-        }
+        super("Minis", "Compatibility presets for LB packet criticals", "Basic", "Hypixel", "Cubecraft");
+        registerSetting(new BooleanSetting("Avoid Fall Damage", "Compatibility key; packet presets do not change real landing flags", false));
     }
 }

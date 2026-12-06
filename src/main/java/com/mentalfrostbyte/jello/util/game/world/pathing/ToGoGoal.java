@@ -16,7 +16,7 @@ public final class ToGoGoal {
     }
 
     public static BlockPos bestLanding(BlockPos goal) {
-        if (goal == null || mc.world == null) {
+        if (goal == null || mc.world == null || !ToGoPathfinder.isLoaded(goal)) {
             return goal;
         }
 
@@ -44,13 +44,7 @@ public final class ToGoGoal {
         if (player == null || goal == null) {
             return false;
         }
-        BlockPos landing = bestLanding(goal);
-        int dx = Math.abs(player.getX() - landing.getX());
-        int dz = Math.abs(player.getZ() - landing.getZ());
-        int dy = Math.abs(player.getY() - landing.getY());
-
-
-        return dx <= 1 && dz <= 1 && dy <= 2;
+        return player.equals(goal) && isWalkable(goal);
     }
 
     public static boolean reachedHorizontal(BlockPos player, BlockPos goal) {
@@ -62,17 +56,6 @@ public final class ToGoGoal {
     }
 
     private static boolean isWalkable(BlockPos pos) {
-        if (mc.world == null) {
-            return false;
-        }
-        BlockState feet = mc.world.getBlockState(pos);
-        BlockState head = mc.world.getBlockState(pos.up());
-        BlockState below = mc.world.getBlockState(pos.down());
-        return feet.getMaterial().isReplaceable()
-                && !feet.getMaterial().isLiquid()
-                && head.getMaterial().isReplaceable()
-                && !head.getMaterial().isLiquid()
-                && below.getMaterial().isSolid()
-                && !below.getMaterial().isLiquid();
+        return ToGoPathfinder.isSafeFooting(pos);
     }
 }

@@ -9,6 +9,12 @@ import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.RenderShapeMo
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.SigmaFont;
+import com.mentalfrostbyte.jello.util.client.render.text.TextLayout;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiColors;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiImageRenderer;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiPrimitives;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiRect;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.MinecraftUtil;
@@ -25,11 +31,9 @@ import net.minecraft.client.renderer.RenderHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.client.shader.Framebuffer;
 import net.minecraft.client.util.InputMappings;
 import net.minecraft.item.ItemStack;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.EXTFramebufferObject;
 import org.lwjgl.opengl.GL11;
 import org.newdawn.slick.Color;
 import org.newdawn.slick.TrueTypeFont;
@@ -48,19 +52,27 @@ public class RenderUtil implements MinecraftUtil {
     public static boolean stencilOpInProgress = false;
 
     private static final Stack<IntBuffer> buffer = new Stack<>();
+    // These helpers run on the render thread; both corners share one matrix snapshot.
+    private static final FloatBuffer blurProjection = BufferUtils.createFloatBuffer(16);
+    private static final FloatBuffer blurModelview = BufferUtils.createFloatBuffer(16);
+    private static final BlurRegion sampledBlurRegion = new BlurRegion();
     public static boolean field18461 = false;
+    private static int rawImageTexture;
 
     public static void clearScissor() {
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null) { context.clearClips(); return; }
         buffer.clear();
         GL11.glDisable(GL_SCISSOR_TEST);
     }
 
     public static void restoreScissor() {
-        if (buffer.isEmpty()) {
-            GL11.glDisable(GL_SCISSOR_TEST);
-        } else {
-            IntBuffer var2 = buffer.pop();
-            GL11.glScissor(var2.get(0), var2.get(1), var2.get(2), var2.get(3));
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null) { context.popClip(); return; }
+        if (buffer.isEmpty()) GL11.glDisable(GL_SCISSOR_TEST);
+        else {
+            IntBuffer previous = buffer.pop();
+            GL11.glScissor(previous.get(0), previous.get(1), previous.get(2), previous.get(3));
         }
     }
 
@@ -99,6 +111,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void renderWireframeBox(BoundingBox boxIn, float width, int color) {
+        color = UiDrawContext.applyOpacity(color);
         if (boxIn != null) {
             float var5 = (float) (color >> 24 & 0xFF) / 255.0F;
             float var6 = (float) (color >> 16 & 0xFF) / 255.0F;
@@ -182,11 +195,13 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     private static void setColor(int color) {
+        color = UiDrawContext.applyOpacity(color);
         GL11.glColor4f((float) (color >> 16 & 0xFF) / 255.0F, (float) (color >> 8 & 0xFF) / 255.0F,
                 (float) (color & 0xFF) / 255.0F, (float) (color >> 24 & 0xFF) / 255.0F);
     }
 
     public static void fillQuadXZ(double x0, double y, double z0, double x1, double z1, int color) {
+        color = UiDrawContext.applyOpacity(color);
         float a = (float) (color >> 24 & 0xFF) / 255.0F;
         float r = (float) (color >> 16 & 0xFF) / 255.0F;
         float g = (float) (color >> 8 & 0xFF) / 255.0F;
@@ -207,8 +222,8 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void beginStencilWrite() {
+        stencilOpInProgress = true;
         GL11.glPushMatrix();
-        resetDepthBuffer();
         GL11.glEnable(2960);
         GL11.glColorMask(false, false, false, false);
         GL11.glDepthMask(false);
@@ -219,6 +234,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void configureStencilTest(RenderShapeMode var0) {
+        stencilOpInProgress = false;
         GL11.glColorMask(true, true, true, true);
         GL11.glDepthMask(true);
         GL11.glStencilMask(0);
@@ -226,6 +242,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void endStencilWrite() {
+        stencilOpInProgress = false;
         GL11.glStencilMask(-1);
         GL11.glDisable(2960);
         GL11.glPopMatrix();
@@ -273,6 +290,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void render3DColoredBox(BoundingBox boxIn, int color) {
+        color = UiDrawContext.applyOpacity(color);
         if (boxIn != null) {
             float var4 = (float) (color >> 24 & 0xFF) / 255.0F;
             float var5 = (float) (color >> 16 & 0xFF) / 255.0F;
@@ -282,7 +300,7 @@ public class RenderUtil implements MinecraftUtil {
             GL11.glEnable(3042);
             GL11.glDisable(3553);
             GL11.glDisable(2896);
-            GL11.glLineWidth(1.8F * GuiManager.scaleFactor);
+            GL11.glLineWidth(1.8F * GuiManager.getRenderScaleFactor());
             GL11.glBlendFunc(770, 771);
             GL11.glEnable(2848);
             GL11.glBegin(7);
@@ -381,32 +399,16 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static float[] projectToPixels(float x, float y) {
-        float[] projection = new float[16];
-        float[] modelview = new float[16];
-        FloatBuffer projectionBuffer = BufferUtils.createFloatBuffer(16);
-        FloatBuffer modelviewBuffer = BufferUtils.createFloatBuffer(16);
-        GL11.glGetFloatv(GL11.GL_PROJECTION_MATRIX, projectionBuffer);
-        GL11.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, modelviewBuffer);
-        projectionBuffer.get(projection);
-        modelviewBuffer.get(modelview);
+        readBlurMatrices();
+        return BlurSampling.project(null, blurProjection, blurModelview, x, y,
+                mc.getMainWindow().getFramebufferWidth(), mc.getMainWindow().getFramebufferHeight());
+    }
 
-        float mx = modelview[0] * x + modelview[4] * y + modelview[12];
-        float my = modelview[1] * x + modelview[5] * y + modelview[13];
-        float mw = modelview[3] * x + modelview[7] * y + modelview[15];
-
-        float cx = projection[0] * mx + projection[4] * my + projection[12] * mw;
-        float cy = projection[1] * mx + projection[5] * my + projection[13] * mw;
-        float cw = projection[3] * mx + projection[7] * my + projection[15] * mw;
-
-        if (cw == 0.0F) {
-            cw = 1.0F;
-        }
-
-        float ndcX = cx / cw;
-        float ndcY = cy / cw;
-        float width = (float) mc.getMainWindow().getFramebufferWidth();
-        float height = (float) mc.getMainWindow().getFramebufferHeight();
-        return new float[]{(ndcX + 1.0F) * 0.5F * width, (1.0F - ndcY) * 0.5F * height};
+    private static void readBlurMatrices() {
+        blurProjection.clear();
+        blurModelview.clear();
+        GL11.glGetFloatv(GL11.GL_PROJECTION_MATRIX, blurProjection);
+        GL11.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, blurModelview);
     }
 
     public static float[] screenCoordinatesToOpenGLCoordinates(int x, int y) {
@@ -451,49 +453,70 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static boolean drawSampledBlur(int x, int y, int width, int height) {
-        if (BlurEngine.frameBuff == null || width <= 0 || height <= 0) {
+        return drawSampledBlur(new MatrixStack(), x, y, width, height);
+    }
+
+    public static boolean drawSampledBlur(MatrixStack matrixStack, int x, int y, int width, int height) {
+        if (width <= 0 || height <= 0) {
             return false;
         }
 
-        if (!BlurEngine.isCovered(x, y, width, height)) {
-            BlurEngine.drawBlur(x, y, width, height);
-        }
-
-        float[] cornerA = projectToPixels((float) x, (float) y);
-        float[] cornerB = projectToPixels((float) (x + width), (float) (y + height));
-        int pixelX = (int) Math.floor(Math.min(cornerA[0], cornerB[0]));
-        int pixelY = (int) Math.floor(Math.min(cornerA[1], cornerB[1]));
-        int pixelWidth = Math.max(1, (int) Math.ceil(Math.max(cornerA[0], cornerB[0])) - pixelX);
-        int pixelHeight = Math.max(1, (int) Math.ceil(Math.max(cornerA[1], cornerB[1])) - pixelY);
-
         int framebufferWidth = mc.getMainWindow().getFramebufferWidth();
         int framebufferHeight = mc.getMainWindow().getFramebufferHeight();
+        readBlurMatrices();
+        float[][] corners = BlurSampling.projectQuad(matrixStack.getLast().getMatrix(), blurProjection, blurModelview,
+                x, y, width, height, framebufferWidth, framebufferHeight);
+        if (corners == null) {
+            return false;
+        }
+        float minX = corners[0][0];
+        float minY = corners[0][1];
+        float maxX = minX;
+        float maxY = minY;
+        for (int i = 1; i < corners.length; ++i) {
+            minX = Math.min(minX, corners[i][0]);
+            minY = Math.min(minY, corners[i][1]);
+            maxX = Math.max(maxX, corners[i][0]);
+            maxY = Math.max(maxY, corners[i][1]);
+        }
+        // Clip before integer conversion so a near-camera quad cannot overflow the bounds.
+        int pixelX = (int) Math.max(0.0, Math.min(framebufferWidth, Math.floor(minX)));
+        int pixelY = (int) Math.max(0.0, Math.min(framebufferHeight, Math.floor(minY)));
+        int pixelRight = (int) Math.max(0.0, Math.min(framebufferWidth, Math.ceil(maxX)));
+        int pixelBottom = (int) Math.max(0.0, Math.min(framebufferHeight, Math.ceil(maxY)));
 
-        if (!BlurEngine.isCoveredPixels(pixelX, pixelY, pixelWidth, pixelHeight)) {
-            BlurEngine.blurNow(pixelX, pixelY, pixelWidth, pixelHeight);
+        if (!sampledBlurRegion.set(pixelX, pixelY, pixelRight - pixelX, pixelBottom - pixelY,
+                framebufferWidth, framebufferHeight)) {
+            return false;
+        }
+        int sampleWidth = sampledBlurRegion.right - sampledBlurRegion.left;
+        int sampleHeight = sampledBlurRegion.bottom - sampledBlurRegion.top;
+        if (!BlurEngine.isCoveredPixels(sampledBlurRegion.left, sampledBlurRegion.top, sampleWidth, sampleHeight)) {
+            BlurEngine.blurNow(sampledBlurRegion.left, sampledBlurRegion.top, sampleWidth, sampleHeight);
+        }
+        if (!BlurEngine.isCoveredPixels(sampledBlurRegion.left, sampledBlurRegion.top, sampleWidth, sampleHeight)) {
+            return false;
         }
 
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, UiDrawContext.applyOpacity(1.0F));
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
+        RenderSystem.disableTexture();
+        RenderSystem.enableTexture();
+        GlStateManager.bindTexture(0);
         BlurEngine.frameBuff.bindFramebufferTexture();
-        AbstractGui.blit(
-                new MatrixStack(),
-                x,
-                y,
-                width,
-                height,
-                (float) pixelX,
-
-
-
-
-                (float) (framebufferHeight - pixelY),
-                pixelWidth,
-                -pixelHeight,
-                framebufferWidth,
-                framebufferHeight
-        );
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder builder = tessellator.getBuffer();
+        builder.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX);
+        builder.pos(matrixStack.getLast().getMatrix(), x, (float) y + height, 0.0F)
+                .tex(corners[3][0] / framebufferWidth, 1.0F - corners[3][1] / framebufferHeight).endVertex();
+        builder.pos(matrixStack.getLast().getMatrix(), (float) x + width, (float) y + height, 0.0F)
+                .tex(corners[2][0] / framebufferWidth, 1.0F - corners[2][1] / framebufferHeight).endVertex();
+        builder.pos(matrixStack.getLast().getMatrix(), (float) x + width, y, 0.0F)
+                .tex(corners[1][0] / framebufferWidth, 1.0F - corners[1][1] / framebufferHeight).endVertex();
+        builder.pos(matrixStack.getLast().getMatrix(), x, y, 0.0F)
+                .tex(corners[0][0] / framebufferWidth, 1.0F - corners[0][1] / framebufferHeight).endVertex();
+        tessellator.draw();
         return true;
     }
 
@@ -503,114 +526,52 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     private static void applyScissor(int x, int y, int right, int bottom) {
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null) {
+            context.pushPixelClip(UiRect.edges(x, y, right, bottom));
+            return;
+        }
         if (GL11.glIsEnabled(GL_SCISSOR_TEST)) {
-            IntBuffer current = BufferUtils.createIntBuffer(16);
-            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, current);
-            buffer.push(current);
-            int currentX = current.get(0);
-            int currentTop = mc.getMainWindow().getFramebufferHeight() - current.get(1) - current.get(3);
-            int currentRight = currentX + current.get(2);
-            int currentBottom = currentTop + current.get(3);
-
-            if (x < currentX) {
-                x = currentX;
-            }
-
-            if (y < currentTop) {
-                y = currentTop;
-            }
-
-            if (right > currentRight) {
-                right = currentRight;
-            }
-
-            if (bottom > currentBottom) {
-                bottom = currentBottom;
-            }
-
-            if (y > bottom) {
-                bottom = y;
-            }
-
-            if (x > right) {
-                right = x;
-            }
+            IntBuffer previous = BufferUtils.createIntBuffer(4);
+            GL11.glGetIntegerv(GL11.GL_SCISSOR_BOX, previous);
+            buffer.push(previous);
+            int top = mc.getMainWindow().getFramebufferHeight() - previous.get(1) - previous.get(3);
+            x = Math.max(x, previous.get(0));
+            y = Math.max(y, top);
+            right = Math.min(right, previous.get(0) + previous.get(2));
+            bottom = Math.min(bottom, top + previous.get(3));
         }
-
-        int adjustedY = mc.getMainWindow().getFramebufferHeight() - bottom;
-        int width = right - x;
-        int height = bottom - y;
         GL11.glEnable(GL_SCISSOR_TEST);
-
-        if (width >= 0 && height >= 0) {
-            GL11.glScissor(x, adjustedY, width, height);
-        }
+        GL11.glScissor(x, mc.getMainWindow().getFramebufferHeight() - Math.max(y, bottom),
+                Math.max(0, right - x), Math.max(0, bottom - y));
     }
 
     public static void startScissor(int x, int y, int width, int height, boolean scale) {
-        if (!scale) {
-
-
-
-            x = (int) ((float) x * GuiManager.scaleFactor);
-            y = (int) ((float) y * GuiManager.scaleFactor);
-            width = (int) ((float) width * GuiManager.scaleFactor);
-            height = (int) ((float) height * GuiManager.scaleFactor);
-        } else {
-            float[] var7 = screenCoordinatesToOpenGLCoordinates(x, y);
-            x = (int) var7[0];
-            y = (int) var7[1];
-            float[] var8 = screenCoordinatesToOpenGLCoordinates(width, height);
-            width = (int) var8[0];
-            height = (int) var8[1];
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null) {
+            UiRect bounds = UiRect.edges(x, y, width, height);
+            if (scale) context.pushClip(bounds);
+            else {
+                double factor = context.pixelsPerUnit();
+                context.pushPixelClip(new UiRect(x * factor, y * factor,
+                        bounds.width() * factor, bounds.height() * factor));
+            }
+            return;
         }
-
-        applyScissor(x, y, width, height);
+        if (!scale) {
+            float factor = GuiManager.getRenderScaleFactor();
+            applyScissor((int) Math.floor(x * factor), (int) Math.floor(y * factor),
+                    (int) Math.ceil(width * factor), (int) Math.ceil(height * factor));
+        } else {
+            float[] a = projectToPixels(x, y), b = projectToPixels(width, height);
+            applyScissor((int) Math.floor(Math.min(a[0], b[0])), (int) Math.floor(Math.min(a[1], b[1])),
+                    (int) Math.ceil(Math.max(a[0], b[0])), (int) Math.ceil(Math.max(a[1], b[1])));
+        }
     }
 
     public static void drawRect(float var0, float var1, float var2, float var3, int var4) {
-        if (var0 < var2) {
-            int var7 = (int) var0;
-            var0 = var2;
-            var2 = (float) var7;
-        }
-
-        if (var1 < var3) {
-            int var13 = (int) var1;
-            var1 = var3;
-            var3 = (float) var13;
-        }
-
-        float var14 = (float) (var4 >> 24 & 0xFF) / 255.0F;
-        float var8 = (float) (var4 >> 16 & 0xFF) / 255.0F;
-        float var9 = (float) (var4 >> 8 & 0xFF) / 255.0F;
-        float var10 = (float) (var4 & 0xFF) / 255.0F;
-        Tessellator var11 = Tessellator.getInstance();
-        BufferBuilder var12 = var11.getBuffer();
-
-        RenderSystem.enableBlend();
-        RenderSystem.disableTexture();
-
-
-        RenderSystem.blendFuncSeparate(
-                GlStateManager.SourceFactor.SRC_ALPHA,
-                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                GlStateManager.SourceFactor.ONE,
-                GlStateManager.DestFactor.ZERO
-        );
-
-        RenderSystem.color4f(var8, var9, var10, var14);
-
-        var12.begin(7, DefaultVertexFormats.POSITION);
-        var12.pos(var0, var3, 0.0).endVertex();
-        var12.pos(var2, var3, 0.0).endVertex();
-        var12.pos(var2, var1, 0.0).endVertex();
-        var12.pos(var0, var1, 0.0).endVertex();
-
-        var11.draw();
-
-        RenderSystem.enableTexture();
-        RenderSystem.disableBlend();
+        UiPrimitives.rect(Math.min(var0, var2), Math.min(var1, var3),
+                Math.abs(var2 - var0), Math.abs(var3 - var1), var4);
     }
 
 
@@ -619,20 +580,11 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static void drawHybridString(org.newdawn.slick.TrueTypeFont font, float x, float y, String text, int color) {
-        if (text == null || text.isEmpty()) {
-            return;
-        }
-
-        int size = hybridFontSize(font);
-        com.mentalfrostbyte.jello.util.client.render.SigmaFont.draw(text, x, y, size, color);
+        drawString(font, x, y, text, color);
     }
 
     public static int getHybridStringWidth(org.newdawn.slick.TrueTypeFont font, String text) {
-        if (text == null || text.isEmpty()) {
-            return 0;
-        }
-
-        return com.mentalfrostbyte.jello.util.client.render.SigmaFont.width(text, hybridFontSize(font));
+        return font == null ? 0 : font.getWidth(text);
     }
 
     private static int hybridFontSize(org.newdawn.slick.TrueTypeFont font) {
@@ -675,54 +627,45 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static void drawImage(float x, float y, float width, float height, Texture texture, int color, float tlX, float tlY, float siW, float siH, boolean linearFiltering) {
-        if (texture != null) {
-            RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
-            GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
-            x = (float) Math.round(x);
-            width = (float) Math.round(width);
-            y = (float) Math.round(y);
-            height = (float) Math.round(height);
-            float a = (float) (color >> 24 & 0xFF) / 255.0F;
-            float r = (float) (color >> 16 & 0xFF) / 255.0F;
-            float g = (float) (color >> 8 & 0xFF) / 255.0F;
-            float b = (float) (color & 0xFF) / 255.0F;
-            RenderSystem.enableBlend();
-            RenderSystem.disableTexture();
-            RenderSystem.blendFuncSeparate(770, 771, 1, 0);
-            RenderSystem.color4f(r, g, b, a);
-            GL11.glEnable(GL11.GL_BLEND);
-            GL11.glEnable(GL11.GL_TEXTURE_2D);
-            texture.bind();
-            float var17 = width / (float) texture.getTextureWidth() / (width / (float) texture.getImageWidth());
-            float var18 = height / (float) texture.getTextureHeight() / (height / (float) texture.getImageHeight());
-            float var19 = siW / (float) texture.getImageWidth() * var17;
-            float var20 = siH / (float) texture.getImageHeight() * var18;
-            float var21 = tlX / (float) texture.getImageWidth() * var17;
-            float var22 = tlY / (float) texture.getImageHeight() * var18;
-            if (!linearFiltering) {
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-            } else {
-                GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            }
-
-            GL11.glBegin(7);
-            GL11.glTexCoord2f(var21, var22);
-            GL11.glVertex2f(x, y);
-            GL11.glTexCoord2f(var21, var22 + var20);
-            GL11.glVertex2f(x, y + height);
-            GL11.glTexCoord2f(var21 + var19, var22 + var20);
-            GL11.glVertex2f(x + width, y + height);
-            GL11.glTexCoord2f(var21 + var19, var22);
-            GL11.glVertex2f(x + width, y);
-            GL11.glEnd();
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            GL11.glDisable(GL11.GL_BLEND);
-            RenderSystem.enableTexture();
-            RenderSystem.disableBlend();
+        if (texture == null || !(width > 0 && height > 0) || !Float.isFinite(x) || !Float.isFinite(y)
+                || !Float.isFinite(width) || !Float.isFinite(height)) return;
+        UiDrawContext context = UiDrawContext.current();
+        if (context != null && context.isClippedOut()) return;
+        // A failed load leaves id 0; drawing it samples an undefined texture instead of the sprite.
+        if (texture.getTextureID() <= 0) return;
+        color = UiDrawContext.applyOpacity(color);
+        if ((color >>> 24) == 0) return;
+        if (context != null) {
+            UiImageRenderer.draw(x, y, width, height, texture.getTextureID(),
+                    texture.getTextureWidth(), texture.getTextureHeight(), tlX, tlY, siW, siH,
+                    color, linearFiltering);
+            return;
         }
+        RenderSystem.enableBlend();
+        RenderSystem.enableTexture();
+        RenderSystem.blendFuncSeparate(770, 771, 1, 771);
+        RenderSystem.color4f((color >>> 16 & 255) / 255F, (color >>> 8 & 255) / 255F,
+                (color & 255) / 255F, (color >>> 24) / 255F);
+        TextureImpl.unbind();
+        // The UI/entity passes rebind texture units through raw GL, so the cached bind could be skipped and this quad
+        // would sample whatever the previous pass left on unit 0 (block atlas, lightmap, ...).
+        GlStateManager.bindTextureUncached(org.lwjgl.opengl.GL13.GL_TEXTURE0, texture.getTextureID());
+        int filter = linearFiltering ? GL11.GL_LINEAR : GL11.GL_NEAREST;
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filter);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter);
+        float u = tlX / texture.getTextureWidth(), v = tlY / texture.getTextureHeight();
+        float du = siW / texture.getTextureWidth(), dv = siH / texture.getTextureHeight();
+        GL11.glBegin(GL11.GL_QUADS);
+        GL11.glTexCoord2f(u, v); GL11.glVertex2f(x, y);
+        GL11.glTexCoord2f(u, v + dv); GL11.glVertex2f(x, y + height);
+        GL11.glTexCoord2f(u + du, v + dv); GL11.glVertex2f(x + width, y + height);
+        GL11.glTexCoord2f(u + du, v); GL11.glVertex2f(x + width, y);
+        GL11.glEnd();
+        RenderSystem.disableBlend();
     }
 
     public static void drawCircle(boolean isFadingOut, float circleHeight, float radius, float glowStrength, float glowOpacity) {
+        glowOpacity = UiDrawContext.applyOpacity(glowOpacity);
         RenderSystem.shadeModel(GL11.GL_SMOOTH);
         GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -774,21 +717,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void drawRoundedRect(float x, float y, float width, float height, float size, int color) {
-        drawRoundedRect(x, y + size, x + width, y + height - size, color);
-        drawRoundedRect(x + size, y, x + width - size, y + size, color);
-        drawRoundedRect(x + size, y + height - size, x + width - size, y + height, color);
-        drawBlurredBackground(x, y, x + size, y + size);
-        drawCircle(x + size, y + size, size * 2.0F, color);
-        restoreScissor();
-        drawBlurredBackground(x + width - size, y, x + width, y + size);
-        drawCircle(x - size + width, y + size, size * 2.0F, color);
-        restoreScissor();
-        drawBlurredBackground(x, y + height - size, x + size, y + height);
-        drawCircle(x + size, y - size + height, size * 2.0F, color);
-        restoreScissor();
-        drawBlurredBackground(x + width - size, y + height - size, x + width, y + height);
-        drawCircle(x - size + width, y - size + height, size * 2.0F, color);
-        restoreScissor();
+        UiPrimitives.roundedRect(x, y, width, height, size, color);
     }
 
     public static void drawBlurredBackground(float x, float y, float width, float height) {
@@ -796,60 +725,13 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void drawCircle(float centerX, float centerY, float size, int color) {
-        RenderSystem.color4f(0.0F, 0.0F, 0.0F, 0.0F);
-        GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
-        float a = (float) (color >> 24 & 0xFF) / 255.0F;
-        float r = (float) (color >> 16 & 0xFF) / 255.0F;
-        float g = (float) (color >> 8 & 0xFF) / 255.0F;
-        float b = (float) (color & 0xFF) / 255.0F;
-        Tessellator var10 = Tessellator.getInstance();
-        BufferBuilder var11 = var10.getBuffer();
-        RenderSystem.disableTexture();
-        RenderSystem.blendFuncSeparate(770, 771, 1, 0);
-        RenderSystem.color4f(r, g, b, a);
-        GL11.glEnable(GL11.GL_POINT_SMOOTH);
-        GL11.glEnable(GL11.GL_BLEND);
-        GL11.glPointSize(size * GuiManager.scaleFactor);
-        GL11.glBegin(0);
-        GL11.glVertex2f(centerX, centerY);
-        GL11.glEnd();
-        GL11.glDisable(GL11.GL_POINT_SMOOTH);
-        GL11.glDisable(GL11.GL_BLEND);
-        RenderSystem.enableTexture();
-        RenderSystem.disableBlend();
+        UiPrimitives.roundedRect(centerX - size * 0.5F, centerY - size * 0.5F,
+                size, size, size * 0.5F, color);
     }
 
     public static void drawRoundedRect(float x, float y, float sizedX, float sizedY, int color) {
-        if (x < sizedX) {
-            int var7 = (int) x;
-            x = sizedX;
-            sizedX = (float) var7;
-        }
-
-        if (y < sizedY) {
-            int var13 = (int) y;
-            y = sizedY;
-            sizedY = (float) var13;
-        }
-
-        float a = (float) (color >> 24 & 0xFF) / 255.0F;
-        float r = (float) (color >> 16 & 0xFF) / 255.0F;
-        float g = (float) (color >> 8 & 0xFF) / 255.0F;
-        float b = (float) (color & 0xFF) / 255.0F;
-        Tessellator var11 = Tessellator.getInstance();
-        BufferBuilder var12 = var11.getBuffer();
-        RenderSystem.enableBlend();
-        RenderSystem.disableTexture();
-        RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-        RenderSystem.color4f(r, g, b, a);
-        var12.begin(7, DefaultVertexFormats.POSITION);
-        var12.pos(x, sizedY, 0.0).endVertex();
-        var12.pos(sizedX, sizedY, 0.0).endVertex();
-        var12.pos(sizedX, y, 0.0).endVertex();
-        var12.pos(x, y, 0.0).endVertex();
-        var11.draw();
-        RenderSystem.enableTexture();
-        RenderSystem.disableBlend();
+        // Compatibility overload uses edge coordinates; new code uses explicit xywh UiPrimitives.
+        drawRect(x, y, sizedX, sizedY, color);
     }
 
     public static void drawString(TrueTypeFont res, float var1, float var2, String string, int var4, FontSizeAdjust var5, FontSizeAdjust var6) {
@@ -857,78 +739,21 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void drawString(TrueTypeFont font, float x, float y, String text, int color, FontSizeAdjust widthAdjust, FontSizeAdjust heightAdjust, boolean var7) {
-        if (text != null && containsWideChars(text)) {
-            drawWideString(font, x, y, text, color, widthAdjust, heightAdjust);
-            return;
-        }
-        RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
-        GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
-        int adjustedWidth = 0;
-        int adjustedHeight = 0;
-        adjustedWidth = switch (widthAdjust) {
-            case NEGATE_AND_DIVIDE_BY_2 -> -font.getWidth(text) / 2;
-            case WIDTH_NEGATE -> -font.getWidth(text);
-            default -> adjustedWidth;
+        if (font == null || text == null || text.isEmpty()) return;
+        TextLayout layout = font.getTextLayout(text);
+        float left = x + switch (widthAdjust) {
+            case NEGATE_AND_DIVIDE_BY_2 -> -layout.getAdvance() * 0.5F;
+            case WIDTH_NEGATE -> -layout.getAdvance();
+            default -> 0;
         };
-
-        adjustedHeight = switch (heightAdjust) {
-            case NEGATE_AND_DIVIDE_BY_2 -> -font.getHeight(text) / 2;
-            case HEIGHT_NEGATE -> -font.getHeight(text);
-            default -> adjustedHeight;
+        float top = y + switch (heightAdjust) {
+            case NEGATE_AND_DIVIDE_BY_2 -> -layout.getHeight() * 0.5F;
+            case HEIGHT_NEGATE -> -layout.getHeight();
+            default -> 0;
         };
-
-        float var12 = (float) (color >> 24 & 0xFF) / 255.0F;
-        float var13 = (float) (color >> 16 & 0xFF) / 255.0F;
-        float var14 = (float) (color >> 8 & 0xFF) / 255.0F;
-        float var15 = (float) (color & 0xFF) / 255.0F;
-        GL11.glPushMatrix();
-        boolean var16 = false;
-        if ((double) GuiManager.scaleFactor == 2.0) {
-            if (font == ResourceRegistry.JelloLightFont20) {
-                font = ResourceRegistry.JelloLightFont40;
-            } else if (font == ResourceRegistry.JelloLightFont25) {
-                font = ResourceRegistry.JelloLightFont50;
-            } else if (font == ResourceRegistry.JelloLightFont12) {
-                font = ResourceRegistry.JelloLightFont24;
-            } else if (font == ResourceRegistry.JelloLightFont14) {
-                font = ResourceRegistry.JelloLightFont28;
-            } else if (font == ResourceRegistry.JelloLightFont18) {
-                font = ResourceRegistry.JelloLightFont36;
-            } else if (font == ResourceRegistry.JelloLightFont18_1) {
-                font = ResourceRegistry.JelloLightFont36;
-            } else if (font == ResourceRegistry.JelloMediumFont20_1) {
-                font = ResourceRegistry.JelloMediumFont40;
-            } else if (font == ResourceRegistry.RegularFont20) {
-                font = ResourceRegistry.RegularFont40;
-            } else if (font == ResourceRegistry.JelloMediumFont20) {
-                font = ResourceRegistry.JelloMediumFont40;
-            } else if (font == ResourceRegistry.JelloMediumFont25) {
-                font = ResourceRegistry.JelloMediumFont50;
-            } else {
-                var16 = true;
-            }
-
-            if (!var16) {
-                GL11.glTranslatef(x, y, 0.0F);
-                GL11.glScalef(1.0F / GuiManager.scaleFactor, 1.0F / GuiManager.scaleFactor, 1.0F / GuiManager.scaleFactor);
-                GL11.glTranslatef(-x, -y, 0.0F);
-                adjustedWidth = (int) ((float) adjustedWidth * GuiManager.scaleFactor);
-                adjustedHeight = (int) ((float) adjustedHeight * GuiManager.scaleFactor);
-            }
-        }
-
-        RenderSystem.enableBlend();
-        GL11.glBlendFunc(770, 771);
-        if (var7) {
-            font.drawString((float) Math.round(x + (float) adjustedWidth), (float) (Math.round(y + (float) adjustedHeight) + 2), text, new Color(0.0F, 0.0F, 0.0F, 0.35F));
-        }
-
-        if (text != null) {
-            font.drawString((float) Math.round(x + (float) adjustedWidth), (float) Math.round(y + (float) adjustedHeight), text, new Color(var13, var14, var15, var12));
-        }
-
-        RenderSystem.disableBlend();
-        GL11.glPopMatrix();
+        if (var7) font.drawLayout(layout, left, top + 2,
+                UiColors.withAlpha(0xFF000000, (color >>> 24) / 255.0F * 0.35F));
+        font.drawLayout(layout, left, top, color);
     }
 
     public static void scissorScreenArea(CustomGuiScreen var0) {
@@ -936,15 +761,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void drawRoundedButton(float var0, float var1, float var2, float var3, float var4, int color) {
-        drawRoundedRect(var0, var1 + var4, var0 + var2, var1 + var3 - var4, color);
-        drawRoundedRect(var0 + var4, var1, var0 + var2 - var4, var1 + var3, color);
-        FloatBuffer var8 = BufferUtils.createFloatBuffer(16);
-        GL11.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, var8);
-        float var9 = 1.0F;
-        drawCircle(var0 + var4, var1 + var4, var4 * 2.0F * var9, color);
-        drawCircle(var0 - var4 + var2, var1 + var4, var4 * 2.0F * var9, color);
-        drawCircle(var0 + var4, var1 - var4 + var3, var4 * 2.0F * var9, color);
-        drawCircle(var0 - var4 + var2, var1 - var4 + var3, var4 * 2.0F * var9, color);
+        UiPrimitives.roundedRect(var0, var1, var2, var3, var4, color);
     }
 
     public static void drawString(TrueTypeFont font, float x, float y, String text, int color) {
@@ -985,17 +802,22 @@ public class RenderUtil implements MinecraftUtil {
         SigmaFont.draw(text, drawX, drawY, size, color);
     }
 
-    public static void drawRoundedRect(float var0, float var1, float var2, float var3, float var4, float var5) {
-        GL11.glAlphaFunc(519, 0.0F);
-        int var8 = RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), var5);
-        drawImage(var0 - var4, var1 - var4, var4, var4, Resources.shadowCorner1PNG, var8);
-        drawImage(var0 + var2, var1 - var4, var4, var4, Resources.shadowCorner2PNG, var8);
-        drawImage(var0 - var4, var1 + var3, var4, var4, Resources.shadowCorner3PNG, var8);
-        drawImage(var0 + var2, var1 + var3, var4, var4, Resources.shadowCorner4PNG, var8);
-        drawImage(var0 - var4, var1, var4, var3, Resources.shadowLeftPNG, var8, false);
-        drawImage(var0 + var2, var1, var4, var3, Resources.shadowRightPNG, var8, false);
-        drawImage(var0, var1 - var4, var2, var4, Resources.shadowTopPNG, var8, false);
-        drawImage(var0, var1 + var3, var2, var4, Resources.shadowBottomPNG, var8, false);
+    public static void drawRoundedRect(float x, float y, float width, float height, float shadowSize, float opacity) {
+        if (!(width > 0.0F) || !(height > 0.0F) || !(shadowSize > 0.0F)
+                || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(width)
+                || !Float.isFinite(height) || !Float.isFinite(shadowSize) || !(opacity > 0.0F)) {
+            return;
+        }
+
+        int shadowColor = RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), Math.min(1.0F, opacity));
+        drawImage(x - shadowSize, y - shadowSize, shadowSize, shadowSize, Resources.shadowCorner1PNG, shadowColor);
+        drawImage(x + width, y - shadowSize, shadowSize, shadowSize, Resources.shadowCorner2PNG, shadowColor);
+        drawImage(x - shadowSize, y + height, shadowSize, shadowSize, Resources.shadowCorner3PNG, shadowColor);
+        drawImage(x + width, y + height, shadowSize, shadowSize, Resources.shadowCorner4PNG, shadowColor);
+        drawImage(x - shadowSize, y, shadowSize, height, Resources.shadowLeftPNG, shadowColor, false);
+        drawImage(x + width, y, shadowSize, height, Resources.shadowRightPNG, shadowColor, false);
+        drawImage(x, y - shadowSize, width, shadowSize, Resources.shadowTopPNG, shadowColor, false);
+        drawImage(x, y + height, width, shadowSize, Resources.shadowBottomPNG, shadowColor, false);
     }
 
     public static void startScissor(float var0, float var1, float var2, float var3) {
@@ -1076,11 +898,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void drawTexture(float x, float y, float width, float height, Texture texture, int color) {
-        if (texture == null) {
-            return;
-        }
-        drawImage(x, y, width, height, texture, color, 0.0F, 0.0F, (float) texture.getImageWidth(), (float) texture.getImageHeight(), true);
-        drawImage(x, y, width, height, texture, color, 0.0F, 0.0F, (float) texture.getImageWidth(), (float) texture.getImageHeight(), false);
+        drawImage(x, y, width, height, texture, color);
     }
 
     public static Rectangle method11413(Rectangle var0, float var1, float var2) {
@@ -1102,6 +920,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void method11457(float var0, float var1, float var2, float var3, int var4, float var5, float var6, float var7, float var8) {
+        var4 = UiDrawContext.applyOpacity(var4);
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
         var0 = (float) Math.round(var0);
@@ -1243,6 +1062,7 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static void drawFilledArc(float x, float y, float startAngle, float endAngle, float hRadius, float vRadius, int color) {
+        color = UiDrawContext.applyOpacity(color);
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
         float var9 = 0.0F;
@@ -1327,6 +1147,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void method11434(float var0, float var1, float var2, float var3, float var4, float var5, int var6) {
+        var6 = UiDrawContext.applyOpacity(var6);
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
         float var9 = (float) (var6 >> 24 & 0xFF) / 255.0F;
@@ -1352,6 +1173,8 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void method11431(int var0, int var1, int var2, int var3, int var4, int var5) {
+        var4 = UiDrawContext.applyOpacity(var4);
+        var5 = UiDrawContext.applyOpacity(var5);
         float var8 = (float) (var4 >> 24 & 0xFF) / 255.0F;
         float var9 = (float) (var4 >> 16 & 0xFF) / 255.0F;
         float var10 = (float) (var4 >> 8 & 0xFF) / 255.0F;
@@ -1390,6 +1213,10 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static void drawQuad(int x1, int y1, int x2, int y2, int color, int color2, int color3, int color4) {
+        color = UiDrawContext.applyOpacity(color);
+        color2 = UiDrawContext.applyOpacity(color2);
+        color3 = UiDrawContext.applyOpacity(color3);
+        color4 = UiDrawContext.applyOpacity(color4);
         float a1 = (float) (color >> 24 & 0xFF) / 255.0F;
         float r1 = (float) (color >> 16 & 0xFF) / 255.0F;
         float g1 = (float) (color >> 8 & 0xFF) / 255.0F;
@@ -1435,6 +1262,8 @@ public class RenderUtil implements MinecraftUtil {
 
 
     public static void renderCategoryBox(float x, float y, float size, int color, int outlineColor) {
+        color = UiDrawContext.applyOpacity(color);
+        outlineColor = UiDrawContext.applyOpacity(outlineColor);
         RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
         GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
         RenderSystem.enableBlend();
@@ -1466,46 +1295,9 @@ public class RenderUtil implements MinecraftUtil {
         RenderSystem.disableBlend();
     }
 
-    public static void recreateDepthBuffer(Framebuffer frameBuffer) {
-        EXTFramebufferObject.glDeleteRenderbuffersEXT(frameBuffer.depthBuffer);
-        int newDepthBuffer = EXTFramebufferObject.glGenRenderbuffersEXT();
-        EXTFramebufferObject.glBindRenderbufferEXT(36161, newDepthBuffer);
-        EXTFramebufferObject.glRenderbufferStorageEXT(36161, 34041, Minecraft.getInstance().getMainWindow().getFramebufferWidth(), Minecraft.getInstance().getMainWindow().getFramebufferHeight());
-        EXTFramebufferObject.glFramebufferRenderbufferEXT(36160, 36128, 36161, newDepthBuffer);
-        EXTFramebufferObject.glFramebufferRenderbufferEXT(36160, 36096, 36161, newDepthBuffer);
-    }
-
-    public static void resetDepthBuffer() {
-        Framebuffer currentFramebuffer = Minecraft.getInstance().getFramebuffer();
-
-        if (currentFramebuffer != null && currentFramebuffer.depthBuffer > -1) {
-            recreateDepthBuffer(currentFramebuffer);
-            currentFramebuffer.depthBuffer = -1;
-        }
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static void initStencilBuffer() {
         GL11.glPushMatrix();
-        resetDepthBuffer();
         GL11.glEnable(GL11.GL_STENCIL_TEST);
         GL11.glColorMask(false, false, false, false);
         GL11.glDepthMask(false);
@@ -1539,6 +1331,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void configureStencilTest() {
+        stencilOpInProgress = false;
         GL11.glColorMask(true, true, true, true);
         GL11.glDepthMask(true);
         GL11.glStencilMask(0);
@@ -1546,49 +1339,78 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void method11453(float var0, float var1, float var2, float var3, ByteBuffer var4, int color, float var6, float var7, float var8, float var9, boolean var10, boolean var11) {
-        if (var4 != null) {
-            RenderSystem.color4f(0.0F, 0.0F, 0.0F, 1.0F);
-            GL11.glColor4f(0.0F, 0.0F, 0.0F, 0.0F);
-            var0 = (float) Math.round(var0);
-            var2 = (float) Math.round(var2);
-            var1 = (float) Math.round(var1);
-            var3 = (float) Math.round(var3);
-            float b = (float) (color >> 24 & 0xFF) / 255.0F;
-            float a = (float) (color >> 16 & 0xFF) / 255.0F;
-            float r = (float) (color >> 8 & 0xFF) / 255.0F;
-            float g = (float) (color & 0xFF) / 255.0F;
-            RenderSystem.enableBlend();
-            RenderSystem.disableTexture();
-            RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-            RenderSystem.color4f(a, r, g, b);
+        UiDrawContext context = UiDrawContext.current();
+        if (var4 == null || !(var2 > 0 && var3 > 0 && var8 > 0 && var9 > 0)
+                || (context != null && context.isClippedOut())) return;
+        color = UiDrawContext.applyOpacity(color);
+        if ((color >>> 24) == 0) return;
+        int program = GL11.glGetInteger(org.lwjgl.opengl.GL20.GL_CURRENT_PROGRAM);
+        int matrixMode = GL11.glGetInteger(GL11.GL_MATRIX_MODE);
+        int unpackBuffer = GL11.glGetInteger(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        GL11.glPushAttrib(GL11.GL_ALL_ATTRIB_BITS);
+        GL11.glPushClientAttrib(GL11.GL_CLIENT_PIXEL_STORE_BIT);
+        org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+        GL11.glMatrixMode(GL11.GL_TEXTURE);
+        GL11.glPushMatrix();
+        try {
+            org.lwjgl.opengl.GL20.glUseProgram(0);
+            org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+            GL11.glLoadIdentity();
+            int textureUnits = GL11.glGetInteger(org.lwjgl.opengl.GL13.GL_MAX_TEXTURE_UNITS);
+            for (int unit = textureUnits - 1; unit > 0; unit--) {
+                org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0 + unit);
+                GL11.glDisable(GL11.GL_TEXTURE_2D);
+            }
+            org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
             GL11.glEnable(GL11.GL_BLEND);
+            org.lwjgl.opengl.GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                    GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            org.lwjgl.opengl.GL14.glBlendEquation(org.lwjgl.opengl.GL14.GL_FUNC_ADD);
+            GL11.glDisable(GL11.GL_ALPHA_TEST);
+            GL11.glDisable(GL11.GL_DEPTH_TEST);
+            GL11.glDisable(GL11.GL_LIGHTING);
+            GL11.glDisable(GL11.GL_CULL_FACE);
             GL11.glEnable(GL11.GL_TEXTURE_2D);
+            GL11.glColor4f((color >>> 16 & 255) / 255.0F, (color >>> 8 & 255) / 255.0F,
+                    (color & 255) / 255.0F, (color >>> 24) / 255.0F);
+            if (rawImageTexture == 0) rawImageTexture = GL11.glGenTextures();
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, rawImageTexture);
+            GL11.glTexEnvi(GL11.GL_TEXTURE_ENV, GL11.GL_TEXTURE_ENV_MODE, GL11.GL_MODULATE);
             GL11.glPixelStorei(GL11.GL_UNPACK_SWAP_BYTES, 0);
             GL11.glPixelStorei(GL11.GL_UNPACK_LSB_FIRST, 0);
             GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
             GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
             GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
-            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
+            // RGB rows are tightly packed; odd widths must not acquire four-byte padding.
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB, (int) var8, (int) var9, 0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, var4);
-            float var19 = 1.0f;
-            float var20 = 1.0f;
-            float var21 = var6 / var8;
-            float var22 = var7 / var9;
-            GL11.glBegin(7);
-            GL11.glTexCoord2f(var21 + (!var10 ? 0.0F : var19), var22 + (!var11 ? 0.0F : var20));
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, org.lwjgl.opengl.GL12.GL_CLAMP_TO_EDGE);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL11.GL_RGB, (int) var8, (int) var9,
+                    0, GL11.GL_RGB, GL11.GL_UNSIGNED_BYTE, var4);
+            float u = var6 / var8, v = var7 / var9;
+            GL11.glBegin(GL11.GL_QUADS);
+            GL11.glTexCoord2f(u + (var10 ? 1 : 0), v + (var11 ? 1 : 0));
             GL11.glVertex2f(var0, var1);
-            GL11.glTexCoord2f(var21 + (!var10 ? 0.0F : var19), var22 + (!var11 ? var20 : 0.0F));
+            GL11.glTexCoord2f(u + (var10 ? 1 : 0), v + (var11 ? 0 : 1));
             GL11.glVertex2f(var0, var1 + var3);
-            GL11.glTexCoord2f(var21 + (!var10 ? var19 : 0.0F), var22 + (!var11 ? var20 : 0.0F));
+            GL11.glTexCoord2f(u + (var10 ? 0 : 1), v + (var11 ? 0 : 1));
             GL11.glVertex2f(var0 + var2, var1 + var3);
-            GL11.glTexCoord2f(var21 + (!var10 ? var19 : 0.0F), var22 + (!var11 ? 0.0F : var20));
+            GL11.glTexCoord2f(u + (var10 ? 0 : 1), v + (var11 ? 1 : 0));
             GL11.glVertex2f(var0 + var2, var1);
             GL11.glEnd();
-            GL11.glDisable(GL11.GL_TEXTURE_2D);
-            GL11.glDisable(GL11.GL_BLEND);
-            RenderSystem.enableTexture();
-            RenderSystem.disableBlend();
+        } finally {
+            org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+            GL11.glMatrixMode(GL11.GL_TEXTURE);
+            GL11.glPopMatrix();
+            GL11.glMatrixMode(matrixMode);
+            org.lwjgl.opengl.GL15.glBindBuffer(org.lwjgl.opengl.GL21.GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+            GL11.glPopClientAttrib();
+            GL11.glPopAttrib();
+            org.lwjgl.opengl.GL20.glUseProgram(program);
+            // Only raw GL changed inside this scope; Minecraft and Slick's caches
+            // still describe the restored state and need no per-image resynchronization.
         }
     }
 
@@ -1640,15 +1462,15 @@ public class RenderUtil implements MinecraftUtil {
         return !isSuccessful
                 ? null
                 : new double[]{
-                (double) (screenCoords.get(0) / GuiManager.scaleFactor),
-                (double) (((float) mc.getFramebuffer().framebufferHeight - screenCoords.get(1)) / GuiManager.scaleFactor),
+                (double) (screenCoords.get(0) / GuiManager.getRenderScaleFactor()),
+                (double) (((float) mc.getFramebuffer().framebufferHeight - screenCoords.get(1)) / GuiManager.getRenderScaleFactor()),
                 (double) screenCoords.get(2)
         };
     }
 
     public static java.awt.Color getColorFromScreen(int mouseX, int mouseY, java.awt.Color var2) {
-        mouseX = (int) ((float) mouseX * GuiManager.scaleFactor);
-        mouseY = (int) ((float) mouseY * GuiManager.scaleFactor);
+        mouseX = (int) ((float) mouseX * GuiManager.getRenderScaleFactor());
+        mouseY = (int) ((float) mouseY * GuiManager.getRenderScaleFactor());
         ByteBuffer var5 = ByteBuffer.allocateDirect(3);
         GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
         GL11.glReadPixels(mouseX, Minecraft.getInstance().getMainWindow().getFramebufferHeight() - mouseY, 1, 1, GL11.GL_RGB, GL11.GL_BYTE, var5);
@@ -1656,7 +1478,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static int applyAlpha(int color, float alpha) {
-        return (int) (alpha * 255.0F) << 24 | color & 16777215;
+        return UiColors.withAlpha(color, alpha);
     }
 
     public static boolean projectToScreen(float x, float y, float z, FloatBuffer modelMatrix, FloatBuffer projectionMatrix, IntBuffer viewport, FloatBuffer screenCoords) {

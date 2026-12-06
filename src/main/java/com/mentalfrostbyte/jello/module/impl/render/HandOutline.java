@@ -6,6 +6,8 @@ import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.ColorSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 import org.apache.logging.log4j.LogManager;
+import net.minecraft.client.renderer.IRenderTypeBuffer;
+import java.util.function.Consumer;
 
 public final class HandOutline extends Module {
     private static HandOutline instance;
@@ -34,22 +36,67 @@ public final class HandOutline extends Module {
         instance = this;
     }
 
+    /** Runs the vanilla hand renderer once; only its submitted vertex batches are replayed. */
+    public static void renderHands(IRenderTypeBuffer.Impl vanilla, Consumer<IRenderTypeBuffer.Impl> drawHands) {
+        HandOutline m = instance;
+        if (m == null || !m.isEnabled() || m.failed) {
+            drawHands.accept(vanilla);
+            return;
+        }
+        m.checkWorld();
+        IRenderTypeBuffer.Impl recording;
+        try {
+            // Never include leftover world geometry in the hand capture.
+            vanilla.finish();
+            recording = m.renderer.beginRecording(mc.getRenderTypeBuffers());
+        } catch (RuntimeException e) {
+            m.fail(e);
+            drawHands.accept(vanilla);
+            return;
+        }
+        try {
+            // Animation/Forge hooks, pose changes and item submission happen exactly once.
+            drawHands.accept(recording);
+            recording.finish();
+        } catch (RuntimeException | Error e) {
+            m.renderer.discardRecording();
+            throw e;
+        }
+        try {
+            m.renderer.capture(mc.getFramebuffer());
+        } catch (RuntimeException e) {
+            m.fail(e);
+        } finally {
+            m.renderer.discardRecording();
+        }
+    }
+
     public static void render(boolean visible) {
         HandOutline m = instance;
-        if (m == null || !m.isEnabled() || m.failed) return;
-        if (!visible || m.world != mc.world) {
-            m.world = mc.world;
+        if (m == null) return;
+        if (!visible || !m.isEnabled() || m.failed) {
             m.renderer.resetTrail();
+            return;
         }
-        if (!visible) return;
+        m.checkWorld();
         try {
-            mc.getRenderTypeBuffers().getBufferSource().finish();
             m.renderer.draw(mc.getFramebuffer(), m);
         } catch (RuntimeException e) {
-            m.renderer.close();
-            m.failed = true;
-            LogManager.getLogger(HandOutline.class).error("HandOutline rendering failed", e);
+            m.fail(e);
         }
+    }
+
+    private void checkWorld() {
+        if (world != mc.world) {
+            world = mc.world;
+            renderer.resetTrail();
+        }
+    }
+
+    private void fail(RuntimeException e) {
+        failed = true;
+        renderer.close();
+        LogManager.getLogger(HandOutline.class).error("HandOutline rendering failed; toggle the module to retry", e);
     }
 
     @Override

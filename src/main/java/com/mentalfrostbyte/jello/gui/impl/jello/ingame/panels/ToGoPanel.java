@@ -22,7 +22,6 @@ import com.mentalfrostbyte.jello.util.game.world.pathing.ToGoNetherPathfinder;
 import com.mentalfrostbyte.Client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.math.BlockPos;
-import org.lwjgl.opengl.GL11;
 import org.newdawn.slick.TrueTypeFont;
 
 public class ToGoPanel extends Element {
@@ -63,7 +62,7 @@ public class ToGoPanel extends Element {
     public ToGoPanel(CustomGuiScreen parent, String id, int x, int y, int width, int height, MapPanel mapPanel) {
         super(parent, id, x, y, width, height, false);
         this.mapPanel = mapPanel;
-        this.savedCoordinates[0] = this.playerCoordinates();
+        this.savedCoordinates[0] = "";
         this.savedCoordinates[1] = "";
         this.savedCoordinates[2] = "";
 
@@ -162,8 +161,6 @@ public class ToGoPanel extends Element {
         }
 
         this.syncSettings();
-        AutoWalk.setNoBlocksHandler(this::rerouteNoBlocks);
-        AutoWalk.setDetourHandler(this::rerouteAroundObstacle);
 
         this.tabs[this.dimension].setSelected(true);
     }
@@ -281,7 +278,8 @@ public class ToGoPanel extends Element {
         if (mc.player == null) {
             return "";
         }
-        return Math.round(mc.player.getPosX()) + " " + Math.round(mc.player.getPosY()) + " " + Math.round(mc.player.getPosZ());
+        BlockPos pos = mc.player.getPosition();
+        return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
     public void selectDimension(int index) {
@@ -290,6 +288,11 @@ public class ToGoPanel extends Element {
         }
 
         this.savedCoordinates[this.dimension] = this.coordinatesFromFields();
+        AutoWalk.stopRoute();
+        this.route = ToGoPath.empty();
+        this.hasTarget = false;
+        this.selectedWaypoint = null;
+        this.mapPanel.field20614.method13084(null);
         this.dimension = index;
         for (int i = 0; i < this.tabs.length; i++) {
             this.tabs[i].setSelected(i == index);
@@ -304,7 +307,9 @@ public class ToGoPanel extends Element {
             return;
         }
         this.syncSettings();
-
+        AutoWalk.stopRoute();
+        this.route = ToGoPath.empty();
+        this.savedCoordinates[this.dimension] = this.coordinatesFromFields();
         this.dimension = this.actualDimension();
         for (int i = 0; i < this.tabs.length; i++) {
             this.tabs[i].setSelected(i == this.dimension);
@@ -334,17 +339,19 @@ public class ToGoPanel extends Element {
     public void startWalking() {
         Minecraft mc = Minecraft.getInstance();
         this.syncSettings();
-        if (mc.player == null) {
-            this.status = "No player";
+        if (mc.player == null || mc.world == null) {
+            this.status = "No player/world";
             return;
         }
-        if (!this.hasTarget) {
-            this.status = "Pick a waypoint, add one on the map, or set coordinates";
-            ToGoLog.warn("walk requested without a target");
+        if (this.dimension != this.actualDimension()) {
+            this.route = ToGoPath.empty();
+            this.status = "Enter " + DIMENSION_NAMES[this.dimension] + " before travelling";
+            AutoWalk.stopRoute();
             return;
         }
-        if (this.route.isEmpty()) {
-            this.planRoute();
+        // Reparse and replan at execution time: position, terrain and settings may have changed.
+        if (!this.setTargetFromFields()) {
+            return;
         }
         if (this.route.isEmpty()) {
             this.status = "No route to walk";
@@ -378,77 +385,6 @@ public class ToGoPanel extends Element {
         mc.displayGuiScreen(null);
     }
 
-    private void rerouteAroundObstacle() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || !this.hasTarget) {
-            AutoWalk.stopRoute();
-            return;
-        }
-        if (this.detourAttempts++ >= 3) {
-            this.status = "Obstacle: staying on route, sidestepping";
-            ToGoLog.warn("obstacle detour planner gave up " + this.detourAttempts + " times");
-            return;
-        }
-
-        BlockPos goal = new BlockPos(this.targetX, this.targetY, this.targetZ);
-        ToGoPath detour = ToGoPathfinder.planSolid(mc.player.getPosition(), goal);
-        if (detour.isEmpty()) {
-            detour = ToGoPathfinder.plan(mc.player.getPosition(), goal, false);
-        }
-        if (detour.isEmpty()) {
-            this.status = "Obstacle: no detour, local sidestep";
-            ToGoLog.warn("obstacle detour not found");
-            return;
-        }
-
-        this.route = detour;
-        ToGoPath navRoute = this.blockFlyEnabled
-                ? ToGoPathfinder.plan(mc.player.getPosition(), goal, false)
-                : detour;
-        this.status = "Obstacle detour: " + navRoute.size() + " points";
-        ToGoLog.info("obstacle detour " + navRoute.size() + " points");
-        AutoWalk.startRoute(navRoute, this.blockFlyEnabled
-                ? AutoWalk.Mode.BLOCKFLY
-                : this.bridgeEnabled ? AutoWalk.Mode.BRIDGE : AutoWalk.Mode.WALK);
-        this.detourAttempts = 0;
-        Module module = Client.getInstance().moduleManager.getModuleByClass(Breadcrumbs.class);
-        if (module instanceof Breadcrumbs) {
-            ((Breadcrumbs) module).setToGoRoute(navRoute);
-        }
-    }
-
-    private void rerouteNoBlocks() {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc.player == null || !this.hasTarget) {
-            AutoWalk.stopRoute();
-            return;
-        }
-        if (this.noBlocksAttempts++ >= 2) {
-            this.status = "No blocks and no supported detour";
-            ToGoLog.warn("no blocks after " + this.noBlocksAttempts + " detours");
-            AutoWalk.stopRoute();
-            return;
-        }
-
-        ToGoPath detour = ToGoPathfinder.planSolid(
-                mc.player.getPosition(), new BlockPos(this.targetX, this.targetY, this.targetZ));
-        if (detour.isEmpty()) {
-            this.status = "No supported detour";
-            ToGoLog.warn("supported detour not found");
-            AutoWalk.stopRoute();
-            return;
-        }
-
-        this.route = detour;
-        this.status = "Detour: " + detour.size() + " supported points";
-        ToGoLog.info("rerouting on supported ground: " + detour.size() + " points");
-        AutoWalk.startRoute(detour, AutoWalk.Mode.WALK);
-        Module module = Client.getInstance().moduleManager.getModuleByClass(Breadcrumbs.class);
-        if (module instanceof Breadcrumbs) {
-            ((Breadcrumbs) module).setToGoRoute(detour);
-        }
-    }
-
     private int actualDimension() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.world != null && mc.world.getDimensionKey() == net.minecraft.world.World.THE_NETHER) {
@@ -467,16 +403,22 @@ public class ToGoPanel extends Element {
             return;
         }
 
+        if (!this.hasTarget || this.dimension != this.actualDimension()) {
+            this.route = ToGoPath.empty();
+            this.status = "Enter " + DIMENSION_NAMES[this.dimension] + " before planning";
+            return;
+        }
         this.status = "Calculating path...";
-        boolean nativeNether = this.travelMode == MODE_ELYTRA
-                && this.dimension == 1
-                && mc.world != null
-                && mc.world.getDimensionKey() == net.minecraft.world.World.THE_NETHER
-                && ToGoNetherPathfinder.isAvailable();
-        this.routePlanner = nativeNether ? "nether native" : "A*";
+        com.mentalfrostbyte.jello.util.game.world.pathing.ToGoSearch.Travel travel = this.travelMode == MODE_ELYTRA
+                ? com.mentalfrostbyte.jello.util.game.world.pathing.ToGoSearch.Travel.FLY
+                : this.bridgeEnabled || this.blockFlyEnabled
+                ? com.mentalfrostbyte.jello.util.game.world.pathing.ToGoSearch.Travel.BRIDGE
+                : com.mentalfrostbyte.jello.util.game.world.pathing.ToGoSearch.Travel.WALK;
+        this.routePlanner = travel == com.mentalfrostbyte.jello.util.game.world.pathing.ToGoSearch.Travel.WALK
+                ? "Ground A*" : travel == com.mentalfrostbyte.jello.util.game.world.pathing.ToGoSearch.Travel.BRIDGE
+                ? "Bridge A*" : "Flight";
         this.route = ToGoPathfinder.plan(mc.player.getPosition(),
-                new BlockPos(this.targetX, this.targetY, this.targetZ),
-                this.travelMode == MODE_ELYTRA);
+                new BlockPos(this.targetX, this.targetY, this.targetZ), travel);
         if (this.route.isEmpty()) {
             this.status = "No route found";
             ToGoLog.warn("no route " + this.targetX + " " + this.targetY + " " + this.targetZ);
@@ -489,33 +431,55 @@ public class ToGoPanel extends Element {
     }
 
     public ToGoPath getRoute() {
+        Minecraft mc = Minecraft.getInstance();
+        if (!this.route.isEmpty() && (!this.route.belongsTo(mc.world) || this.dimension != this.actualDimension())) {
+            this.route = ToGoPath.empty();
+        }
         return this.route;
     }
 
     private void capturePlayerPosition() {
+        this.selectDimension(this.actualDimension());
+        AutoWalk.stopRoute();
+        this.hasTarget = false;
+        this.route = ToGoPath.empty();
         String coordinates = this.playerCoordinates();
         this.applyCoordinates(coordinates);
         this.savedCoordinates[this.dimension] = coordinates;
         this.status = "Captured " + DIMENSION_NAMES[this.dimension] + " position";
     }
 
-    private void setTargetFromFields() {
+    private boolean setTargetFromFields() {
+        this.route = ToGoPath.empty();
+        AutoWalk.stopRoute();
         try {
             String rawX = this.coordinateFields[0].getText();
             String rawY = this.coordinateFields[1].getText();
             String rawZ = this.coordinateFields[2].getText();
             if (rawX == null || rawZ == null || rawX.trim().isEmpty() || rawZ.trim().isEmpty()) {
+                this.hasTarget = false;
                 this.status = "X and Z are required";
-                return;
+                return false;
             }
 
             int x = Integer.parseInt(rawX.trim());
             int z = Integer.parseInt(rawZ.trim());
-            int y = rawY == null || rawY.trim().isEmpty() ? 64 : Integer.parseInt(rawY.trim());
+            Minecraft mc = Minecraft.getInstance();
+            int defaultY = mc.player == null ? 64 : mc.player.getPosition().getY();
+            int y = rawY == null || rawY.trim().isEmpty() ? defaultY : Integer.parseInt(rawY.trim());
+            if (Math.abs((long) x) > 29999984L || Math.abs((long) z) > 29999984L
+                    || mc.world != null && (y < com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getMinY() || y + 2L >= com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper.getMaxY())) {
+                this.hasTarget = false;
+                this.status = "Coordinates are outside the world bounds";
+                return false;
+            }
+            if (!this.hasTarget || this.targetX != x || this.targetY != y || this.targetZ != z) {
+                this.targetName = null;
+                this.selectedWaypoint = null;
+            }
             this.targetX = x;
             this.targetY = y;
             this.targetZ = z;
-            this.targetName = null;
             this.hasTarget = true;
             this.status = "Target set: " + x + " " + y + " " + z;
             this.savedCoordinates[this.dimension] = x + " " + y + " " + z;
@@ -523,8 +487,11 @@ public class ToGoPanel extends Element {
             this.mapPanel.field20614.method13084(null);
             ToGoLog.info("manual target " + x + " " + y + " " + z);
             this.planRoute();
+            return true;
         } catch (NumberFormatException ignored) {
+            this.hasTarget = false;
             this.status = "Coordinates must be whole numbers";
+            return false;
         }
     }
 
@@ -625,19 +592,19 @@ public class ToGoPanel extends Element {
     }
 
     @Override
+    protected double getVisualOffsetX() {
+        return super.getVisualOffsetX() + (1.0F - this.field36382.calcPercent()) * 42.0F;
+    }
+
+    @Override
     public void draw(float partialTicks) {
         int x = this.xA;
         int y = this.yA;
         int width = this.widthA;
         int height = this.heightA;
-        float slide = (1.0F - this.field36382.calcPercent()) * 42.0F;
-        if (slide > 0.5F) {
-            GL11.glPushMatrix();
-            GL11.glTranslatef(slide, 0.0F, 0.0F);
-        }
 
         RenderUtil.drawRoundedRect((float) (x + 6), (float) (y + 6),
-                (float) (x + width - 6), (float) (y + height - 6),
+                (float) (width - 12), (float) (height - 12),
                 22.0F, 0.65F);
         RenderUtil.drawRoundedButton((float) x, (float) y, (float) width, (float) height, 14.0F,
                 RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.96F));
@@ -688,9 +655,6 @@ public class ToGoPanel extends Element {
         }
 
         super.draw(partialTicks);
-        if (slide > 0.5F) {
-            GL11.glPopMatrix();
-        }
     }
 
     private class ToGoModeTab extends Element {

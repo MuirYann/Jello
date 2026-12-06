@@ -17,6 +17,7 @@ import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.system.math.MathHelper;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import net.minecraft.client.Minecraft;
@@ -41,6 +42,8 @@ public class TabGUI extends Module {
 
     @Override
     public void initialize() {
+        this.categories.clear();
+        categoryDrawParts.clear();
         this.categories.add(ModuleCategory.COMBAT);
         this.categories.add(ModuleCategory.PLAYER);
         this.categories.add(ModuleCategory.MOVEMENT);
@@ -261,6 +264,9 @@ public class TabGUI extends Module {
                 int descriptionWidth = activeCategoryPart.font.getWidth(description) + 8;
                 float secondAnimationValue = MathHelper.easeOutCubic(this.secondAnimationProgress.calcPercent(), 0.0F, 1.0F, 1.0F);
                 RenderUtil.drawRoundedRect2((float) descriptionX, (float) descriptionY, (float) descriptionWidth * secondAnimationValue, 25.0F, RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), partialTicks * 0.6F));
+                HudWetness.draw((float) descriptionX, (float) descriptionY,
+                        (float) descriptionWidth * secondAnimationValue, 25.0F, 6.0F,
+                        0x71658C + this.getCurrentCategoryState(), partialTicks);
                 RenderUtil.startScissor((float) descriptionX, (float) descriptionY, (float) descriptionWidth * secondAnimationValue, 25.0F);
                 RenderUtil.drawString(
                         activeCategoryPart.font, (float) (descriptionX + 4), (float) (descriptionY + 2), description, RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), Math.min(1.0F, partialTicks * 1.7F))

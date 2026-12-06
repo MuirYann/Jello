@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.altmanager;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.ScrollableContentPanel;
 import com.mentalfrostbyte.jello.managers.util.account.microsoft.Account;
@@ -31,8 +32,8 @@ public record AccountListUpdater(AltManagerScreen screen, AltManagerScreen prevS
                                         "alts",
                                         0,
                                         114,
-                                        (int) ((float) Minecraft.getInstance().getMainWindow().getWidth() * AltManagerScreen.method13384(this.screen)) - 4,
-                                        Minecraft.getInstance().getMainWindow().getHeight() - 119 - AltManagerScreen.getTitleOffset(this.screen)
+                                        (int) ((float) GuiManager.getScreenWidth() * AltManagerScreen.method13384(this.screen)) - 4,
+                                        GuiManager.getScreenHeight() - 119 - AltManagerScreen.getTitleOffset(this.screen)
                                 )
                         )
                 );

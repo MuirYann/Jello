@@ -113,6 +113,8 @@ public class ChangelogScreen extends CustomGuiScreen {
 
         JsonArray combined = new JsonArray();
         combined.add(this.buildLocalChangelog());
+        combined.add(this.buildB25Pre2Changelog());
+        combined.add(this.buildB25Pre1Changelog());
         combined.add(this.buildB23Changelog());
         if (remote != null) {
             for (int index = 0; index < remote.size(); index++) {
@@ -127,6 +129,93 @@ public class ChangelogScreen extends CustomGuiScreen {
     private JsonObject buildLocalChangelog() {
         JsonObject entry = new JsonObject();
         entry.addProperty("title", "Sigma Rebase " + Client.FULL_VERSION);
+        JsonArray changes = new JsonArray();
+        changes.add("GUI: persistent 100%, 150%, 175% and 200% DPI scaling, shared layout/input coordinates and compact options for small windows");
+        changes.add("GUI: unified component transforms, clipping and opacity so animated dialogs, Keybind Manager, Maps and ToGo draw and accept clicks in the same coordinate space");
+        changes.add("GUI: animations share a monotonic frame clock and reverse smoothly without jumping");
+        changes.add("GUI: shared Unicode text layout and font fallback; text fields align caret, selection and mouse hits and edit at code-point boundaries");
+        changes.add("GUI: one-shot animated Sigma Production startup logo with clipping and scaling for narrow windows");
+        changes.add("GUI: fixed Classic checkbox animation to use the actual two-frame sprite sheet");
+
+        changes.add("Rendering: corrected regional HUD blur coverage, clipping and inter-pass sampling margins; invalidate old coverage and restore caller render state");
+        changes.add("Rendering: TargetHUD has Normal and Simple Jello styles, an optional six-target grid, independent health/animation state, combat progress and saved chat-drag positioning; Normal single-target cards retain FollowTarget");
+        changes.add("Rendering: InventoryHUD separates slot backgrounds, item models and count/durability overlays so depth and lighting cannot hide icons or labels");
+        changes.add("Rendering: Tab player list animates open and closed, with transformed blur covering header, list and footer");
+        changes.add("Rendering: HandOutline captures only submitted hand geometry into private colour/depth buffers, avoiding world silhouettes and duplicate animation callbacks; trails reset on world changes and fade by elapsed time");
+        changes.add("Rendering: added Rain Effects with rain streaks, wet-ground reflections, puddles, rain/player ripples, HUD droplets and held-item wetness; wet surfaces refresh after block edits");
+
+        changes.add("Combat: rebuilt KillAura with box-based reach, separate scan/wall ranges, stable targets, tick-based switching, bounded aiming and protocol-aware autoblock");
+        changes.add("Combat: AntiKnockBack adds JumpReset/AttackReduce, client-thread velocity handling and correction pauses; removed Legit, and unsupported historical modes including Prediction are inactive presets retaining saved settings");
+        changes.add("Combat: game-tick AutoClicker and configurable aim assistance; BowAimbot accounts for bow charge, arrow physics, moving targets and intervening entities");
+        changes.add("Combat: AntiBot requires explicit evidence; Teams supports scoreboard, name-colour, prefix and dyed-armour matching without matching missing colours");
+        changes.add("Combat: stricter crystal/anchor damage and reach checks, difficulty-aware explosion estimates and block-state confirmation; staged AutoPush/PistonCrystal plans with bounded retries and restored item selection");
+
+        changes.add("Inventory: rebuilt InvManager around a shared useful-item policy, custom hotbar layouts and resource limits, replanning after each action");
+        changes.add("Inventory: rebuilt ChestStealer with owned-equipment-aware loot ranking, per-move replanning, start/click/close delays and bounded instant looting with optional inventory management");
+        changes.add("Inventory: safer equipment selection and swap restoration, single-transaction AutoTotem offhand swaps, useful splash-potion selection and corrected mushroom-stew refilling");
+
+        changes.add("Movement: Fly and Speed use Rise 6.9.5 mode registries with per-mode controls, legacy profile migration and packet/movement cleanup on mode or session changes");
+        changes.add("Movement: rebuilt BlockFly as a unified Normal/Expand scaffold with predicted placement, movement correction, intelligent block selection, hotbar spoofing and Motion/Pulldown towers; migrate compatible legacy settings");
+        changes.add("Movement: InvMove has six profiles, window/session-aware click buffering and movement input that yields to text fields and recipe search");
+        changes.add("Movement: ToGo uses bounded walk/bridge/flight searches, ordered waypoint tracking, live collision/footing checks and replanning after terrain changes or stalls");
+        changes.add("Movement: configurable ground/air Strafe strength, speed-bounded TargetStrafe planning and collision-checked ClickTP paths with an exact final destination");
+
+        changes.add("Protocol compatibility: ViaVersion/ViaBackwards 5.12.3, ViaRewind 4.2.0, ViaAprilFools 4.2.4 and ViaLegacy 3.1.0");
+        changes.add("Protocol compatibility: lock the target protocol per connection and synchronize input, horizontal-collision flags and tick-end packets; fix movement initialization, repeated-look ground state, legacy heartbeats and session resets");
+        changes.add("Protocol compatibility: target-version movement physics for legacy collision shapes, water currents and soul sand, plus modern input, residual motion, sprint and step-up handling");
+        changes.add("Protocol compatibility: extended-height handling for supported 1.18+ targets, retaining extra chunk sections and lighting and extending world/chunk/render bounds to Y -64 through 319");
+
+        changes.add("Client: Classic and Jello keep separate keybinds and profile selections, migrate legacy settings and save the outgoing mode before disabling its modules and listeners");
+        changes.add("Client: switching modes cancels music playback, streams, cover processing and lyric workers so stale work cannot restart playback or update artwork");
+        changes.add("Build: version bumped to " + Client.FULL_VERSION);
+        entry.add("changes", changes);
+        return entry;
+    }
+
+    private JsonObject buildB25Pre2Changelog() {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("title", "Sigma Rebase 5.1.0b25pre2");
+        JsonArray changes = new JsonArray();
+        changes.add("Rendering: rebuilt the blur pipeline; every element blurs its own rectangle before sampling, so several blurred HUD elements can be visible at once");
+        changes.add("Rendering: blur samples a HUD-free snapshot from the end of the 3D pass instead of the composited frame, removing ghost text");
+        changes.add("Rendering: blur clears the scissor stack before computing its region; TargetHUD / InventoryHUD blur no longer disappears while a Notification is visible");
+        changes.add("Rendering: InventoryHUD and ChestStealer HUD share RenderUtil.drawSampledBlur");
+        changes.add("Rendering: NameTags moved to the 2D HUD pass, projected once per frame, blurred with drawSampledBlur and drawn with SigmaFont");
+        changes.add("Rendering: Tab player list draws a blurred backdrop when global blur is enabled");
+        changes.add("Rendering: TabGUI blur reverted to the stock BlurEngine.endBlur() path");
+        changes.add("Rendering: item icons restored to SigmaRebase Clear renderItem (flat GUI lighting, GL_ALWAYS depth compare, z-scale 0)");
+        changes.add("Rendering: TargetHUD animation slowed ~45%, with larger / longer-lived particles and adjusted auto-anchor offsets");
+        changes.add("Rendering: Waypoints nameplate labels draw below the HUD at HighestPriority with a lighter background");
+        changes.add("Rendering: HandShader re-enabled after the hand overlay rewrite; original hand buffer is flushed before the pass, GL_ALWAYS depth, Fill / Outline / Both available");
+
+        changes.add("GUI: new More category holding Maps, Bird, ToGo and Snake; classic mode folds them into Others");
+        changes.add("GUI: Keybind Manager mouse buttons have their own section with M3 / M4 / M5, bound as -100 - button");
+        changes.add("GUI: Add Key popover anchors to the clicked key and flips above it instead of being clipped");
+        changes.add("GUI: removed the non-functional Keybind row from module settings");
+        changes.add("GUI: colour picker gained an alpha slider");
+
+        changes.add("Removed: InputFix and ImeGuard; the IME approach never produced typed CJK characters in 1.16");
+        changes.add("Removed: HotbarHUD, replaced by InventoryHUD");
+
+        changes.add("Fixed: NoClassDefFoundError: UnderwaterAmbientSounds$UnderWaterSound crash while ticking a player underwater; ambient sound path is guarded");
+        changes.add("Fixed: F2 screenshot crash with OptiFine high-resolution screenshots; screenshots use the single-pass capture path");
+        changes.add("Fixed: crash on start-up after enabling a module before the module manager exists");
+
+        changes.add("Client: Account Manager supports offline, Microsoft web, Cookie header, Minecraft access token and Microsoft refresh token accounts");
+        changes.add("Client: Jello Add Alt has separate Cookie and Token inputs; offline account is Email + empty Password, no separate offline button");
+        changes.add("Client: Account identity is matched by UUID first, authType is persisted in alts.json and inferred for older accounts");
+        changes.add("Client: added Prediction anti-knockback; queues only the player velocity and matching transaction, releases on yaw / landing / timeout");
+
+        changes.add("Build: .run/Sigma Rebase.run.xml is tracked, so a fresh clone can run Start from IDEA");
+        changes.add("Build: Start resolves assets from assetDirectory, run/assets, %APPDATA%\\.minecraft\\assets or ~/.minecraft/assets");
+        changes.add("Build: version bumped to 5.1.0b25pre2");
+        entry.add("changes", changes);
+        return entry;
+    }
+
+    private JsonObject buildB25Pre1Changelog() {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("title", "Sigma Rebase 5.1.0b25pre1");
         JsonArray changes = new JsonArray();
         changes.add("ToGo: 3x3 landing search stops AutoWalk oscillation at the destination");
         changes.add("ToGo: walk turns before collision, mines only reachable blocks and falls back to a local sidestep");

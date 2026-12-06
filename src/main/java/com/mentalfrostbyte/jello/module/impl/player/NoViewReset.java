@@ -13,17 +13,15 @@ public class NoViewReset extends Module {
 
     @EventTarget
     public void onReceivePacket(EventReceivePacket event) {
-        if (this.isEnabled()) {
-            if (mc.player != null) {
-                if (mc.player.ticksExisted >= 10) {
-                    if (mc.player != null && event.packet instanceof SPlayerPositionLookPacket positionLookPacket) {
-						mc.player.prevRotationYaw = positionLookPacket.yaw;
-                        mc.player.prevRotationPitch = positionLookPacket.pitch;
-                        positionLookPacket.yaw = mc.player.rotationYaw;
-                        positionLookPacket.pitch = mc.player.rotationPitch;
-                    }
-                }
-            }
+        if (!this.isEnabled() || mc.player == null || event.cancelled || mc.player.ticksExisted < 10) {
+            return;
+        }
+
+        if (event.packet instanceof SPlayerPositionLookPacket positionLookPacket) {
+            mc.player.prevRotationYaw = positionLookPacket.yaw;
+            mc.player.prevRotationPitch = positionLookPacket.pitch;
+            positionLookPacket.yaw = mc.player.rotationYaw;
+            positionLookPacket.pitch = mc.player.rotationPitch;
         }
     }
 }

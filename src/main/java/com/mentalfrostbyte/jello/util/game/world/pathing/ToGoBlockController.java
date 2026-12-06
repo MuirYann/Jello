@@ -11,6 +11,9 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.RayTraceContext;
+import net.minecraft.util.math.vector.Vector3d;
+import com.mentalfrostbyte.jello.util.game.player.rotation.RotationCore;
 
 
 
@@ -57,25 +60,34 @@ public final class ToGoBlockController {
     }
 
     public static boolean mine(BlockPos target) {
-        if (target == null || mc.player == null || mc.playerController == null) {
+        if (target == null || mc.player == null || mc.playerController == null
+                || !ToGoPathfinder.isLoaded(target) || target.equals(mc.player.getPosition().down())) {
             return false;
         }
-        double dx = target.getX() + 0.5D - mc.player.getPosX();
-        double dy = target.getY() + 0.5D - (mc.player.getPosY() + mc.player.getEyeHeight());
-        double dz = target.getZ() + 0.5D - mc.player.getPosZ();
-        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (distance > mc.playerController.getBlockReachDistance() + 0.75D) {
+        BlockState state = mc.world.getBlockState(target);
+        float hardness = state.getBlockHardness(mc.world, target);
+        if (!isMineable(target) || hardness > 3.0F || ToGoPathfinder.hazard(state)
+                || !mc.player.func_234569_d_(state)) {
             return false;
         }
-
+        Vector3d eye = new Vector3d(mc.player.getPosX(),
+                mc.player.getPosY() + mc.player.getEyeHeight(), mc.player.getPosZ());
+        Vector3d center = new Vector3d(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D);
+        BlockRayTraceResult trace = mc.world.rayTraceBlocks(new RayTraceContext(eye, center,
+                RayTraceContext.BlockMode.OUTLINE, RayTraceContext.FluidMode.NONE, mc.player));
+        if (trace.getType() != RayTraceResult.Type.BLOCK || !trace.getPos().equals(target)
+                || eye.distanceTo(trace.getHitVec()) > mc.playerController.getBlockReachDistance()) {
+            return false;
+        }
+        double dx = center.x - eye.x;
+        double dy = center.y - eye.y;
+        double dz = center.z - eye.z;
         mc.player.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        mc.player.rotationPitch = (float) Math.max(-80.0D, Math.min(80.0D,
-                -Math.toDegrees(Math.atan2(dy, Math.max(Math.sqrt(dx * dx + dz * dz), 1.0D)))));
-        mc.player.prevRotationYaw = mc.player.rotationYaw;
-        mc.player.prevRotationPitch = mc.player.rotationPitch;
+        mc.player.rotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+        mc.player.prevRotationYaw = RotationCore.currentYaw = mc.player.rotationYaw;
+        mc.player.prevRotationPitch = RotationCore.currentPitch = mc.player.rotationPitch;
 
-        Direction side = Direction.getFacingFromVector((float) dx, (float) dy, (float) dz);
-        boolean damaged = mc.playerController.onPlayerDamageBlock(target, side);
+        boolean damaged = mc.playerController.onPlayerDamageBlock(target, trace.getFace());
         if (damaged) {
             mc.player.swingArm(Hand.MAIN_HAND);
         }
@@ -92,7 +104,7 @@ public final class ToGoBlockController {
 
     public static boolean canPlace() {
         ModuleHolder holder = holder();
-        return holder != null && holder.blockFly.getValidItemCount() > 0;
+        return holder != null && availableHand(holder.blockFly) != null;
     }
 
     public static boolean hasPlaceableItem() {
@@ -104,13 +116,17 @@ public final class ToGoBlockController {
         if (holder == null || mc.world == null || mc.player == null || mc.playerController == null) {
             return false;
         }
-        if (holder.blockFly.getValidItemCount() == 0) {
+        Hand hand = availableHand(holder.blockFly);
+        if (hand == null) {
             return false;
         }
 
+        if (!ToGoPathfinder.isLoaded(target.up()) || ToGoPathfinder.hazard(mc.world.getBlockState(target))) {
+            return false;
+        }
         BlockState state = mc.world.getBlockState(target);
-        if (!state.getMaterial().isReplaceable() || state.getMaterial().isLiquid()) {
-            return true;
+        if (!state.getMaterial().isReplaceable()) {
+            return ToGoPathfinder.hasSupport(target.up());
         }
 
         BlockCache support = BlockUtil.findValidBlockCache(target, false);
@@ -130,8 +146,18 @@ public final class ToGoBlockController {
             return false;
         }
 
-        return holder.blockFly.placeBlockWithSpoof(Hand.MAIN_HAND, trace)
+        return holder.blockFly.placeBlockWithSpoof(hand, trace)
                 != net.minecraft.util.ActionResultType.FAIL;
+    }
+
+    private static Hand availableHand(BlockFly blockFly) {
+        if (blockFly == null || mc.player == null) {
+            return null;
+        }
+        if (blockFly.canPlaceItem(Hand.MAIN_HAND)) {
+            return Hand.MAIN_HAND;
+        }
+        return blockFly.canPlaceItem(Hand.OFF_HAND) ? Hand.OFF_HAND : null;
     }
 
     private static ModuleHolder holder() {

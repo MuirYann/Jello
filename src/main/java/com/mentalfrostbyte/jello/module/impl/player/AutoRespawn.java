@@ -13,10 +13,12 @@ public class AutoRespawn extends Module {
 
     @EventTarget
     public void TickEvent(EventUpdate event) {
-        if (this.isEnabled()) {
-            if (!mc.player.isAlive()) {
-                mc.player.respawnPlayer();
-            }
+        if (!this.isEnabled() || mc.player == null || mc.world == null) {
+            return;
+        }
+
+        if (!mc.player.isAlive()) {
+            mc.player.respawnPlayer();
         }
     }
 }

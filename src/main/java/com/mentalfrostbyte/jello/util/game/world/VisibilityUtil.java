@@ -112,13 +112,8 @@ public final class VisibilityUtil {
             return false;
         }
         double distance = mc.player.getEyePosition(1.0F).distanceTo(BlockPlace.center(pos));
-        if (distance <= placeRange) {
-            return true;
-        }
-        if (distance > wallRange) {
-            return false;
-        }
-        return canSeeAny(pos);
+        if (distance > placeRange) return false;
+        return distance <= wallRange || canSeeAny(pos);
     }
 
 

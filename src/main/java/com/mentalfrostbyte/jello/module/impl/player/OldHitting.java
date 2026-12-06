@@ -41,7 +41,9 @@ public class OldHitting extends Module {
 
 
 
+    /** Real legacy item-use slowdown; fake blocking is kept in a separate render state. */
     public static boolean field23408 = false;
+    private boolean visualBlocking;
 
 
 
@@ -131,11 +133,14 @@ public class OldHitting extends Module {
 
 
 
-        boolean shouldOldBlock = manualOldBlock && !killAuraBlocking;
+        boolean auraUsingItem = KillAura.autoBlockController != null
+                && KillAura.autoBlockController.isMovementBlocking();
+        boolean shouldOldBlock = manualOldBlock && !auraUsingItem;
 
         boolean wasBlocking = this.field23409;
 
         setOldBlockingState(shouldShowOldBlock);
+        field23408 = holdingSword && (manualOldBlock || auraUsingItem);
         this.field23409 = shouldOldBlock;
         if (shouldOldBlock && !wasBlocking) {
             this.pendingManualBlockPacket = true;
@@ -194,13 +199,14 @@ public class OldHitting extends Module {
     }
 
     private void resetOldBlockingState() {
+        field23408 = false;
         setOldBlockingState(false);
         this.field23409 = false;
         this.pendingManualBlockPacket = false;
     }
 
     private void setOldBlockingState(boolean blocking) {
-        field23408 = blocking;
+        this.visualBlocking = blocking;
 
         if (mc.player == null) {
             return;
@@ -296,11 +302,11 @@ public class OldHitting extends Module {
             return;
         }
 
-        if (event.getHand() == HandSide.LEFT && field23408) {
+        if (event.getHand() == HandSide.LEFT && this.visualBlocking) {
             return;
         }
 
-        if (field23408
+        if (this.visualBlocking
                 && event.method13926()
                 && this.isEnabled()
                 && event.getItemStack().getItem() instanceof SwordItem) {

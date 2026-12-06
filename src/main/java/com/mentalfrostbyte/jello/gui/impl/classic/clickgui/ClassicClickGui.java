@@ -20,7 +20,6 @@ public class ClassicClickGui extends Screen {
         super("ClassicScreen");
         field21079 = new Animation(250, 200, Animation.Direction.FORWARDS);
         this.method13419();
-        RenderUtil2.blur();
     }
 
     public void method13417() {
@@ -56,9 +55,8 @@ public class ClassicClickGui extends Screen {
     }
 
     @Override
-    public JsonObject toConfigWithExtra(JsonObject config) {
-        RenderUtil2.resetShaders();
-        return super.toConfigWithExtra(config);
+    protected boolean usesGuiBlur() {
+        return true;
     }
 
     @Override

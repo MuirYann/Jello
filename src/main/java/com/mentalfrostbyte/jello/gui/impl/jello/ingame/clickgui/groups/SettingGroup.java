@@ -9,8 +9,6 @@ import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 
 public class SettingGroup extends Element {
    public Animation animation1;
@@ -65,12 +63,10 @@ public class SettingGroup extends Element {
    @Override
    public void draw(float partialTicks) {
       partialTicks = this.animation1.calcPercent();
-      float var4 = EasingFunctions.easeOutBack(partialTicks, 0.0F, 1.0F, 1.0F);
-      if (this.field20671) {
-         var4 = QuadraticEasing.easeOutQuad(partialTicks, 0.0F, 1.0F, 1.0F);
-      }
-
-      this.method13279(0.8F + var4 * 0.2F, 0.8F + var4 * 0.2F);
+      // Keep the full-screen dimmer and glyphs in logical pixels. The opening
+      // animation is expressed through alpha, not a transform over the whole screen.
+      this.method13279(1.0F, 1.0F);
+      super.method13224();
       RenderUtil.drawRoundedRect(
          (float)this.xA,
          (float)this.yA,
@@ -78,7 +74,6 @@ public class SettingGroup extends Element {
          (float)this.heightA,
               RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.45F * partialTicks)
       );
-      super.method13224();
       RenderUtil.drawRoundedRect(
          (float)this.x,
          (float)this.y,

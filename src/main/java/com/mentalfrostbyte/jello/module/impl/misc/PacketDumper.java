@@ -15,20 +15,41 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 
 public class PacketDumper extends Module {
-    public FileWriter packetWriter;
+    public volatile FileWriter packetWriter;
+    private final Object writeLock = new Object();
 
     public PacketDumper() {
         super(ModuleCategory.MISC, "Packet dumper", "Dumps packets sent to and fro from the client and server");
+    }
 
+    @Override
+    public void onEnable() {
         try {
             File packetLog = new File(Client.getInstance().file + "/latest_packets.txt");
-            if (!packetLog.exists()) {
-                packetLog.createNewFile();
+            File parent = packetLog.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                throw new IOException("Could not create packet log directory");
             }
-
-            this.packetWriter = new FileWriter(packetLog);
+            this.packetWriter = new FileWriter(packetLog, false);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            this.packetWriter = null;
+            System.err.println("Could not open packet log: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        synchronized (writeLock) {
+            if (this.packetWriter != null) {
+                try {
+                    this.packetWriter.flush();
+                    this.packetWriter.close();
+                } catch (IOException e) {
+                    System.err.println("Could not close packet log: " + e.getMessage());
+                } finally {
+                    this.packetWriter = null;
+                }
+            }
         }
     }
 
@@ -55,19 +76,33 @@ public class PacketDumper extends Module {
         }
     }
 
-    private void logPacket(IPacket packet, boolean isSent) {
-        try {
-            packetWriter.write((isSent ? "-->" : "<--") + "\t" + packet.getClass().getSimpleName() + "\n");
+    private void logPacket(IPacket<?> packet, boolean isSent) {
+        if (packet == null || this.packetWriter == null) {
+            return;
+        }
 
-            for (Field field : FieldUtils.getAllFields(packet.getClass())) {
+        synchronized (writeLock) {
+            if (this.packetWriter == null) {
+                return;
+            }
+            try {
+                packetWriter.write((isSent ? "-->" : "<--") + "\t" + packet.getClass().getSimpleName() + "\n");
+                for (Field field : FieldUtils.getAllFields(packet.getClass())) {
+                    try {
+                        packetWriter.write("\t\t" + field.getName() + "=" + extractFieldValue(field, packet) + "\n");
+                    } catch (Exception e) {
+                        packetWriter.write("\t\t" + field.getName() + "=<unavailable>\n");
+                    }
+                }
+            } catch (IOException e) {
+                System.err.println("Could not write packet log: " + e.getMessage());
                 try {
-                    packetWriter.write("\t\t" + field.getName() + "=" + extractFieldValue(field, packet) + "\n");
-                } catch (Exception e) {
-                    throw new RuntimeException(e);
+                    packetWriter.close();
+                } catch (IOException ignored) {
+                } finally {
+                    packetWriter = null;
                 }
             }
-        } catch (IOException e) {
-            throw new RuntimeException(e);
         }
     }
 

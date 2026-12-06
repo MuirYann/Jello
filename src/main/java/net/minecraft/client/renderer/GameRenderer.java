@@ -139,6 +139,8 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
     }
 
     public void close() {
+        com.mentalfrostbyte.jello.util.client.render.text.TextRenderer.cleanup();
+        com.mentalfrostbyte.jello.util.client.render.ui.UiShapeRenderer.cleanup();
         this.lightmapTexture.close();
         this.mapItemRenderer.close();
         this.overlayTexture.close();
@@ -202,6 +204,8 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
     }
 
     public void onResourceManagerReload(IResourceManager resourceManager) {
+        com.mentalfrostbyte.jello.util.client.render.text.TextRenderer.cleanup();
+        com.mentalfrostbyte.jello.util.client.render.ui.UiShapeRenderer.cleanup();
         if (this.shaderGroup != null) {
             this.shaderGroup.close();
         }
@@ -468,7 +472,8 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
                     if (Config.isShaders()) {
                         ShadersRender.renderItemFP(this.itemRenderer, p_renderHand_3_, p_renderHand_1_, this.renderTypeBuffers.getBufferSource(), this.mc.player, this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_), p_renderHand_6_);
                     } else {
-                        this.itemRenderer.renderItemInFirstPerson(p_renderHand_3_, p_renderHand_1_, this.renderTypeBuffers.getBufferSource(), this.mc.player, this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_));
+                        HandOutline.renderHands(this.renderTypeBuffers.getBufferSource(), handBuffers ->
+                                this.itemRenderer.renderItemInFirstPerson(p_renderHand_3_, p_renderHand_1_, handBuffers, this.mc.player, this.mc.getRenderManager().getPackedLight(this.mc.player, p_renderHand_3_)));
                     }
 
                     this.lightmapTexture.disableLightmap();
@@ -501,6 +506,8 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
             if (this.mc.gameSettings.viewBobbing) {
                 this.applyBobbing(p_renderHand_1_, p_renderHand_3_);
             }
+        } else {
+            HandOutline.render(false);
         }
     }
 
@@ -903,6 +910,8 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
             } else {
                 this.renderHand(matrixStackIn, activerenderinfo, partialTicks);
             }
+        } else {
+            HandOutline.render(false);
         }
 
         if (flag) {

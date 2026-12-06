@@ -17,8 +17,8 @@ import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiScreenLayout;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
 import net.minecraft.client.gui.screen.Screen;
 
@@ -46,6 +46,18 @@ public class ModsPanel extends Element {
       this.field21306 = 600;
       this.field21304 = (var5 - this.field21305) / 2;
       this.field21303 = (var6 - this.field21306) / 2;
+      CustomGuiScreen card = new CustomGuiScreen(this, "card", this.field21304, this.field21303, this.field21305, this.field21306) {
+         @Override
+         public void draw(float opacity) {
+            RenderUtil.drawRoundedRect(this.xA, this.yA, this.widthA, this.heightA, 10.0F,
+               ClientColors.LIGHT_GREYISH_BLUE.getColor());
+            RenderUtil.drawString(ResourceRegistry.JelloLightFont36, this.xA + 30, this.yA + 30,
+               "Select mod to bind", RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.7F));
+         }
+      };
+      card.setHovered(false);
+      card.setListening(false);
+      this.addToList(card);
       TextField var10;
       this.addToList(
          var10 = new TextField(
@@ -118,8 +130,10 @@ public class ModsPanel extends Element {
 
    @Override
    public void updatePanelDimensions(int newHeight, int newWidth) {
+      UiTransform.Point local = this.getChildrenScreenTransform().inverse(newHeight, newWidth);
       if (this.method13212()
-         && (newHeight < this.field21304 || newWidth < this.field21303 || newHeight > this.field21304 + this.field21305 || newWidth > this.field21303 + this.field21306)) {
+         && (local.x() < this.field21304 || local.y() < this.field21303
+             || local.x() > this.field21304 + this.field21305 || local.y() > this.field21303 + this.field21306)) {
          this.field21311 = true;
       }
 
@@ -190,14 +204,13 @@ public class ModsPanel extends Element {
    }
 
    @Override
+   protected UiTransform getContentTransform() {
+      return UiScreenLayout.modalTransform(this.widthA, this.heightA, this.field21302.calcPercent(), this.field21311);
+   }
+
+   @Override
    public void draw(float partialTicks) {
       partialTicks = this.field21302.calcPercent();
-      float var4 = EasingFunctions.easeOutBack(partialTicks, 0.0F, 1.0F, 1.0F);
-      if (this.field21311) {
-         var4 = QuadraticEasing.easeOutQuad(partialTicks, 0.0F, 1.0F, 1.0F);
-      }
-
-      this.method13279(0.8F + var4 * 0.2F, 0.8F + var4 * 0.2F);
       if (partialTicks == 0.0F && this.field21311) {
          this.method13624(this.field21309);
       }
@@ -208,22 +221,6 @@ public class ModsPanel extends Element {
          (float)this.widthA,
          (float)this.heightA,
               RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.3F * partialTicks)
-      );
-      super.method13224();
-      RenderUtil.drawRoundedRect(
-         (float)this.field21304,
-         (float)this.field21303,
-         (float)this.field21305,
-         (float)this.field21306,
-         10.0F,
-              RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), partialTicks)
-      );
-      RenderUtil.drawString(
-         ResourceRegistry.JelloLightFont36,
-         (float)(30 + this.field21304),
-         (float)(30 + this.field21303),
-         "Select mod to bind",
-              RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), partialTicks * 0.7F)
       );
       super.draw(partialTicks);
    }

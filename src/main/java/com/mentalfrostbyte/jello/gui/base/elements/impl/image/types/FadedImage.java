@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl.image.types;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.button.Button;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
@@ -39,13 +40,13 @@ public class FadedImage extends Button {
 
         RenderUtil.startScissor((float) this.getXA(), (float) this.getYA() - var4 * 3.0F, (float) this.getWidthA(), (float) this.getHeightA());
         int var5 = 40;
-        float var6 = -SwitchScreen.field21070 / (float) Minecraft.getInstance().getMainWindow().getWidth();
-        float var7 = -SwitchScreen.field21071 / (float) Minecraft.getInstance().getMainWindow().getHeight();
+        float var6 = -SwitchScreen.field21070 / (float) GuiManager.getScreenWidth();
+        float var7 = -SwitchScreen.field21071 / (float) GuiManager.getScreenHeight();
         RenderUtil.drawImage(
                 (float) var5 * var6,
                 (float) var5 * var7,
-                (float) (Minecraft.getInstance().getMainWindow().getWidth() + var5),
-                (float) (Minecraft.getInstance().getMainWindow().getHeight() + var5),
+                (float) (GuiManager.getScreenWidth() + var5),
+                (float) (GuiManager.getScreenHeight() + var5),
                 LoadingScreen.background
         );
         RenderUtil.restoreScissor();

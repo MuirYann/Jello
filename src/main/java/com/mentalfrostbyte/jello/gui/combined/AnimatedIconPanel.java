@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.combined;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.base.interfaces.INestedGuiEventHandler;
 import com.mentalfrostbyte.jello.gui.base.interfaces.Class6751;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
@@ -114,16 +115,16 @@ public class AnimatedIconPanel extends CustomGuiScreen implements INestedGuiEven
                         this.setXA(0);
                     }
 
-                    if (this.getXA() + this.getWidthA() > Minecraft.getInstance().getMainWindow().getWidth()) {
-                        this.setXA(Minecraft.getInstance().getMainWindow().getWidth() - this.getWidthA());
+                    if (this.getXA() + this.getWidthA() > GuiManager.getScreenWidth()) {
+                        this.setXA(GuiManager.getScreenWidth() - this.getWidthA());
                     }
 
                     if (this.getYA() < 0) {
                         this.setYA(0);
                     }
 
-                    if (this.getYA() + this.getHeightA() > Minecraft.getInstance().getMainWindow().getHeight()) {
-                        this.setYA(Minecraft.getInstance().getMainWindow().getHeight() - this.getHeightA());
+                    if (this.getYA() + this.getHeightA() > GuiManager.getScreenHeight()) {
+                        this.setYA(GuiManager.getScreenHeight() - this.getHeightA());
                     }
                 } else {
                     if (this.getXA() < 0) {

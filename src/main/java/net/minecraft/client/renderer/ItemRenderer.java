@@ -1,6 +1,7 @@
 package net.minecraft.client.renderer;
 
 import com.google.common.collect.Sets;
+import com.mentalfrostbyte.jello.module.impl.render.HandBlockWetnessRenderer;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
@@ -87,6 +88,10 @@ public class ItemRenderer implements IResourceManagerReloadListener {
     }
 
     public void renderModel(IBakedModel modelIn, ItemStack stack, int combinedLightIn, int combinedOverlayIn, MatrixStack matrixStackIn, IVertexBuilder bufferIn) {
+        this.renderModel(modelIn, stack, combinedLightIn, combinedOverlayIn, matrixStackIn, bufferIn, -1, false);
+    }
+
+    private void renderModel(IBakedModel modelIn, ItemStack stack, int combinedLightIn, int combinedOverlayIn, MatrixStack matrixStackIn, IVertexBuilder bufferIn, int wetHand, boolean translucent) {
         boolean flag = Config.getTextureMap().isTextureBound();
         boolean flag1 = Config.isMultiTexture() && flag;
 
@@ -99,11 +104,11 @@ public class ItemRenderer implements IResourceManagerReloadListener {
 
         for (Direction direction : Direction.VALUES) {
             random.setSeed(42L);
-            this.renderQuads(matrixStackIn, bufferIn, modelIn.getQuads((BlockState) null, direction, random), stack, combinedLightIn, combinedOverlayIn);
+            this.renderQuads(matrixStackIn, bufferIn, modelIn.getQuads((BlockState) null, direction, random), stack, combinedLightIn, combinedOverlayIn, wetHand, translucent);
         }
 
         random.setSeed(42L);
-        this.renderQuads(matrixStackIn, bufferIn, modelIn.getQuads((BlockState) null, (Direction) null, random), stack, combinedLightIn, combinedOverlayIn);
+        this.renderQuads(matrixStackIn, bufferIn, modelIn.getQuads((BlockState) null, (Direction) null, random), stack, combinedLightIn, combinedOverlayIn, wetHand, translucent);
 
         if (flag1) {
             bufferIn.setBlockLayer((RenderType) null);
@@ -177,7 +182,10 @@ public class ItemRenderer implements IResourceManagerReloadListener {
                         EmissiveTextures.beginRender();
                     }
 
-                    this.renderModel(modelIn, itemStackIn, combinedLightIn, combinedOverlayIn, matrixStackIn, ivertexbuilder);
+                    int wetHand = HandBlockWetnessRenderer.handFor(itemStackIn, transformTypeIn, modelIn);
+                    boolean wetTranslucent = rendertype == Atlases.getTranslucentCullBlockType()
+                            || rendertype == Atlases.getItemEntityTranslucentCullType();
+                    this.renderModel(modelIn, itemStackIn, combinedLightIn, combinedOverlayIn, matrixStackIn, ivertexbuilder, wetHand, wetTranslucent);
 
                     if (EmissiveTextures.isActive()) {
                         if (EmissiveTextures.hasEmissive()) {
@@ -249,7 +257,7 @@ public class ItemRenderer implements IResourceManagerReloadListener {
         return withGlint ? VertexBuilderUtils.newDelegate(buffer.getBuffer(noEntity ? RenderType.getGlintDirect() : RenderType.getEntityGlintDirect()), buffer.getBuffer(renderType)) : buffer.getBuffer(renderType);
     }
 
-    private void renderQuads(MatrixStack matrixStackIn, IVertexBuilder bufferIn, List<BakedQuad> quadsIn, ItemStack itemStackIn, int combinedLightIn, int combinedOverlayIn) {
+    private void renderQuads(MatrixStack matrixStackIn, IVertexBuilder bufferIn, List<BakedQuad> quadsIn, ItemStack itemStackIn, int combinedLightIn, int combinedOverlayIn, int wetHand, boolean translucent) {
         boolean flag = !itemStackIn.isEmpty();
         MatrixStack.Entry matrixstack$entry = matrixStackIn.getLast();
         boolean flag1 = EmissiveTextures.isActive();
@@ -280,6 +288,9 @@ public class ItemRenderer implements IResourceManagerReloadListener {
                 bufferIn.addVertexData(matrixstack$entry, bakedquad, f, f1, f2, combinedLightIn, combinedOverlayIn, true);
             } else {
                 bufferIn.addQuad(matrixstack$entry, bakedquad, f, f1, f2, combinedLightIn, combinedOverlayIn);
+            }
+            if (wetHand >= 0) {
+                HandBlockWetnessRenderer.captureQuad(wetHand, matrixstack$entry, bakedquad, combinedLightIn, translucent);
             }
         }
     }

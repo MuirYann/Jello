@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -12,161 +13,119 @@ import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Direction;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-
-
-
-
-
-
-
-
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 public class AutoCity extends Module {
-
-    private final NumberSetting<Float> targetRange;
-    private final NumberSetting<Float> range;
-    private final BooleanSetting burrow;
-    private final BooleanSetting face;
-    private final BooleanSetting down;
-    private final BooleanSetting surround;
+    private final NumberSetting<Float> targetRange, range;
+    private final BooleanSetting burrow, face, down, surround, usingPause, autoMine;
+    private BlockPos owned;
 
     public AutoCity() {
         super(ModuleCategory.COMBAT, "AutoCity", "Mines the obsidian cage around a target");
-
-        this.registerSetting(targetRange = new NumberSetting<Float>("TargetRange", "Enemy search range", 6.0F, 0.0F, 8.0F, 0.1F));
-        this.registerSetting(range = new NumberSetting<Float>("Range", "Break reach", 5.0F, 0.0F, 8.0F, 0.1F));
-        this.registerSetting(burrow = new BooleanSetting("Burrow", "Mine the cell the target stands in", true));
-        this.registerSetting(face = new BooleanSetting("Face", "Mine the cell at head height", true));
-        this.registerSetting(down = new BooleanSetting("Down", "Mine the cell below the feet", false));
-        this.registerSetting(surround = new BooleanSetting("Surround", "Mine open-topped walls around the target", true));
+        registerSetting(targetRange = new NumberSetting<>("TargetRange", "Enemy search range", 6.0F, 0.0F, 8.0F, 0.1F));
+        registerSetting(range = new NumberSetting<>("Range", "Break reach", 5.0F, 0.0F, 6.0F, 0.1F));
+        registerSetting(burrow = new BooleanSetting("Burrow", "Mine the cells the target actually occupies", true));
+        registerSetting(face = new BooleanSetting("Face", "Mine cells at head height", true));
+        registerSetting(down = new BooleanSetting("Down", "Mine cells below the target", false));
+        registerSetting(surround = new BooleanSetting("Surround", "Open the surrounding walls, preferring crystal bases", true));
+        registerSetting(usingPause = new BooleanSetting("UsingPause", "Pause while using an item", true));
+        registerSetting(autoMine = new BooleanSetting("AutoMine", "Enable PacketMine when a city target is found", true));
     }
 
-    @EventTarget
-    public void onUpdate(EventUpdate event) {
-        if (mc.player == null || mc.world == null || PacketMine.instance == null) {
-            return;
-        }
+    @Override public void onDisable() { owned = null; }
+    @EventTarget public void onWorldChange(EventLoadWorld event) { owned = null; }
 
-        PlayerEntity target = CombatUtil.getClosestEnemy(this.targetRange.getCurrentValue());
-        if (target == null) {
-            return;
-        }
-
-        BlockPos center = new BlockPos(target.getPosX(), target.getPosY(), target.getPosZ());
-        if (this.isAlreadyDigging(center)) {
-            return;
-        }
-
-        if (this.breakBodyCells(center)) {
-            return;
-        }
-        if (this.breakSurround(center)) {
-            return;
-        }
-    }
-
-
-    private boolean isAlreadyDigging(BlockPos center) {
+    @EventTarget public void onUpdate(EventUpdate event) {
+        if (!isEnabled() || mc.player == null || mc.world == null || mc.playerController == null || !mc.player.isAlive()
+                || mc.player.isSpectator() || mc.currentScreen != null || PacketMine.instance == null
+                || (usingPause.getCurrentValue() && mc.player.isHandActive())) return;
+        PacketMine miner = PacketMine.instance;
         BlockPos current = PacketMine.getBreakPos();
-        if (current == null) {
-            return false;
+        if (shouldContinueOwnedMine(current, owned, miner.isEnabled(), current != null && canBreak(current))) return;
+        List<BlockPos> choices = new ArrayList<>();
+        for (PlayerEntity target : CombatUtil.getEnemies(targetRange.getCurrentValue())) {
+            List<BlockPos> targetChoices = candidates(target);
+            if (current != null && targetChoices.contains(current) && canBreak(current) && miner.isEnabled()) return;
+            choices.addAll(targetChoices);
         }
-        double dx = current.getX() - center.getX();
-        double dy = current.getY() - center.getY();
-        double dz = current.getZ() - center.getZ();
-        return dx * dx + dy * dy + dz * dz <= 9.0D;
+        // An unrelated manual mine keeps ownership until it finishes.
+        if (current != null && !current.equals(owned) && canBreak(current) && miner.isEnabled()) return;
+        for (BlockPos pos : choices) {
+            if (!canBreak(pos)) continue;
+            if (!miner.isEnabled()) {
+                if (!autoMine.getCurrentValue()) return;
+                miner.setEnabled(true);
+            }
+            if (miner.mineAuto(pos)) {
+                owned = pos.toImmutable();
+                return;
+            }
+        }
+        if (current == null || !current.equals(owned) || !canBreak(current)) owned = null;
     }
 
-    private boolean breakBodyCells(BlockPos center) {
-        java.util.List<Double> yOffsets = new java.util.ArrayList<>();
-        if (this.down.getCurrentValue()) {
-            yOffsets.add(-1.0D);
-        }
-        if (this.burrow.getCurrentValue()) {
-            yOffsets.add(0.0D);
-        }
-        if (this.face.getCurrentValue()) {
-            yOffsets.add(1.0D);
-        }
-        if (yOffsets.isEmpty()) {
-            return false;
-        }
-        double[] xzOffsets = new double[]{0.3D, -0.3D, 0.0D};
+    static boolean shouldContinueOwnedMine(BlockPos current, BlockPos owned, boolean packetMineEnabled, boolean breakable) {
+        return packetMineEnabled && current != null && current.equals(owned) && breakable;
+    }
 
-        for (double y : yOffsets) {
-            for (double x : xzOffsets) {
-                for (double z : xzOffsets) {
-                    BlockPos pos = new BlockPos(center.getX() + x, center.getY() + y, center.getZ() + z);
-                    if (this.canBreak(pos)) {
-                        PacketMine.instance.mine(pos);
-                        return true;
+    private List<BlockPos> candidates(PlayerEntity target) {
+        Set<BlockPos> feet = footprint(target);
+        Set<BlockPos> body = new LinkedHashSet<>();
+        if (burrow.getCurrentValue()) body.addAll(feet);
+        if (face.getCurrentValue()) for (BlockPos pos : feet) body.add(pos.up());
+        if (down.getCurrentValue()) for (BlockPos pos : feet) body.add(pos.down());
+        List<BlockPos> result = new ArrayList<>(body);
+        result.sort(Comparator.comparingDouble(pos -> mc.player.getEyePosition(1.0F).squareDistanceTo(BlockPlace.center(pos))));
+        if (surround.getCurrentValue()) {
+            Set<BlockPos> walls = new LinkedHashSet<>();
+            for (BlockPos pos : feet) {
+                for (Direction direction : Direction.Plane.HORIZONTAL) {
+                    BlockPos wall = pos.offset(direction);
+                    if (!feet.contains(wall)) {
+                        walls.add(wall);
+                        if (!BlockPlace.canReplace(wall.up())) walls.add(wall.up());
                     }
                 }
             }
+            List<BlockPos> sorted = new ArrayList<>(walls);
+            sorted.sort(Comparator.comparingDouble(this::cityScore));
+            result.addAll(sorted);
         }
-        return false;
+        return result;
     }
 
-    
+    private double cityScore(BlockPos pos) {
+        Block base = BlockPlace.getBlock(pos.down());
+        boolean crystalBase = (base == Blocks.OBSIDIAN || base == Blocks.BEDROCK) && BlockPlace.canReplace(pos.up());
+        return (crystalBase ? 0.0D : 100.0D) + mc.player.getEyePosition(1.0F).squareDistanceTo(BlockPlace.center(pos));
+    }
 
-
-
-    private boolean breakSurround(BlockPos center) {
-        if (!this.surround.getCurrentValue()) {
-            return false;
+    private Set<BlockPos> footprint(PlayerEntity target) {
+        AxisAlignedBB box = target.getBoundingBox().shrink(0.001D);
+        Set<BlockPos> cells = new LinkedHashSet<>();
+        int y = (int) Math.floor(target.getPosY() + 0.1D);
+        for (int x = (int) Math.floor(box.minX); x <= (int) Math.floor(box.maxX); x++) {
+            for (int z = (int) Math.floor(box.minZ); z <= (int) Math.floor(box.maxZ); z++) cells.add(new BlockPos(x, y, z));
         }
-
-        BlockPos best = null;
-        double bestDistance = Double.MAX_VALUE;
-        Vector3d eye = mc.player.getEyePosition(1.0F);
-
-        for (Direction direction : Direction.Plane.HORIZONTAL) {
-            for (int y = 0; y <= 1; y++) {
-                BlockPos wall = center.offset(direction).up(y);
-                if (!this.canBreak(wall)) {
-                    continue;
-                }
-                if (!BlockPlace.canReplace(wall.up())) {
-                    continue;
-                }
-                double distance = eye.distanceTo(faceCenter(wall));
-                distance *= distance;
-                if (distance < bestDistance) {
-                    bestDistance = distance;
-                    best = wall;
-                }
-            }
-        }
-
-        if (best != null) {
-            PacketMine.instance.mine(best);
-            return true;
-        }
-        return false;
+        return cells;
     }
 
     private boolean canBreak(BlockPos pos) {
-        if (!isCityBlock(BlockPlace.getBlock(pos))) {
-            return false;
-        }
-        Vector3d eye = mc.player.getEyePosition(1.0F);
-        return eye.distanceTo(faceCenter(pos)) <= this.range.getCurrentValue();
+        if (!BlockPlace.validPos(pos) || !isCityBlock(BlockPlace.getBlock(pos)) || !PacketMine.inServerRange(pos)) return false;
+        return mc.player.getEyePosition(1.0F).distanceTo(BlockPlace.center(pos)) <= range.getCurrentValue()
+                && BlockPlace.getClickSideStrict(pos) != null;
     }
-
-    private static Vector3d faceCenter(BlockPos pos) {
-        return new Vector3d(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
-    }
-
 
     private static boolean isCityBlock(Block block) {
-        return block == Blocks.OBSIDIAN
-                || block == Blocks.CRYING_OBSIDIAN
-                || block == Blocks.ENDER_CHEST
-                || block == Blocks.NETHERITE_BLOCK
-                || block == Blocks.RESPAWN_ANCHOR;
+        return block == Blocks.OBSIDIAN || block == Blocks.CRYING_OBSIDIAN || block == Blocks.ENDER_CHEST
+                || block == Blocks.NETHERITE_BLOCK || block == Blocks.RESPAWN_ANCHOR;
     }
 }

@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello;
 
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -35,8 +36,8 @@ public class PotionHUD extends Module {
         List<EffectInstance> effects = new ArrayList<>(mc.player.getActivePotionEffects());
         effects.sort((a, b) -> Integer.compare(b.getDuration(), a.getDuration()));
 
-        int right = mc.getMainWindow().getWidth() - 6;
-        int bottom = mc.getMainWindow().getHeight() - 8;
+        int right = GuiManager.getHudWidth() - 6;
+        int bottom = GuiManager.getHudHeight() - 8;
         if (Client.getInstance().musicManager.isPlayingSong()) {
             bottom -= MUSIC_OFFSET;
         }

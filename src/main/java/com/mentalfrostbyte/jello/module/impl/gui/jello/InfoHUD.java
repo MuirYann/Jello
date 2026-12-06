@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello;
 
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderChat;
 import com.mentalfrostbyte.jello.module.Module;
@@ -50,7 +51,7 @@ public class  InfoHUD extends Module {
                     int xOffset = 14;
 
                     if (this.getBooleanValueFromSettingName("Show Player")) {
-                        int y = mc.mainWindow.getHeight() - 22;
+                        int y = GuiManager.getHudHeight() - 22;
                         if (Client.getInstance().musicManager.isPlayingSong())
                             y -= 105;
 
@@ -58,7 +59,7 @@ public class  InfoHUD extends Module {
                     }
 
                     if (this.getBooleanValueFromSettingName("Show Armor")) {
-                        int y = mc.mainWindow.getHeight() - 14;
+                        int y = GuiManager.getHudHeight() - 14;
                         if (Client.getInstance().musicManager.isPlayingSong())
                             y -= 105;
 
@@ -92,7 +93,7 @@ public class  InfoHUD extends Module {
         RenderUtil.drawString(
                 ResourceRegistry.JelloMediumFont20,
                 (float) x,
-                (float) (mc.mainWindow.getHeight() - yOffset),
+                (float) (GuiManager.getHudHeight() - yOffset),
                 coordinates,
                 RenderUtil.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.8F));
         return Math.max(ResourceRegistry.JelloLightFont20.getWidth(direction),

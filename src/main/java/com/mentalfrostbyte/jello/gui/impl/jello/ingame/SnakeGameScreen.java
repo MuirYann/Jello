@@ -1,7 +1,8 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame;
 
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiScreenLayout;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.critical.Screen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.snake.Class4297;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
@@ -24,7 +25,6 @@ public class SnakeGameScreen extends Screen {
       this.setListening(false);
       this.field21045.start();
       this.field21047 = new Animation(200, 0);
-      RenderUtil2.blur();
       int var3 = 48;
       int var4 = 27;
       int var5 = 14;
@@ -34,11 +34,26 @@ public class SnakeGameScreen extends Screen {
    }
 
    @Override
+   protected boolean usesGuiBlur() {
+      return true;
+   }
+
+   @Override
+   public void onShown() {
+      this.field21047.changeDirection(Animation.Direction.FORWARDS);
+      this.field21047.updateStartTime(0.0F);
+      super.onShown();
+   }
+
+   @Override
+   protected UiTransform getContentTransform() {
+      return UiScreenLayout.openingTransform(this.widthA, this.heightA, this.field21047.calcPercent());
+   }
+
+   @Override
    public void draw(float partialTicks) {
-      partialTicks = this.field21047.calcPercent();
-      float var4 = EasingFunctions.easeOutBack(partialTicks, 0.0F, 1.0F, 1.0F);
-      this.method13279(0.8F + var4 * 0.2F, 0.8F + var4 * 0.2F);
-      float var5 = 0.25F * partialTicks;
+      float progress = this.field21047.calcPercent();
+      float var5 = 0.25F * progress;
       RenderUtil.drawRoundedRect(
          (float)this.xA,
          (float)this.yA,
@@ -46,7 +61,12 @@ public class SnakeGameScreen extends Screen {
          (float)(this.yA + this.heightA),
          RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), var5)
       );
-      super.method13224();
+      this.drawContentLayer(() -> this.drawGameFrame(progress));
+      super.draw(progress);
+      this.drawContentLayer(this::drawGameLabels);
+   }
+
+   private void drawGameFrame(float partialTicks) {
       RenderUtil.drawRoundedRect(
          (float)this.field21046.getXA(),
          (float)this.field21046.getYA(),
@@ -63,7 +83,9 @@ public class SnakeGameScreen extends Screen {
          14.0F,
          ClientColors.LIGHT_GREYISH_BLUE.getColor()
       );
-      super.draw(partialTicks);
+   }
+
+   private void drawGameLabels() {
       int var6 = (this.widthA - this.field21046.getWidthA()) / 2;
       int var7 = (this.heightA - this.field21046.getHeightA()) / 2;
       RenderUtil.drawString(ResourceRegistry.JelloMediumFont40, (float)var6, (float)(var7 - 60), "Snake", ClientColors.LIGHT_GREYISH_BLUE.getColor());
@@ -82,7 +104,6 @@ public class SnakeGameScreen extends Screen {
    public void keyPressed(int keyCode) {
       super.keyPressed(keyCode);
       if (keyCode == 256) {
-         RenderUtil2.resetShaders();
          Minecraft.getInstance().displayGuiScreen(null);
       }
    }

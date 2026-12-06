@@ -12,6 +12,9 @@ import net.minecraft.entity.item.ItemEntity;
 import net.minecraft.entity.projectile.AbstractArrowEntity;
 import net.minecraft.item.Items;
 import net.minecraft.network.play.client.CPlayerTryUseItemOnBlockPacket;
+import net.minecraft.network.play.client.CEntityActionPacket;
+import net.minecraft.util.ActionResultType;
+import net.minecraft.world.World;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -54,12 +57,17 @@ public final class BlockPlace {
         return mc.world.getBlockState(pos);
     }
 
+    public static boolean validPos(BlockPos pos) {
+        return mc.world != null && pos != null && World.isValid(pos)
+                && mc.world.isBlockLoaded(pos) && mc.world.getWorldBorder().contains(pos);
+    }
+
     public static boolean canReplace(BlockPos pos) {
-        BlockState state = mc.world.getBlockState(pos);
-        return state.getMaterial().isReplaceable();
+        return validPos(pos) && mc.world.getBlockState(pos).getMaterial().isReplaceable();
     }
 
     public static boolean canClick(BlockPos pos) {
+        if (!validPos(pos)) return false;
         BlockState state = mc.world.getBlockState(pos);
         if (state.getMaterial().isReplaceable()) {
             return false;
@@ -75,12 +83,7 @@ public final class BlockPlace {
 
 
     public static Direction getPlaceSide(BlockPos pos) {
-        if (airPlaceMode) {
-            return Direction.DOWN;
-        }
-
-        Direction visible = nearestNeighbourFace(pos, true);
-        return visible != null ? visible : nearestNeighbourFace(pos, false);
+        return getPlaceSide(pos, Double.MAX_VALUE);
     }
 
     
@@ -214,38 +217,59 @@ public final class BlockPlace {
 
 
     public static boolean interact(BlockPos clickedPos, Direction face, boolean rotate, Hand hand) {
-        if (clickedPos == null || face == null) {
-            return false;
-        }
+        if (!ready(clickedPos, face, hand)) return false;
         Vector3d hit = faceCenter(clickedPos, face);
-        if (rotate) {
-            Rotations.look(hit, visual);
+        if (rotate) Rotations.look(hit, visual);
+        mc.playerController.syncCurrentPlayItem();
+        if (packetPlace) {
+            mc.getConnection().sendPacket(new CPlayerTryUseItemOnBlockPacket(hand, new BlockRayTraceResult(hit, face, clickedPos, false)));
+            mc.player.swingArm(hand);
+            return true;
         }
-        mc.playerController.processRightClickBlock(mc.player, mc.world, clickedPos, face, hit, hand);
-        mc.player.swingArm(hand);
-        return true;
+        ActionResultType result = mc.playerController.processRightClickBlock(mc.player, mc.world, clickedPos, face, hit, hand);
+        if (result.isSuccessOrConsume()) mc.player.swingArm(hand);
+        return result.isSuccessOrConsume();
     }
 
+    private static boolean ready(BlockPos pos, Direction face, Hand hand) {
+        return mc.player != null && mc.player.isAlive() && !mc.player.isSpectator()
+                && mc.playerController != null && mc.getConnection() != null
+                && validPos(pos) && face != null && hand != null;
+    }
+
+    /** Returns whether a click was submitted; packet placements still require world confirmation. */
     public static boolean clickBlock(BlockPos clickedPos, Direction face, boolean rotate, Hand hand) {
-        if (clickedPos == null || face == null) {
-            return false;
-        }
-
+        if (!ready(clickedPos, face, hand)) return false;
         Vector3d hit = faceCenter(clickedPos, face);
-        if (rotate) {
-
-            Rotations.look(hit, visual);
+        boolean sneak = !mc.player.isSneaking() && SHIFT_BLOCKS.contains(getBlock(clickedPos));
+        boolean wasSneaking = mc.player.isSneaking();
+        try {
+            if (sneak) {
+                mc.getConnection().sendPacket(new CEntityActionPacket(mc.player, CEntityActionPacket.Action.PRESS_SHIFT_KEY));
+                mc.player.setSneaking(true);
+            }
+            if (rotate) Rotations.look(hit, visual);
+            mc.playerController.syncCurrentPlayItem();
+            if (packetPlace) {
+                mc.getConnection().sendPacket(new CPlayerTryUseItemOnBlockPacket(hand,
+                        new BlockRayTraceResult(hit, face, clickedPos, false)));
+            } else if (!mc.playerController.processRightClickBlock(mc.player, mc.world, clickedPos, face, hit, hand).isSuccessOrConsume()) {
+                return false;
+            }
+            mc.player.swingArm(hand);
+            return true;
+        } finally {
+            if (sneak) {
+                mc.player.setSneaking(wasSneaking);
+                mc.getConnection().sendPacket(new CEntityActionPacket(mc.player, CEntityActionPacket.Action.RELEASE_SHIFT_KEY));
+            }
         }
+    }
 
-        BlockRayTraceResult result = new BlockRayTraceResult(hit, face, clickedPos, false);
-        if (packetPlace) {
-            mc.getConnection().sendPacket(new CPlayerTryUseItemOnBlockPacket(hand, result));
-        } else {
-            mc.playerController.processRightClickBlock(mc.player, mc.world, clickedPos, face, hit, hand);
-        }
-
-        mc.player.swingArm(hand);
-        return true;
+    public static boolean tryPlace(BlockPos pos, boolean rotate, double range, boolean ignoreCrystal) {
+        if (!canPlace(pos, range, ignoreCrystal)) return false;
+        Direction side = getPlaceSide(pos, range);
+        return side != null && clickBlock(pos.offset(side), side.getOpposite(), rotate, Hand.MAIN_HAND);
     }
 
 
@@ -254,6 +278,7 @@ public final class BlockPlace {
 
 
     public static boolean canPlaceCrystal(BlockPos crystalPos) {
+        if (!validPos(crystalPos) || !validPos(crystalPos.down())) return false;
         BlockPos base = crystalPos.down();
         BlockState baseState = mc.world.getBlockState(base);
         if (baseState.getBlock() != net.minecraft.block.Blocks.OBSIDIAN
@@ -263,11 +288,10 @@ public final class BlockPlace {
 
 
 
-        if (!canReplace(crystalPos)) {
-            return false;
-        }
-
-        return !hasBlockingEntity(crystalPos, false, 2);
+        if (!mc.world.isAirBlock(crystalPos)) return false;
+        // EnderCrystalItem checks every entity, including drops and XP, in this two-block column.
+        return mc.world.getEntitiesWithinAABBExcludingEntity(null,
+                new AxisAlignedBB(crystalPos).expand(0.0D, 1.0D, 0.0D)).isEmpty();
     }
 
     public static boolean placeCrystal(BlockPos crystalPos, boolean rotate) {
@@ -377,6 +401,9 @@ public final class BlockPlace {
 
     public static final List<Block> SHIFT_BLOCKS = Arrays.asList(
             Blocks.ENDER_CHEST, Blocks.CHEST, Blocks.TRAPPED_CHEST, Blocks.CRAFTING_TABLE,
+            Blocks.RESPAWN_ANCHOR, Blocks.SHULKER_BOX, Blocks.LIGHT_GRAY_SHULKER_BOX,
+            Blocks.FURNACE, Blocks.BLAST_FURNACE, Blocks.SMOKER,
+            Blocks.SPRUCE_TRAPDOOR, Blocks.JUNGLE_TRAPDOOR, Blocks.CRIMSON_TRAPDOOR, Blocks.WARPED_TRAPDOOR,
             Blocks.OAK_TRAPDOOR, Blocks.BIRCH_TRAPDOOR, Blocks.DARK_OAK_TRAPDOOR, Blocks.ACACIA_TRAPDOOR,
             Blocks.ANVIL, Blocks.CHIPPED_ANVIL, Blocks.DAMAGED_ANVIL, Blocks.BREWING_STAND, Blocks.HOPPER,
             Blocks.DROPPER, Blocks.DISPENSER, Blocks.ENCHANTING_TABLE,
@@ -472,8 +499,10 @@ public final class BlockPlace {
 
 
     public static Direction getPlaceSide(BlockPos pos, double distance) {
+        if (mc.player == null || !validPos(pos) || distance < 0.0D || Double.isNaN(distance)) return null;
         if (airPlaceMode) {
-            return Direction.DOWN;
+            return mc.player.getEyePosition(1.0F).distanceTo(faceCenter(pos.down(), Direction.UP)) <= distance
+                    ? Direction.DOWN : null;
         }
         Direction visible = nearestNeighbourFace(pos, true, distance);
         return visible != null ? visible : nearestNeighbourFace(pos, false, distance);

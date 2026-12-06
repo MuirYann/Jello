@@ -1,498 +1,321 @@
+/*
+ * Adapted from LiquidBounce killaura/features/KillAuraAutoBlock.kt.
+ * Copyright (c) 2015-2026 CCBlueX. SPDX-License-Identifier: GPL-3.0-or-later
+ * Source revision: 7be2a92c2c79b4ce33b9d1dc87e9049940bdf335.
+ */
 package com.mentalfrostbyte.jello.module.impl.combat.killaura;
 
-import com.mentalfrostbyte.Client;
-import com.mentalfrostbyte.jello.util.game.player.rotation.util.RotationHelper;
-import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
-import com.mentalfrostbyte.jello.util.game.player.tracker.PacketOrderTracker;
+import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
+import com.mentalfrostbyte.jello.gui.base.JelloPortal;
 import com.mentalfrostbyte.jello.module.Module;
-import com.mentalfrostbyte.jello.module.impl.combat.Teams;
-import com.mentalfrostbyte.jello.module.impl.combat.killaura.sorters.*;
-import com.mentalfrostbyte.jello.module.impl.player.Blink;
-import com.mentalfrostbyte.jello.util.game.world.EntityUtil;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CombatTargeting;
 import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.client.Minecraft;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.item.ArmorStandEntity;
-import net.minecraft.entity.merchant.villager.VillagerEntity;
-import net.minecraft.entity.monster.MonsterEntity;
-import net.minecraft.entity.passive.AnimalEntity;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.item.ShieldItem;
 import net.minecraft.item.SwordItem;
+import net.minecraft.network.play.client.CHeldItemChangePacket;
+import net.minecraft.network.play.client.CPlayerDiggingPacket;
 import net.minecraft.network.play.client.CPlayerPacket;
+import net.minecraft.network.play.client.CPlayerTryUseItemPacket;
 import net.minecraft.network.play.client.CUseEntityPacket;
+import net.minecraft.util.Direction;
 import net.minecraft.util.Hand;
-import net.minecraft.util.math.EntityRayTraceResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.vector.Vector3d;
+import team.sdhq.eventBus.annotations.EventTarget;
 
-import java.util.*;
-
-public class AutoBlockController {
-
-
-
-
-
-    private ClickDelayCalculator clickDelayCalculator;
+import java.util.concurrent.ThreadLocalRandom;
+/** Owns use-item actions; unblock -> attack -> reblock follows the selected protocol's combat sequence. */
+public final class AutoBlockController {
     private final Module parent;
-    public Minecraft mc = Minecraft.getInstance();
+    public final Minecraft mc = Minecraft.getInstance();
+    private ClickDelayCalculator clickDelayCalculator;
     public boolean blocking;
-    private int fullBlockTicks;
-
-
-
-
-    private boolean pendingRelease;
-
-
-
-
-
-    private boolean serverBlocking;
-
-
-
-
-
-    private boolean holdReBlock;
+    private Hand ownedHand;
+    private int ownedSlot = -1;
+    private int ownedServerSlot = -1;
+    private String ownedMode;
+    private int lastAttackTick = Integer.MIN_VALUE;
+    private int pauseUntilTick;
+    private int lastIntaveCycleTick = Integer.MIN_VALUE;
+    private PredictionAutoBlock prediction;
 
     public AutoBlockController(Module parent) {
         this.parent = parent;
-        this.initializeClickDelayCalculator();
+        initializeClickDelayCalculator();
     }
 
-    public boolean isBlocking() {
-        return this.blocking;
+    public boolean isBlocking() { return blocking; }
+    public boolean isMovementBlocking() { return ownedHand != null; }
+    public void setBlockingState(boolean value) { blocking = value; }
+    public void setPredictionAutoBlock(PredictionAutoBlock value) { prediction = value; }
+
+    private boolean legacy() {
+        return JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
     }
 
-    public boolean isFullBlockMode() {
-        return false;
-    }
-
-
-
-
-
-
-
-
-    public void tickFullAutoBlock() {
-        if (this.mc.player == null || this.mc.getConnection() == null) {
-            return;
-        }
-
-        if (!this.isHoldingSword()) {
-            this.releaseFullBlock();
-            return;
-        }
-
-
-
-        this.fullBlockTicks++;
-
-        CombatUtil.blockMainHand();
-        this.serverBlocking = true;
-        this.pendingRelease = false;
-        this.holdReBlock = false;
-        this.setBlockingState(true);
-    }
-
-
-
-
-
-
-    public void releaseFullBlock() {
-        if (this.mc.getConnection() != null && this.serverBlocking) {
-            CombatUtil.unblock();
-        }
-
-        this.serverBlocking = false;
-        this.pendingRelease = false;
-        this.holdReBlock = false;
-        this.fullBlockTicks = 0;
-        this.setBlockingState(false);
-    }
-
-    public void setBlockingState(boolean blocking) {
-        this.blocking = blocking;
-    }
-
-    public void performAutoBlock(Entity var1, float var2, float var3) {
-        if (this.parent.getBooleanValueFromSettingName("Interact autoblock")) {
-            EntityRayTraceResult var6 = EntityUtil.method17714(
-                    !this.parent.getBooleanValueFromSettingName("Raytrace") ? var1 : null, var2, var3, var0 -> true,
-					this.parent.getNumberValueBySettingName("Range"));
-            if (var6 != null) {
-                this.mc
-                        .getConnection()
-                        .sendPacket(new CUseEntityPacket(var6.getEntity(), Hand.MAIN_HAND, var6.getHitVec(),
-                                this.mc.player.isSneaking()));
-                this.mc.getConnection().sendPacket(
-                        new CUseEntityPacket(var6.getEntity(), Hand.MAIN_HAND, this.mc.player.isSneaking()));
-            }
-        }
-
-
-
-
-
-
-
-        PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
-        if (tracker != null && !tracker.isUseItemOrderValid()) {
-            return;
-        }
-
-        CombatUtil.block();
-        this.serverBlocking = true;
-        this.setBlockingState(true);
-    }
-
-    public void stopAutoBlock() {
-        this.setBlockingState(false);
-
-
-        if (this.serverBlocking) {
-            this.pendingRelease = true;
-        }
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-    public boolean prepareForAttack() {
-        if (this.isFullBlockMode()) {
-
-            return true;
-        }
-
-        PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
-        if (tracker == null) {
-            return true;
-        }
-
-        if (!this.isServerUsingItem(tracker)) {
-            if (!tracker.isIdle() && !this.closePacketOrderInterval(tracker)) {
-                return false;
-            }
-
-            return true;
-        }
-
-        if (!tracker.isIdle()) {
-            if (!this.closePacketOrderInterval(tracker)) {
-                return false;
-            }
-        }
-
-
-
-
-
-        if (!this.serverBlocking && !this.isHoldingSword() && this.isClientUsingItem()) {
-            return false;
-        }
-
-        this.sendRelease();
-        return this.closePacketOrderInterval(tracker);
-    }
-
-
-
-
-
-    private boolean isClientUsingItem() {
-        return this.mc.player != null && this.mc.player.isHandActive();
-    }
-
-    private boolean isHoldingSword() {
-        return this.mc.player != null && this.mc.player.getHeldItemMainhand().getItem() instanceof SwordItem;
-    }
-
-    private boolean closePacketOrderInterval(PacketOrderTracker tracker) {
-        if (tracker.isMovementStalled()) {
-            if (this.sendBoundaryPacket()) {
-                tracker.resetFromBoundary();
-                return true;
-            }
-
-            return false;
-        }
-
-        return tracker.isIdle();
-    }
-
-    private boolean sendBoundaryPacket() {
-        if (this.mc.player == null || this.mc.getConnection() == null) {
-            return false;
-        }
-
-        this.mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(
-                this.mc.player.getPosX(), this.mc.player.getPosY(), this.mc.player.getPosZ(), this.mc.player.onGround));
-        return true;
-    }
-
-
-
-    private boolean closePacketOrderInterval() {
-        if (this.mc.player == null || this.mc.getConnection() == null) {
-            return false;
-        }
-
-        this.mc.getConnection().sendPacket(new CPlayerPacket(this.mc.player.isOnGround()));
-        return true;
-    }
-
-
-
-
-
-
-
-
-
-    private boolean sendRelease() {
-        this.pendingRelease = false;
-
-        if (!this.isServerUsingItem()) {
-            return false;
-        }
-
-        this.serverBlocking = false;
-        CombatUtil.unblock();
-        this.setBlockingState(true);
-        this.holdReBlock = true;
-        return true;
-    }
-
-
-
-
-
-
-    private boolean isServerUsingItem() {
-        PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
-        return this.isServerUsingItem(tracker);
-    }
-
-    private boolean isServerUsingItem(PacketOrderTracker tracker) {
-        return this.serverBlocking || (tracker != null && tracker.isUsingItem());
-    }
-
-
-
-
-
-
-
-
-
-
-
-
-
-    public void tickPacketOrder(boolean hasTarget) {
-        if (!this.parent.isEnabled()) {
-            this.resetPacketOrderState();
-            return;
-        }
-
-
-
-
-        if (this.isFullBlockMode()) {
-            this.pendingRelease = false;
-            this.holdReBlock = false;
-            return;
-        }
-
-        PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
-        if (tracker == null) {
-            return;
-        }
-
-        if (this.pendingRelease) {
-            if (tracker.isIdle()) {
-                if (this.sendRelease()) {
-                    this.closePacketOrderInterval(tracker);
-                }
-            } else {
-                this.closePacketOrderInterval(tracker);
-            }
-
-            return;
-        }
-
-
-        if (this.holdReBlock && tracker.canSendUseItemPacket() && !tracker.isUseItemOrderValid()) {
-            this.closePacketOrderInterval(tracker);
-        }
-
-        if (this.holdReBlock && tracker.canSendUseItemPacket() && tracker.isUseItemOrderValid()) {
-            this.holdReBlock = false;
-            this.setBlockingState(false);
-        }
-    }
-
-
-
-
-    public void resetPacketOrderState() {
-        this.pendingRelease = false;
-        this.serverBlocking = false;
-        this.holdReBlock = false;
+    public boolean isLegacyProtocol() { return legacy(); }
+
+    private Hand blockHand() {
+        if (mc.player == null) return null;
+        if (legacy()) return mc.player.getHeldItemMainhand().getItem() instanceof SwordItem ? Hand.MAIN_HAND : null;
+        if (mc.player.getHeldItemOffhand().getItem() instanceof ShieldItem
+                && !mc.player.getCooldownTracker().hasCooldown(mc.player.getHeldItemOffhand().getItem())) return Hand.OFF_HAND;
+        return mc.player.getHeldItemMainhand().getItem() instanceof ShieldItem
+                && !mc.player.getCooldownTracker().hasCooldown(mc.player.getHeldItemMainhand().getItem()) ? Hand.MAIN_HAND : null;
     }
 
     public boolean canAutoBlock() {
-        String settingValue = this.parent.getStringSettingValueByName("Autoblock Mode");
-        return settingValue != null && !settingValue.equals("None")
-                && Objects.requireNonNull(this.mc.player).getHeldItemMainhand().getItem() instanceof SwordItem
-                && !this.isBlocking();
+        String mode = parent.getStringSettingValueByName("Autoblock Mode");
+        boolean fake = "Fake".equals(mode);
+        if ("None".equals(mode) || "Legit".equals(mode) || "Prediction".equals(mode)) return false;
+        if (("Imperfect".equals(mode) || "ReBlock".equals(mode))
+                && mc.player != null && lastAttackTick == mc.player.ticksExisted) return false;
+        if ("Dual Sword".equals(mode) && legacy() && findAlternateSwordSlot() < 0) return false;
+        return mc.player != null && mc.getConnection() != null && !blocking
+                && !mc.player.isHandActive()
+                && (blockHand() != null || fake && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem)
+                && mc.player.ticksExisted >= pauseUntilTick
+                && (lastAttackTick == Integer.MIN_VALUE || mc.player.ticksExisted - lastAttackTick >=
+                    (int) CombatTargeting.number(parent, "Reblock Ticks", 0));
     }
+
+    public void performAutoBlock(Entity target, float yaw, float pitch) {
+        if (!canAutoBlock()) return;
+        String mode = parent.getStringSettingValueByName("Autoblock Mode");
+        if ("Fake".equals(mode)) {
+            blocking = true;
+            ownedMode = mode;
+            return;
+        }
+
+        Hand hand = blockHand();
+        if (hand == null) return;
+        if (usesInteractSequence(mode)) {
+            Vector3d hit = CombatTargeting.hit(target, new Rotation(yaw, pitch),
+                    parent.getNumberValueBySettingName("Range"), 0, true);
+            if (hit != null) {
+                mc.getConnection().sendPacket(new CUseEntityPacket(target, hand,
+                        hit.subtract(target.getPositionVec()), mc.player.isSneaking()));
+                mc.getConnection().sendPacket(new CUseEntityPacket(target, hand, mc.player.isSneaking()));
+            }
+        }
+        if (usesHeldSlotPulse(mode)) pulseHeldSlot();
+        startBlock(hand, mode);
+    }
+
+    private boolean usesInteractSequence(String mode) {
+        // Rise sends Watchdog/Dual Sword entity interactions after the ATTACK packet.
+        // These custom modes still use the optional pre-block interaction action.
+        return "Interact".equals(mode)
+                || "Packet".equals(mode)
+                    && parent.getBooleanValueFromSettingName("Interact autoblock");
+    }
+
+    private boolean usesPostAttackInteraction(String mode) {
+        return "Watchdog".equals(mode) || "Dual Sword".equals(mode);
+    }
+
+    /** Emits the reference's post-ATTACK interact packets for Watchdog/Dual Sword. */
+    public void afterAttack(Entity target, float yaw, float pitch) {
+        String mode = parent.getStringSettingValueByName("Autoblock Mode");
+        if (!usesPostAttackInteraction(mode) || target == null || mc.player == null || mc.world == null
+                || mc.getConnection() == null || mc.world.getEntityByID(target.getEntityId()) != target) return;
+        double reach = CombatTargeting.number(parent, "Range", 4);
+        double wallReach = CombatTargeting.flag(parent, "Through walls", false)
+                ? Math.min(reach, CombatTargeting.number(parent, "Wall Range", 0)) : 0;
+        Vector3d hit = CombatTargeting.hit(target, new Rotation(yaw, pitch), reach, wallReach, false);
+        if (hit == null) return;
+
+        Vector3d relativeHit = hit.subtract(target.getPositionVec());
+        mc.getConnection().sendPacket(new CUseEntityPacket(target, Hand.MAIN_HAND, relativeHit, mc.player.isSneaking()));
+        mc.getConnection().sendPacket(new CUseEntityPacket(target, Hand.MAIN_HAND, mc.player.isSneaking()));
+    }
+
+    private boolean usesHeldSlotPulse(String mode) {
+        return "Grim".equals(mode) || "Old Intave".equals(mode) || "New NCP".equals(mode)
+                || "WD 1.12".equals(mode);
+    }
+
+    private void pulseHeldSlot() {
+        if (mc.player == null || mc.getConnection() == null) return;
+        int currentSlot = mc.player.inventory.currentItem;
+        int alternateSlot = (currentSlot + 1 + ThreadLocalRandom.current().nextInt(8)) % 9;
+        mc.getConnection().sendPacket(new CHeldItemChangePacket(alternateSlot));
+        mc.getConnection().sendPacket(new CHeldItemChangePacket(currentSlot));
+    }
+
+    private void startBlock(Hand hand, String mode) {
+        if (hand == null || mc.player == null || mc.getConnection() == null) return;
+        mc.playerController.syncCurrentPlayItem();
+        int selectedSlot = mc.player.inventory.currentItem;
+        if (ownedSlot < 0) ownedSlot = selectedSlot;
+        if ("Dual Sword".equals(mode) && legacy()) {
+            int alternateSword = ownedServerSlot >= 0 ? ownedServerSlot : findAlternateSwordSlot();
+            if (alternateSword >= 0) {
+                if (ownedServerSlot != alternateSword) {
+                    mc.getConnection().sendPacket(new CHeldItemChangePacket(alternateSword));
+                }
+                ownedServerSlot = alternateSword;
+            }
+        }
+        mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(hand));
+        ownedHand = hand;
+        ownedMode = mode;
+        if (!legacy()) mc.player.setActiveHand(hand);
+        blocking = true;
+    }
+
+    private int findAlternateSwordSlot() {
+        if (mc.player == null) return -1;
+        int selected = mc.player.inventory.currentItem;
+        for (int slot = 0; slot < 9; slot++) {
+            if (slot != selected && mc.player.inventory.getStackInSlot(slot).getItem() instanceof SwordItem) return slot;
+        }
+        return -1;
+    }
+
+    @EventTarget
+    public void onSendPacket(EventSendPacket event) {
+        if (event.cancelled || !parent.isEnabled() || mc.player == null || mc.getConnection() == null
+                || !(event.packet instanceof CPlayerPacket movement)
+                || !"Intave".equals(parent.getStringSettingValueByName("Autoblock Mode"))
+                || !blocking || ownedHand == null || mc.player.ticksExisted == lastIntaveCycleTick) return;
+
+        event.cancelled = true;
+        lastIntaveCycleTick = mc.player.ticksExisted;
+        Hand hand = ownedHand;
+        var connection = mc.getConnection();
+        try {
+            // Match Rise's packet path: ordinary release/use packets remain visible to
+            // packet-order consumers; only the already-cancelled movement packet bypasses events.
+            AutoBlockPacketSequence.runIntave(
+                    () -> connection.sendPacket(new CPlayerDiggingPacket(
+                            CPlayerDiggingPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN)),
+                    () -> connection.getNetworkManager().sendNoEventPacket(movement),
+                    () -> connection.sendPacket(new CPlayerTryUseItemPacket(hand)),
+                    () -> connection.sendPacket(new CPlayerDiggingPacket(
+                            CPlayerDiggingPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN)));
+        } finally {
+            clearOwnedState();
+        }
+    }
+
+    public void stopAutoBlock() {
+        if (ownedHand != null && mc.getConnection() != null) {
+            mc.getConnection().sendPacket(new CPlayerDiggingPacket(
+                    CPlayerDiggingPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN));
+        }
+        restoreOwnedServerSlot();
+        clearOwnedState();
+    }
+
+    private void restoreOwnedServerSlot() {
+        if (ownedServerSlot >= 0 && mc.player != null && mc.getConnection() != null) {
+            // Restore the latest user selection, not the stale selection captured when spoofing began.
+            int restoreSlot = mc.player.inventory.currentItem;
+            if (ownedServerSlot != restoreSlot) {
+                mc.getConnection().sendPacket(new CHeldItemChangePacket(restoreSlot));
+            }
+        }
+        ownedServerSlot = -1;
+        ownedSlot = -1;
+    }
+
+    /** Drop only the active use state so a Dual Sword attack can use its alternate server slot. */
+    private void releaseBlockForAttack() {
+        if (ownedHand != null && mc.getConnection() != null) {
+            mc.getConnection().sendPacket(new CPlayerDiggingPacket(
+                    CPlayerDiggingPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN));
+        }
+        clearActiveHand();
+        blocking = false;
+    }
+
+    private void clearActiveHand() {
+        if (ownedHand != null && mc.player != null && mc.player.isHandActive()
+                && mc.player.getActiveHand() == ownedHand) mc.player.resetActiveHand();
+        ownedHand = null;
+    }
+
+    private void clearOwnedState() {
+        clearActiveHand();
+        ownedMode = null;
+        ownedSlot = -1;
+        ownedServerSlot = -1;
+        blocking = false;
+    }
+
+    /** Called on world replacement: never sends a release into the new connection. */
+    public void reset() {
+        clearOwnedState();
+        lastAttackTick = Integer.MIN_VALUE;
+        pauseUntilTick = 0;
+        lastIntaveCycleTick = Integer.MIN_VALUE;
+    }
+
+    public void tick(boolean hasTarget) {
+        if (mc.player == null) { reset(); return; }
+        boolean selectedSlotChanged = ownedSlot >= 0 && ownedSlot != mc.player.inventory.currentItem;
+        boolean alternateSwordMissing = ownedServerSlot >= 0
+                && (ownedServerSlot > 8 || !(mc.player.inventory.getStackInSlot(ownedServerSlot).getItem() instanceof SwordItem));
+        if (!hasTarget || ownedMode != null && !ownedMode.equals(parent.getStringSettingValueByName("Autoblock Mode"))
+                || selectedSlotChanged || alternateSwordMissing
+                || ownedHand != null && blockHand() != ownedHand) {
+            stopAutoBlock();
+        }
+    }
+
+    public boolean canAttackThisTick() {
+        if (!"Dual Sword".equals(parent.getStringSettingValueByName("Autoblock Mode")) || !legacy()
+                || mc.player == null || lastAttackTick == Integer.MIN_VALUE) return true;
+        return mc.player.ticksExisted - lastAttackTick >= 2;
+    }
+
+    public boolean prepareForAttack() {
+        if (mc.player == null || shouldPreservePredictionBlock()) return false;
+        String mode = parent.getStringSettingValueByName("Autoblock Mode");
+        if (ownedMode != null && !ownedMode.equals(mode)) stopAutoBlock();
+        if (ownedHand != null) {
+            if ("Dual Sword".equals(ownedMode) && legacy()) releaseBlockForAttack();
+            else stopAutoBlock();
+            pauseUntilTick = mc.player.ticksExisted + (int) CombatTargeting.number(parent, "Pause On Unblock", 0);
+        }
+        // A meal, potion or manual shield use belongs to the player.
+        return !mc.player.isHandActive() && mc.player.ticksExisted >= pauseUntilTick;
+    }
+
+    public void onAttackCompleted() {
+        lastAttackTick = mc.player == null ? Integer.MIN_VALUE : mc.player.ticksExisted;
+    }
+
+    public void releaseFullBlock() { stopAutoBlock(); }
+    public boolean shouldPreservePredictionBlock() { return prediction != null && prediction.shouldHoldBlock(); }
+    public boolean shouldCancelStopUsingItem() {
+        return parent.isEnabled() && ownedHand != null && isPredictionBlockItemStillHeld()
+                || shouldPreservePredictionBlock();
+    }
+    public boolean hasPredictionBlockItem() { return !legacy() && blockHand() != null; }
+    public boolean canPredictionBlock() {
+        return hasPredictionBlockItem() && !blocking && mc.player != null && !mc.player.isHandActive();
+    }
+    public boolean startPredictionBlock() {
+        if (!canPredictionBlock()) return false;
+        startBlock(blockHand(), "Prediction");
+        return ownedHand != null;
+    }
+    public boolean isPredictionShield() { return hasPredictionBlockItem(); }
+    public boolean isPredictionBlockItemStillHeld() { return ownedHand != null && ownedHand == blockHand(); }
 
     public void initializeClickDelayCalculator() {
-        double minCPS = this.parent.getNumberValueBySettingName("Min CPS");
-        double maxCPS = this.parent.getNumberValueBySettingName("Max CPS");
-        this.clickDelayCalculator = new ClickDelayCalculator(minCPS, maxCPS);
+        clickDelayCalculator = new ClickDelayCalculator(parent.getNumberValueBySettingName("Min CPS"),
+                parent.getNumberValueBySettingName("Max CPS"));
     }
-
-    public float getCpsTiming(int var1) {
-        long delayMs = clickDelayCalculator.getClickDelay();
-        return (float) (delayMs / 50.0);
-    }
-
-    public boolean shouldAttack(int var1) {
-        int var4 = (int) this.getCpsTiming(0) - var1;
-        boolean var5 = this.parent.getStringSettingValueByName("Attack Mode").equals("Pre");
-        if (!var5) {
-            var4++;
-        }
-
-        if (this.mc.player.getCooldownPeriod() > 1.26F && this.parent.getBooleanValueFromSettingName("Cooldown")) {
-            int var11 = !var5 ? 1 : 2;
-            float var12 = this.mc.player.getCooldownPeriod() - (float) this.mc.player.ticksSinceLastSwing
-                    - (float) var11;
-            return var12 <= 0.0F && var12 > -1.0F;
-        } else if (var4 != 2) {
-            if (var4 < 2) {
-                float var6 = this.getCpsTiming(0);
-                float var7 = this.getCpsTiming(1);
-                float var8 = this.getCpsTiming(1);
-                int var9 = (int) (var7 + var6 - (float) ((int) var6));
-                if (var4 + var9 == 2) {
-                    return true;
-                }
-
-                if (var4 + var9 == 1) {
-                    float var10 = var6 + var7 + var8 - (float) ((int) var6 + (int) var7 + (int) var8);
-                    return var10 < 1.0F;
-                }
-            }
-
-            return false;
-        } else {
-            return true;
-        }
-    }
-
-    public boolean hasReachedCpsTiming(int var1) {
-        long delayMs = clickDelayCalculator.getClickDelay();
-        float delayTicks = (float) (delayMs / 50.0);
-        return var1 >= (int) delayTicks;
-    }
-
+    public long getAttackIntervalNanos() { return clickDelayCalculator.getClickDelayNanos(); }
     public void updateCpsTimings() {
-        double minCPS = this.parent.getNumberValueBySettingName("Min CPS");
-        double maxCPS = this.parent.getNumberValueBySettingName("Max CPS");
-        clickDelayCalculator.setMinMax(minCPS, maxCPS);
-    }
-
-    public List<TimedEntity> getPotentialTargets(float range) {
-        ArrayList var4 = new ArrayList();
-
-        for (Entity ent : EntityUtil.getEntitesInWorld(__ -> true)) {
-            var4.add(new TimedEntity(ent));
-        }
-
-        Iterator iterator = var4.iterator();
-
-        while (iterator.hasNext()) {
-            TimedEntity targetData = (TimedEntity)iterator.next();
-            Entity entity = targetData.getEntity();
-            if (entity == this.mc.player || entity == Blink.clientPlayerEntity) {
-                iterator.remove();
-            } else if (mc.player.getDistance(entity) > range) {
-                iterator.remove();
-            } else if (Client.getInstance().friendManager.isFriendPure(entity)) {
-                iterator.remove();
-            } else if (!(entity instanceof LivingEntity)) {
-                iterator.remove();
-            } else if (entity instanceof ArmorStandEntity) {
-                iterator.remove();
-            } else if (((LivingEntity)entity).getHealth() == 0.0F) {
-                iterator.remove();
-            } else if (!this.mc.player.canAttack((LivingEntity)entity)) {
-                iterator.remove();
-            } else if (!this.parent.getBooleanValueFromSettingName("Players") && entity instanceof PlayerEntity) {
-                iterator.remove();
-            } else if (entity instanceof PlayerEntity && Client.getInstance().botManager.isBot(entity)) {
-                iterator.remove();
-            } else if (!this.parent.getBooleanValueFromSettingName("Invisible") && entity.isInvisible()) {
-                iterator.remove();
-            } else if (!this.parent.getBooleanValueFromSettingName("Animals") && (entity instanceof AnimalEntity || entity instanceof VillagerEntity)) {
-                iterator.remove();
-            } else if (!this.parent.getBooleanValueFromSettingName("Monsters") && entity instanceof MonsterEntity) {
-                iterator.remove();
-            } else if (this.mc.player.getRidingEntity() != null && this.mc.player.getRidingEntity().equals(entity)) {
-                iterator.remove();
-            } else if (entity.isInvulnerable()) {
-                iterator.remove();
-            } else if (!(entity instanceof PlayerEntity) || !CombatUtil.arePlayersOnSameTeam((PlayerEntity)entity) || !Client.getInstance().moduleManager.getModuleByClass(Teams.class).isEnabled()) {
-
-                if (!this.parent.getBooleanValueFromSettingName("Through walls")) {
-                    Rotation var28 = RotationHelper.getRotations(entity, true);
-                    if (var28 == null) {
-                        iterator.remove();
-                    }
-                }
-
-            } else {
-                iterator.remove();
-            }
-        }
-
-        Collections.sort(var4, new FriendSorter2(this));
-        return var4;
-    }
-
-
-    public List<TimedEntity> sortTargets(List<TimedEntity> timedEntities) {
-        switch (this.parent.getStringSettingValueByName("Sort Mode")) {
-            case "Range":
-                timedEntities.sort(new RangeSorter(this));
-                break;
-            case "Health":
-                timedEntities.sort(new HealthSorter(this));
-                break;
-            case "Angle":
-                timedEntities.sort(new AngleSorter(this));
-                break;
-            case "Prev Range":
-                timedEntities.sort(new PrevRangeSorter(this));
-                break;
-            case "Armor":
-                timedEntities.sort(new ArmorSorter(this));
-        }
-
-        timedEntities.sort(new FriendSorter(this));
-        return timedEntities;
+        clickDelayCalculator.setMinMax(parent.getNumberValueBySettingName("Min CPS"), parent.getNumberValueBySettingName("Max CPS"));
+        clickDelayCalculator.nextClickDelay();
     }
 }

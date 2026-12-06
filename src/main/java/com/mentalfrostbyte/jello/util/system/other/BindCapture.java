@@ -46,7 +46,6 @@ public final class BindCapture {
         }
 
         Client.getInstance().moduleManager.getKeyManager().method13725(key, target);
-        Client.getInstance().saveClientData();
         target = null;
         return true;
     }

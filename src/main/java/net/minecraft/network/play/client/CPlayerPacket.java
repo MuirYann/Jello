@@ -15,6 +15,19 @@ public class CPlayerPacket implements IPacket<IServerPlayNetHandler>
     public boolean onGround;
     public boolean moving; // MODIFICATION: publicize
     protected boolean rotating;
+    // Local metadata; 1.16.4 still encodes only onGround. Via adds bit 1 after translation.
+    private Boolean horizontalCollision;
+
+    public CPlayerPacket withHorizontalCollision(boolean horizontalCollision)
+    {
+        this.horizontalCollision = horizontalCollision;
+        return this;
+    }
+
+    public boolean getHorizontalCollision(boolean fallback)
+    {
+        return this.horizontalCollision != null ? this.horizontalCollision : fallback;
+    }
 
     public CPlayerPacket()
     {

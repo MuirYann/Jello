@@ -1,9 +1,7 @@
 package net.minecraft.client.gui;
 
-import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
-import com.google.common.collect.Ordering;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DCustom;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderGUI;
@@ -14,14 +12,11 @@ import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.datafixers.util.Pair;
 import java.util.Collection;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.GameSettings;
@@ -68,6 +63,7 @@ import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.EntityRayTraceResult;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceResult;
+import net.minecraft.util.math.vector.Matrix4f;
 import net.minecraft.util.text.ChatType;
 import net.minecraft.util.text.IFormattableTextComponent;
 import net.minecraft.util.text.ITextComponent;
@@ -142,6 +138,14 @@ public class IngameGui extends AbstractGui
     private int scaledWidth;
     private int scaledHeight;
     private final Map<ChatType, List<IChatListener>> chatListeners = Maps.newHashMap();
+    private final List<PotionHudEntry> potionHudInput = Lists.newArrayList();
+    private final List<PotionHudEntry> potionHudOrder = Lists.newArrayList();
+    private final List<Score> sidebarScores = Lists.newArrayList();
+    private final ITextComponent[] sidebarNames = new ITextComponent[15];
+    private final int[] sidebarPoints = new int[15];
+    private final String[] sidebarPointText = new String[15];
+    private final String[] sidebarPointDrawText = new String[15];
+    private final int[] sidebarPointWidths = new int[15];
 
     public IngameGui(Minecraft mcIn)
     {
@@ -443,14 +447,13 @@ public class IngameGui extends AbstractGui
             RenderSystem.popMatrix();
             scoreobjective1 = scoreboard.getObjectiveInDisplaySlot(0);
 
-            if (this.mc.gameSettings.keyBindPlayerList.isKeyDown() && (!this.mc.isIntegratedServerRunning() || this.mc.player.connection.getPlayerInfoMap().size() > 1 || scoreobjective1 != null))
+            boolean playerListVisible = this.mc.gameSettings.keyBindPlayerList.isKeyDown()
+                    && (!this.mc.isIntegratedServerRunning() || this.mc.player.connection.getPlayerInfoMap().size() > 1 || scoreobjective1 != null);
+            this.overlayPlayerList.setVisible(playerListVisible);
+
+            if (this.overlayPlayerList.shouldRender())
             {
-                this.overlayPlayerList.setVisible(true);
                 this.overlayPlayerList.func_238523_a_(matrixStack, this.scaledWidth, scoreboard, scoreobjective1);
-            }
-            else
-            {
-                this.overlayPlayerList.setVisible(false);
             }
         }
 
@@ -548,102 +551,174 @@ public class IngameGui extends AbstractGui
         if (Client.getInstance() != null && Client.getInstance().moduleManager != null) {
             Module potionHUD = Client.getInstance().moduleManager.getModuleByClass(PotionHUD.class);
             if (potionHUD != null && potionHUD.isEnabled()) {
+                this.potionHudInput.clear();
+                this.potionHudOrder.clear();
                 return;
             }
         }
         Collection<EffectInstance> collection = this.mc.player.getActivePotionEffects();
 
-        if (!collection.isEmpty())
+        if (collection.isEmpty())
         {
-            RenderSystem.enableBlend();
-            int i = 0;
-            int j = 0;
-            PotionSpriteUploader potionspriteuploader = this.mc.getPotionSpriteUploader();
-            List<Runnable> list = Lists.newArrayListWithExpectedSize(collection.size());
-            this.mc.getTextureManager().bindTexture(ContainerScreen.INVENTORY_BACKGROUND);
-            Iterator iterator = Ordering.natural().reverse().sortedCopy(collection).iterator();
+            this.potionHudInput.clear();
+            this.potionHudOrder.clear();
+            return;
+        }
 
-            while (true)
+        this.updatePotionHudOrder(collection);
+        RenderSystem.enableBlend();
+        int i = 0;
+        int j = 0;
+        PotionSpriteUploader potionspriteuploader = this.mc.getPotionSpriteUploader();
+        this.mc.getTextureManager().bindTexture(ContainerScreen.INVENTORY_BACKGROUND);
+
+        for (int index = 0; index < this.potionHudOrder.size(); ++index)
+        {
+            PotionHudEntry entry = this.potionHudOrder.get(index);
+            EffectInstance effectinstance = entry.effect;
+            Effect effect = effectinstance.getPotion();
+
+            if (Reflector.IForgeEffectInstance_shouldRenderHUD.exists())
             {
-                EffectInstance effectinstance;
-                Effect effect;
-
-                while (true)
+                if (!Reflector.callBoolean(effectinstance, Reflector.IForgeEffectInstance_shouldRenderHUD))
                 {
-                    if (!iterator.hasNext())
-                    {
-                        list.forEach(Runnable::run);
-                        return;
-                    }
+                    continue;
+                }
 
-                    effectinstance = (EffectInstance)iterator.next();
-                    effect = effectinstance.getPotion();
+                this.mc.getTextureManager().bindTexture(ContainerScreen.INVENTORY_BACKGROUND);
+            }
 
-                    if (!Reflector.IForgeEffectInstance_shouldRenderHUD.exists())
-                    {
-                        break;
-                    }
+            if (effectinstance.isShowIcon())
+            {
+                int k = this.scaledWidth;
+                int l = 1;
 
-                    if (Reflector.callBoolean(effectinstance, Reflector.IForgeEffectInstance_shouldRenderHUD))
+                if (effect.isBeneficial())
+                {
+                    ++i;
+                    k = k - 25 * i;
+                }
+                else
+                {
+                    ++j;
+                    k = k - 25 * j;
+                    l += 26;
+                }
+
+                RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+                float f = 1.0F;
+
+                l = scaledHeight - 25;
+                if (effectinstance.isAmbient())
+                {
+                    this.blit(matrixStack, k, l, 165, 166, 24, 24);
+                }
+                else
+                {
+                    this.blit(matrixStack, k, l, 141, 166, 24, 24);
+
+                    if (effectinstance.getDuration() <= 200)
                     {
-                        this.mc.getTextureManager().bindTexture(ContainerScreen.INVENTORY_BACKGROUND);
-                        break;
+                        int i1 = 10 - effectinstance.getDuration() / 20;
+                        f = MathHelper.clamp((float)effectinstance.getDuration() / 10.0F / 5.0F * 0.5F, 0.0F, 0.5F) + MathHelper.cos((float)effectinstance.getDuration() * (float)Math.PI / 5.0F) * MathHelper.clamp((float)i1 / 10.0F * 0.25F, 0.0F, 0.25F);
                     }
                 }
 
-                if (effectinstance.isShowIcon())
+                // Keep sprite resolution and animation alpha live, including resource reloads.
+                entry.sprite = potionspriteuploader.getSprite(effect);
+                entry.x = k;
+                entry.y = l;
+                entry.alpha = f;
+
+                if (Reflector.IForgeEffectInstance_renderHUDEffect.exists())
                 {
-                    int k = this.scaledWidth;
-                    int l = 1;
-
-                    if (effect.isBeneficial())
-                    {
-                        ++i;
-                        k = k - 25 * i;
-                    }
-                    else
-                    {
-                        ++j;
-                        k = k - 25 * j;
-                        l += 26;
-                    }
-
-                    RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-                    float f = 1.0F;
-
-                    l = scaledHeight - 25;
-                    if (effectinstance.isAmbient())
-                    {
-                        this.blit(matrixStack, k, l, 165, 166, 24, 24);
-                    }
-                    else
-                    {
-                        this.blit(matrixStack, k, l, 141, 166, 24, 24);
-
-                        if (effectinstance.getDuration() <= 200)
-                        {
-                            int i1 = 10 - effectinstance.getDuration() / 20;
-                            f = MathHelper.clamp((float)effectinstance.getDuration() / 10.0F / 5.0F * 0.5F, 0.0F, 0.5F) + MathHelper.cos((float)effectinstance.getDuration() * (float)Math.PI / 5.0F) * MathHelper.clamp((float)i1 / 10.0F * 0.25F, 0.0F, 0.25F);
-                        }
-                    }
-
-                    TextureAtlasSprite textureatlassprite = potionspriteuploader.getSprite(effect);
-                    int j1 = k;
-                    int k1 = l;
-                    float f1 = f;
-                    list.add(() ->
-                    {
-                        this.mc.getTextureManager().bindTexture(textureatlassprite.getAtlasTexture().getTextureLocation());
-                        RenderSystem.color4f(1.0F, 1.0F, 1.0F, f1);
-                        blit(matrixStack, j1 + 3, k1 + 3, this.getBlitOffset(), 18, 18, textureatlassprite);
-                    });
-
-                    if (Reflector.IForgeEffectInstance_renderHUDEffect.exists())
-                    {
-                        Reflector.call(effectinstance, Reflector.IForgeEffectInstance_renderHUDEffect, this, matrixStack, k, l, this.getBlitOffset(), f);
-                    }
+                    Reflector.call(effectinstance, Reflector.IForgeEffectInstance_renderHUDEffect, this, matrixStack, k, l, this.getBlitOffset(), f);
                 }
             }
+        }
+
+        // Preserve the original order: all backgrounds/hooks precede the deferred icons.
+        for (int index = 0; index < this.potionHudOrder.size(); ++index)
+        {
+            PotionHudEntry entry = this.potionHudOrder.get(index);
+
+            if (entry.sprite != null)
+            {
+                this.mc.getTextureManager().bindTexture(entry.sprite.getAtlasTexture().getTextureLocation());
+                RenderSystem.color4f(1.0F, 1.0F, 1.0F, entry.alpha);
+                blit(matrixStack, entry.x + 3, entry.y + 3, this.getBlitOffset(), 18, 18, entry.sprite);
+                entry.sprite = null;
+            }
+        }
+    }
+
+    private void updatePotionHudOrder(Collection<EffectInstance> effects)
+    {
+        boolean changed = this.potionHudInput.size() != effects.size();
+        int index = 0;
+
+        for (EffectInstance effect : effects)
+        {
+            PotionHudEntry entry;
+
+            if (index == this.potionHudInput.size())
+            {
+                entry = new PotionHudEntry(effect, index);
+                this.potionHudInput.add(entry);
+            }
+            else
+            {
+                entry = this.potionHudInput.get(index);
+                changed |= entry.effect != effect;
+                entry.effect = effect;
+            }
+
+            entry.sprite = null;
+            ++index;
+        }
+
+        while (this.potionHudInput.size() > index)
+        {
+            this.potionHudInput.remove(this.potionHudInput.size() - 1);
+        }
+
+        if (changed)
+        {
+            this.potionHudOrder.clear();
+            this.potionHudOrder.addAll(this.potionHudInput);
+        }
+
+        // Durations, ambient state and even comparator ties can change without replacing
+        // an EffectInstance. Validate the live total order instead of caching by tick.
+        for (int i = 1; i < this.potionHudOrder.size(); ++i)
+        {
+            if (this.potionHudOrder.get(i - 1).compareTo(this.potionHudOrder.get(i)) > 0)
+            {
+                this.potionHudOrder.sort(null);
+                break;
+            }
+        }
+    }
+
+    private static final class PotionHudEntry implements Comparable<PotionHudEntry>
+    {
+        private EffectInstance effect;
+        private final int inputIndex;
+        private TextureAtlasSprite sprite;
+        private int x;
+        private int y;
+        private float alpha;
+
+        private PotionHudEntry(EffectInstance effect, int inputIndex)
+        {
+            this.effect = effect;
+            this.inputIndex = inputIndex;
+        }
+
+        public int compareTo(PotionHudEntry other)
+        {
+            int order = other.effect.compareTo(this.effect);
+            return order != 0 ? order : Integer.compare(this.inputIndex, other.inputIndex);
         }
     }
 
@@ -866,61 +941,71 @@ public class IngameGui extends AbstractGui
     {
         Scoreboard scoreboard = p_238447_2_.getScoreboard();
         Collection<Score> collection = scoreboard.getSortedScores(p_238447_2_);
-        List<Score> list = collection.stream().filter((p_lambda$renderScoreboard$1_0_) ->
-        {
-            return p_lambda$renderScoreboard$1_0_.getPlayerName() != null && !p_lambda$renderScoreboard$1_0_.getPlayerName().startsWith("#");
-        }).collect(Collectors.toList());
-
-        if (list.size() > 15)
-        {
-            collection = Lists.newArrayList(Iterables.skip(list, collection.size() - 15));
-        }
-        else
-        {
-            collection = list;
-        }
-
-        List<Pair<Score, ITextComponent>> list1 = Lists.newArrayListWithCapacity(collection.size());
-        ITextComponent itextcomponent = p_238447_2_.getDisplayName();
-        int i = this.getFontRenderer().getStringPropertyWidth(itextcomponent);
-        int j = i;
-        int k = this.getFontRenderer().getStringWidth(": ");
+        this.sidebarScores.clear();
 
         for (Score score : collection)
         {
-            ScorePlayerTeam scoreplayerteam = scoreboard.getPlayersTeam(score.getPlayerName());
-            ITextComponent itextcomponent1 = ScorePlayerTeam.func_237500_a_(scoreplayerteam, new StringTextComponent(score.getPlayerName()));
-            list1.add(Pair.of(score, itextcomponent1));
-            j = Math.max(j, this.getFontRenderer().getStringPropertyWidth(itextcomponent1) + k + this.getFontRenderer().getStringWidth(Integer.toString(score.getScorePoints())));
+            String name = score.getPlayerName();
+
+            if (name != null && !name.startsWith("#"))
+            {
+                this.sidebarScores.add(score);
+            }
         }
 
-        int i2 = collection.size() * 9;
+        // Retain the existing trimming rule, including its use of the unfiltered size.
+        int firstScore = this.sidebarScores.size() > 15 ? Math.min(this.sidebarScores.size(), collection.size() - 15) : 0;
+        int rowCount = this.sidebarScores.size() - firstScore;
+        FontRenderer fontRenderer = this.getFontRenderer();
+        ITextComponent itextcomponent = p_238447_2_.getDisplayName();
+        int i = fontRenderer.getStringPropertyWidth(itextcomponent);
+        int j = i;
+        int k = fontRenderer.getStringWidth(": ");
+
+        for (int row = 0; row < rowCount; ++row)
+        {
+            Score score = this.sidebarScores.get(firstScore + row);
+            ScorePlayerTeam scoreplayerteam = scoreboard.getPlayersTeam(score.getPlayerName());
+            ITextComponent name = ScorePlayerTeam.func_237500_a_(scoreplayerteam, new StringTextComponent(score.getPlayerName()));
+            this.sidebarNames[row] = name;
+            int points = score.getScorePoints();
+
+            if (this.sidebarPointText[row] == null || this.sidebarPoints[row] != points)
+            {
+                this.sidebarPoints[row] = points;
+                this.sidebarPointText[row] = Integer.toString(points);
+                this.sidebarPointDrawText[row] = TextFormatting.RED + this.sidebarPointText[row];
+            }
+
+            // Font metrics and team components remain live across resource/language changes.
+            this.sidebarPointWidths[row] = fontRenderer.getStringWidth(this.sidebarPointText[row]);
+            j = Math.max(j, fontRenderer.getStringPropertyWidth(name) + k + this.sidebarPointWidths[row]);
+        }
+
+        int i2 = rowCount * 9;
         int j2 = this.scaledHeight / 2 + i2 / 3;
-        int k2 = 3;
         int l2 = this.scaledWidth - j - 3;
-        int l = 0;
         int i1 = this.mc.gameSettings.getTextBackgroundColor(0.3F);
         int j1 = this.mc.gameSettings.getTextBackgroundColor(0.4F);
 
-        for (Pair<Score, ITextComponent> pair : list1)
+        for (int row = 0; row < rowCount; ++row)
         {
-            ++l;
-            Score score1 = pair.getFirst();
-            ITextComponent itextcomponent2 = pair.getSecond();
-            String s = TextFormatting.RED + "" + score1.getScorePoints();
-            int k1 = j2 - l * 9;
+            int k1 = j2 - (row + 1) * 9;
             int l1 = this.scaledWidth - 3 + 2;
             fill(p_238447_1_, l2 - 2, k1, l1, k1 + 9, i1);
-            this.getFontRenderer().func_243248_b(p_238447_1_, itextcomponent2, (float)l2, (float)k1, -1);
-            this.getFontRenderer().drawString(p_238447_1_, s, (float)(l1 - this.getFontRenderer().getStringWidth(s)), (float)k1, -1);
+            fontRenderer.func_243248_b(p_238447_1_, this.sidebarNames[row], (float)l2, (float)k1, -1);
+            fontRenderer.drawString(p_238447_1_, this.sidebarPointDrawText[row], (float)(l1 - this.sidebarPointWidths[row]), (float)k1, -1);
+            this.sidebarNames[row] = null;
 
-            if (l == collection.size())
+            if (row + 1 == rowCount)
             {
                 fill(p_238447_1_, l2 - 2, k1 - 9 - 1, l1, k1 - 1, j1);
                 fill(p_238447_1_, l2 - 2, k1 - 1, l1, k1, i1);
-                this.getFontRenderer().func_243248_b(p_238447_1_, itextcomponent, (float)(l2 + j / 2 - i / 2), (float)(k1 - 9), -1);
+                fontRenderer.func_243248_b(p_238447_1_, itextcomponent, (float)(l2 + j / 2 - i / 2), (float)(k1 - 9), -1);
             }
         }
+
+        this.sidebarScores.clear();
     }
 
     private PlayerEntity getRenderViewPlayer()
@@ -1027,6 +1112,12 @@ public class IngameGui extends AbstractGui
             }
 
             this.mc.getProfiler().startSection("armor");
+            // These bars share one atlas and render state; retain their original quad order.
+            Tessellator tessellator = Tessellator.getInstance();
+            BufferBuilder bufferbuilder = tessellator.getBuffer();
+            Matrix4f matrix4f = p_238457_1_.getLast().getMatrix();
+            RenderSystem.enableAlphaTest();
+            bufferbuilder.begin(7, DefaultVertexFormats.POSITION_TEX);
 
             for (int l3 = 0; l3 < 10; ++l3)
             {
@@ -1036,43 +1127,38 @@ public class IngameGui extends AbstractGui
 
                     if (l3 * 2 + 1 < j3)
                     {
-                        this.blit(p_238457_1_, i4, k2, 34, 9, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, i4, k2, 34, 9, 9, 9);
                     }
 
                     if (l3 * 2 + 1 == j3)
                     {
-                        this.blit(p_238457_1_, i4, k2, 25, 9, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, i4, k2, 25, 9, 9, 9);
                     }
 
                     if (l3 * 2 + 1 > j3)
                     {
-                        this.blit(p_238457_1_, i4, k2, 16, 9, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, i4, k2, 16, 9, 9, 9);
                     }
                 }
             }
 
             this.mc.getProfiler().endStartSection("health");
+            int i6 = 16;
+
+            if (playerentity.isPotionActive(Effects.POISON))
+            {
+                i6 += 36;
+            }
+            else if (playerentity.isPotionActive(Effects.WITHER))
+            {
+                i6 += 72;
+            }
+
+            int j4 = flag ? 1 : 0;
+            int j5 = playerentity.world.getWorldInfo().isHardcore() ? 5 : 0;
 
             for (int l5 = MathHelper.ceil((f + (float)l1) / 2.0F) - 1; l5 >= 0; --l5)
             {
-                int i6 = 16;
-
-                if (playerentity.isPotionActive(Effects.POISON))
-                {
-                    i6 += 36;
-                }
-                else if (playerentity.isPotionActive(Effects.WITHER))
-                {
-                    i6 += 72;
-                }
-
-                int j4 = 0;
-
-                if (flag)
-                {
-                    j4 = 1;
-                }
-
                 int k4 = MathHelper.ceil((float)(l5 + 1) / 10.0F) - 1;
                 int l4 = i1 + l5 % 10 * 8;
                 int i5 = k1 - k4 * j2;
@@ -1087,25 +1173,18 @@ public class IngameGui extends AbstractGui
                     i5 -= 2;
                 }
 
-                int j5 = 0;
-
-                if (playerentity.world.getWorldInfo().isHardcore())
-                {
-                    j5 = 5;
-                }
-
-                this.blit(p_238457_1_, l4, i5, 16 + j4 * 9, 9 * j5, 9, 9);
+                this.addHudIcon(bufferbuilder, matrix4f, l4, i5, 16 + j4 * 9, 9 * j5, 9, 9);
 
                 if (flag)
                 {
                     if (l5 * 2 + 1 < k)
                     {
-                        this.blit(p_238457_1_, l4, i5, i6 + 54, 9 * j5, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, l4, i5, i6 + 54, 9 * j5, 9, 9);
                     }
 
                     if (l5 * 2 + 1 == k)
                     {
-                        this.blit(p_238457_1_, l4, i5, i6 + 63, 9 * j5, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, l4, i5, i6 + 63, 9 * j5, 9, 9);
                     }
                 }
 
@@ -1113,12 +1192,12 @@ public class IngameGui extends AbstractGui
                 {
                     if (i3 == l1 && l1 % 2 == 1)
                     {
-                        this.blit(p_238457_1_, l4, i5, i6 + 153, 9 * j5, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, l4, i5, i6 + 153, 9 * j5, 9, 9);
                         --i3;
                     }
                     else
                     {
-                        this.blit(p_238457_1_, l4, i5, i6 + 144, 9 * j5, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, l4, i5, i6 + 144, 9 * j5, 9, 9);
                         i3 -= 2;
                     }
                 }
@@ -1126,12 +1205,12 @@ public class IngameGui extends AbstractGui
                 {
                     if (l5 * 2 + 1 < i)
                     {
-                        this.blit(p_238457_1_, l4, i5, i6 + 36, 9 * j5, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, l4, i5, i6 + 36, 9 * j5, 9, 9);
                     }
 
                     if (l5 * 2 + 1 == i)
                     {
-                        this.blit(p_238457_1_, l4, i5, i6 + 45, 9 * j5, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, l4, i5, i6 + 45, 9 * j5, 9, 9);
                     }
                 }
             }
@@ -1142,35 +1221,31 @@ public class IngameGui extends AbstractGui
             if (j6 == 0)
             {
                 this.mc.getProfiler().endStartSection("food");
+                boolean hungry = playerentity.isPotionActive(Effects.HUNGER);
+                int k7 = hungry ? 52 : 16;
+                int i8 = hungry ? 13 : 0;
+                boolean shakeFood = foodstats.getSaturationLevel() <= 0.0F && this.ticks % (l * 3 + 1) == 0;
 
                 for (int k6 = 0; k6 < 10; ++k6)
                 {
                     int i7 = k1;
-                    int k7 = 16;
-                    int i8 = 0;
 
-                    if (playerentity.isPotionActive(Effects.HUNGER))
-                    {
-                        k7 += 36;
-                        i8 = 13;
-                    }
-
-                    if (playerentity.getFoodStats().getSaturationLevel() <= 0.0F && this.ticks % (l * 3 + 1) == 0)
+                    if (shakeFood)
                     {
                         i7 = k1 + (this.rand.nextInt(3) - 1);
                     }
 
                     int k8 = j1 - k6 * 8 - 9;
-                    this.blit(p_238457_1_, k8, i7, 16 + i8 * 9, 27, 9, 9);
+                    this.addHudIcon(bufferbuilder, matrix4f, k8, i7, 16 + i8 * 9, 27, 9, 9);
 
                     if (k6 * 2 + 1 < l)
                     {
-                        this.blit(p_238457_1_, k8, i7, k7 + 36, 27, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, k8, i7, k7 + 36, 27, 9, 9);
                     }
 
                     if (k6 * 2 + 1 == l)
                     {
-                        this.blit(p_238457_1_, k8, i7, k7 + 45, 27, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, k8, i7, k7 + 45, 27, 9, 9);
                     }
                 }
 
@@ -1192,15 +1267,16 @@ public class IngameGui extends AbstractGui
                 {
                     if (k5 < j8)
                     {
-                        this.blit(p_238457_1_, j1 - k5 * 8 - 9, l2, 16, 18, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, j1 - k5 * 8 - 9, l2, 16, 18, 9, 9);
                     }
                     else
                     {
-                        this.blit(p_238457_1_, j1 - k5 * 8 - 9, l2, 25, 18, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, j1 - k5 * 8 - 9, l2, 25, 18, 9, 9);
                     }
                 }
             }
 
+            tessellator.draw();
             this.mc.getProfiler().endSection();
         }
     }
@@ -1221,6 +1297,11 @@ public class IngameGui extends AbstractGui
                 int l = this.scaledWidth / 2 + 91;
                 int i1 = k;
                 int j1 = 0;
+                Tessellator tessellator = Tessellator.getInstance();
+                BufferBuilder bufferbuilder = tessellator.getBuffer();
+                Matrix4f matrix4f = p_238458_1_.getLast().getMatrix();
+                RenderSystem.enableAlphaTest();
+                bufferbuilder.begin(7, DefaultVertexFormats.POSITION_TEX);
 
                 for (boolean flag = false; i > 0; j1 += 20)
                 {
@@ -1232,23 +1313,38 @@ public class IngameGui extends AbstractGui
                         int i2 = 52;
                         int j2 = 0;
                         int k2 = l - l1 * 8 - 9;
-                        this.blit(p_238458_1_, k2, i1, 52 + j2 * 9, 9, 9, 9);
+                        this.addHudIcon(bufferbuilder, matrix4f, k2, i1, 52 + j2 * 9, 9, 9, 9);
 
                         if (l1 * 2 + 1 + j1 < j)
                         {
-                            this.blit(p_238458_1_, k2, i1, 88, 9, 9, 9);
+                            this.addHudIcon(bufferbuilder, matrix4f, k2, i1, 88, 9, 9, 9);
                         }
 
                         if (l1 * 2 + 1 + j1 == j)
                         {
-                            this.blit(p_238458_1_, k2, i1, 97, 9, 9, 9);
+                            this.addHudIcon(bufferbuilder, matrix4f, k2, i1, 97, 9, 9, 9);
                         }
                     }
 
                     i1 -= 10;
                 }
+
+                tessellator.draw();
             }
         }
+    }
+
+    private void addHudIcon(BufferBuilder buffer, Matrix4f matrix, int x, int y, int u, int v, int width, int height)
+    {
+        float minU = (float)u / 256.0F;
+        float maxU = (float)(u + width) / 256.0F;
+        float minV = (float)v / 256.0F;
+        float maxV = (float)(v + height) / 256.0F;
+        float z = (float)this.getBlitOffset();
+        buffer.pos(matrix, (float)x, (float)(y + height), z).tex(minU, maxV).endVertex();
+        buffer.pos(matrix, (float)(x + width), (float)(y + height), z).tex(maxU, maxV).endVertex();
+        buffer.pos(matrix, (float)(x + width), (float)y, z).tex(maxU, minV).endVertex();
+        buffer.pos(matrix, (float)x, (float)y, z).tex(minU, minV).endVertex();
     }
 
     private void renderPumpkinOverlay()

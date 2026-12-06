@@ -22,6 +22,7 @@ import net.minecraft.world.chunk.ChunkSection;
 import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.EmptyChunk;
 import net.minecraft.world.lighting.WorldLightManager;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import net.optifine.ChunkDataOF;
 import net.optifine.ChunkOF;
 import net.optifine.reflect.Reflector;
@@ -169,7 +170,8 @@ public class ClientChunkProvider extends AbstractChunkProvider
             for (int j = 0; j < achunksection.length; ++j)
             {
                 ChunkSection chunksection = achunksection[j];
-                worldlightmanager.updateSectionStatus(SectionPos.of(chunkX, j, chunkZ), ChunkSection.isEmpty(chunksection));
+                int sectionY = WorldHeightHelper.getSectionYForIndex(j);
+                worldlightmanager.updateSectionStatus(SectionPos.of(chunkX, sectionY, chunkZ), ChunkSection.isEmpty(chunksection));
             }
 
             this.world.onChunkLoaded(chunkX, chunkZ);

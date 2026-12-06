@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.module.Module;
@@ -86,8 +87,8 @@ public class MusicParticles extends Module {
     public static class MusicParticle {
         public final float speedFactor = (float)(0.1F + Math.random() * 0.9F);
         public final float sizeFactor = (float)(0.5 + Math.random() * 0.5);
-        public final int startX = (int)((double) mc.getMainWindow().getWidth() * Math.random());
-        public final int startY = (int)((double) mc.getMainWindow().getHeight() * Math.random());
+        public final int startX = (int)((double) GuiManager.getHudWidth() * Math.random());
+        public final int startY = (int)((double) GuiManager.getHudHeight() * Math.random());
         public float lifeProgress;
 
         public void update(float var1) {
@@ -106,9 +107,9 @@ public class MusicParticles extends Module {
             }
 
             GL11.glPushMatrix();
-            GL11.glTranslatef((float)(mc.getMainWindow().getWidth() / 2), (float)(mc.getMainWindow().getHeight() / 2), 0.0F);
+            GL11.glTranslatef((float)(GuiManager.getHudWidth() / 2), (float)(GuiManager.getHudHeight() / 2), 0.0F);
             GL11.glScalef(scale, scale, 1.0F);
-            GL11.glTranslatef((float)(-mc.getMainWindow().getWidth() / 2), (float)(-mc.getMainWindow().getHeight() / 2), 0.0F);
+            GL11.glTranslatef((float)(-GuiManager.getHudWidth() / 2), (float)(-GuiManager.getHudHeight() / 2), 0.0F);
             int color = Color.getHSBColor((float)(System.currentTimeMillis() % 4000L) / 4000.0F, 0.3F, 1.0F).getRGB();
             float size = 60.0F * this.sizeFactor;
             RenderUtil.drawImage((float)this.startX - size / 2.0F, (float)this.startY - size / 2.0F, size, size, Resources.particlePNG, RenderUtil2.applyAlpha(color, alpha * 0.9F));

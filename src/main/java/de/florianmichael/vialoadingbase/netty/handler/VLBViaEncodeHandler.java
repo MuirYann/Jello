@@ -39,19 +39,25 @@ public class VLBViaEncodeHandler extends MessageToMessageEncoder<ByteBuf> {
 
     @Override
     protected void encode(final ChannelHandlerContext ctx, ByteBuf bytebuf, List<Object> out) throws Exception {
-        if (!user.checkOutgoingPacket()) throw CancelEncoderException.generate(null);
-        if (!user.shouldTransformPacket()) {
-            out.add(bytebuf.retain());
-            return;
-        }
-
-        ByteBuf transformedBuf = ctx.alloc().buffer().writeBytes(bytebuf);
+        boolean nativeMovement = de.florianmichael.viamcp.fixes.ViaMovementBridge.isNativeMovement(user, bytebuf);
         try {
-            user.transformOutgoing(transformedBuf, CancelEncoderException::generate);
+            if (!user.checkOutgoingPacket()) throw CancelEncoderException.generate(null);
+            if (!user.shouldTransformPacket()) {
+                out.add(bytebuf.retain());
+                return;
+            }
 
-            out.add(transformedBuf.retain());
+            ByteBuf transformedBuf = ctx.alloc().buffer().writeBytes(bytebuf);
+            try {
+                user.transformOutgoing(transformedBuf, CancelEncoderException::generate);
+                de.florianmichael.viamcp.fixes.ViaMovementBridge.rewriteMovementFlags(user, transformedBuf);
+                out.add(transformedBuf.retain());
+            } finally {
+                transformedBuf.release();
+            }
         } finally {
-            transformedBuf.release();
+            if (nativeMovement) de.florianmichael.viamcp.fixes.ViaMovementBridge.movementTranslated(user);
+            de.florianmichael.viamcp.fixes.ViaMovementBridge.finishMovement(user);
         }
     }
 

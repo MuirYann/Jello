@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -59,9 +60,32 @@ public class Blocker extends Module {
         instance = this;
     }
 
+    @Override
+    public void onDisable() {
+        resetState();
+    }
+
+    @EventTarget
+    public void onWorldChange(EventLoadWorld event) {
+        resetState();
+    }
+
+    private void resetState() {
+        placed.clear();
+        placeProgress = 0;
+        timer.reset();
+    }
+
     @EventTarget
     public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) {
+            return;
+        }
         if (mc.player == null || mc.world == null) {
+            resetState();
+            return;
+        }
+        if (mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator() || mc.player.isCreative()) {
             return;
         }
         if (!timer.hasPassed((long) (float) delay.getCurrentValue())) {
@@ -70,116 +94,105 @@ public class Blocker extends Module {
         if (eatingPause.getCurrentValue() && mc.player.isHandActive()) {
             return;
         }
-        placeProgress = 0;
-        placed.clear();
-
-        BlockPos player = new BlockPos(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
-
-        List<BlockPos> candidates = new ArrayList<BlockPos>();
-
-        if (bevelCev.getCurrentValue()) {
-            for (Direction direction : Direction.values()) {
-                if (direction == Direction.DOWN) {
-                    continue;
-                }
-                if (isBedrock(player.offset(direction).up())) {
-                    continue;
-                }
-                BlockPos cell = player.offset(direction).up(2);
-                if (crystalHere(cell) && !candidates.contains(cell)) {
-                    candidates.add(cell);
-                }
-            }
-        }
-
-        if (face.getCurrentValue()) {
-            for (double dx : OFFSET) {
-                for (double dz : OFFSET) {
-                    for (Direction direction : Direction.values()) {
-                        BlockPos cell = new BlockPos(
-                                mc.player.getPosX() + dx, mc.player.getPosY() + 0.5D, mc.player.getPosZ() + dz)
-                                .offset(direction).up();
-                        if (crystalHere(cell) && !candidates.contains(cell)) {
-                            candidates.add(cell);
-                        }
-                    }
-                }
-            }
-            for (Direction direction : Direction.values()) {
-                if (direction == Direction.DOWN) {
-                    continue;
-                }
-                if (isBedrock(player.offset(direction).up())) {
-                    continue;
-                }
-                BlockPos cell = player.offset(direction).up(2);
-                if (crystalHere(cell) && !candidates.contains(cell)) {
-                    candidates.add(cell);
-                }
-            }
-        }
-
         if (inAirPause.getCurrentValue() && !mc.player.isOnGround()) {
             return;
         }
-        candidates.removeIf(cell -> !BlockPlace.clientCanPlace(cell, true));
+        if (!hasObsidian()) {
+            return;
+        }
+
+        placeProgress = 0;
+        placed.clear();
+        BlockPos player = new BlockPos(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
+        List<BlockPos> candidates = new ArrayList<>();
+        Direction[] sides = {Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST};
+
+        if (face.getCurrentValue()) {
+            for (Direction direction : sides) {
+                addCandidate(candidates, player.offset(direction).up());
+            }
+        }
+        if (bevelCev.getCurrentValue()) {
+            for (Direction direction : sides) {
+                addCandidate(candidates, player.offset(direction).up(2));
+            }
+        }
 
         for (BlockPos cell : candidates) {
-            if (breakCrystal.getCurrentValue() && crystalHere(cell)) {
-                CombatUtil.attackCrystal(cell, rotate.getCurrentValue(), false);
+            if (placeProgress >= (int) (float) blocksPer.getCurrentValue()) {
+                break;
             }
-            if (BlockPlace.canPlace(cell, 6.0D, breakCrystal.getCurrentValue())) {
-                tryPlaceObsidian(cell);
+            if (BlockPlace.hasCrystal(cell) && breakCrystal.getCurrentValue()) {
+                CombatUtil.attackCrystal(cell, rotate.getCurrentValue(), eatingPause.getCurrentValue());
+                if (BlockPlace.hasCrystal(cell)) {
+                    continue;
+                }
             }
+            placeObsidian(cell);
         }
     }
 
-    private void tryPlaceObsidian(BlockPos pos) {
-        if (placed.contains(pos)) {
-            return;
+    private void addCandidate(List<BlockPos> candidates, BlockPos cell) {
+        boolean occupiedByCrystal = BlockPlace.hasCrystal(cell);
+        boolean crystalBase = BlockPlace.getBlock(cell.down()) == Blocks.OBSIDIAN;
+        if ((occupiedByCrystal || crystalBase && BlockPlace.canReplace(cell)) && !candidates.contains(cell)) {
+            candidates.add(cell);
         }
-        placed.add(pos);
-        if (placeProgress >= (int) (float) blocksPer.getCurrentValue()) {
-            return;
-        }
+    }
 
+    private boolean hasObsidian() {
+        return InventorySwitch.findBlock(Blocks.OBSIDIAN) >= 0
+                || InventorySwitch.findBlockContainerSlot(Blocks.OBSIDIAN) >= 0;
+    }
+
+    private boolean placeObsidian(BlockPos pos) {
+        if (placed.contains(pos) || placeProgress >= (int) (float) blocksPer.getCurrentValue()) {
+            return false;
+        }
+        if (!BlockPlace.canReplace(pos) || BlockPlace.hasEntity(pos, false)) {
+            return false;
+        }
         int hotbar = InventorySwitch.findBlock(Blocks.OBSIDIAN);
-        if (hotbar != -1) {
+        boolean success;
+        if (hotbar >= 0) {
             int old = mc.player.inventory.currentItem;
             boolean swapped = hotbar != old;
             if (swapped) {
                 InventorySwitch.switchToSlot(hotbar);
             }
-            BlockPlace.place(pos, rotate.getCurrentValue());
-            if (swapped) {
-                InventorySwitch.switchToSlot(old);
+            try {
+                success = InventorySwitch.isHolding(Blocks.OBSIDIAN.asItem())
+                        && BlockPlace.tryPlace(pos, rotate.getCurrentValue(), 6.0D, false);
+            } finally {
+                if (swapped) {
+                    InventorySwitch.switchToSlot(old);
+                }
             }
         } else {
             int container = InventorySwitch.findBlockContainerSlot(Blocks.OBSIDIAN);
-            if (container == -1) {
-                return;
+            if (container < 9 || container > 44 || !InventorySwitch.canSwapInventory() || InventorySwitch.isSwapPending()) {
+                return false;
             }
-            int hb = mc.player.inventory.currentItem;
-            InventorySwitch.silentSwap(container, hb);
-            BlockPlace.place(pos, rotate.getCurrentValue());
-            InventorySwitch.swapBack();
-        }
-
-        placeProgress++;
-        timer.reset();
-    }
-
-    private boolean crystalHere(BlockPos pos) {
-        for (EnderCrystalEntity crystal : BlockPlace.getCrystals(pos)) {
-            BlockPos crystalPos = new BlockPos(crystal.getPosX(), crystal.getPosY(), crystal.getPosZ());
-            if (crystalPos.equals(pos)) {
-                return true;
+            int selected = mc.player.inventory.currentItem;
+            InventorySwitch.silentSwap(container, selected);
+            if (!InventorySwitch.isSwapPending() || !InventorySwitch.isHolding(Blocks.OBSIDIAN.asItem())) {
+                if (InventorySwitch.isSwapPending()) {
+                    InventorySwitch.swapBack();
+                }
+                return false;
+            }
+            try {
+                success = InventorySwitch.isHolding(Blocks.OBSIDIAN.asItem())
+                        && BlockPlace.tryPlace(pos, rotate.getCurrentValue(), 6.0D, false);
+            } finally {
+                InventorySwitch.swapBack();
             }
         }
-        return false;
-    }
-
-    private boolean isBedrock(BlockPos pos) {
-        return BlockPlace.getBlock(pos) == Blocks.BEDROCK;
+        if (success) {
+            placed.add(pos);
+            placeProgress++;
+            timer.reset();
+        }
+        return success;
     }
 }

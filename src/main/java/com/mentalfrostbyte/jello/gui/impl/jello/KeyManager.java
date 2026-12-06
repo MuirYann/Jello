@@ -8,6 +8,8 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.keybind.Bound;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.keybind.KeybindTypes;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.holders.ClickGuiHolder;
 import com.mentalfrostbyte.jello.module.Module;
+import com.mentalfrostbyte.jello.util.client.ClientMode;
+import com.mentalfrostbyte.jello.util.client.ClientModeConfig;
 import com.mentalfrostbyte.jello.util.system.FileUtil;
 import net.minecraft.client.gui.screen.Screen;
 import team.sdhq.eventBus.EventBus;
@@ -27,8 +29,10 @@ import java.util.Objects;
 
 public class KeyManager {
     private final LinkedHashSet<Bound> boundables = new LinkedHashSet<>();
+    private final ClientMode mode;
 
-    public KeyManager() {
+    public KeyManager(ClientMode mode) {
+        this.mode = mode;
         EventBus.register(this);
         if (FileUtil.freshConfig) {
             this.boundables.add(new Bound(344, ClickGuiHolder.class));
@@ -36,24 +40,64 @@ public class KeyManager {
     }
 
     public void method13725(int key, Module target) {
-        this.method13727(target);
-        if (key != 0 && target != null) {
-            this.boundables.add(new Bound(key, target));
-        }
+        this.setKeybind(key, target, key == 0 || target == null ? null : new Bound(key, target));
     }
 
     public void method13726(int key, Class<? extends Screen> target) {
-        this.method13727(target);
-        if (key != 0 && target != null) {
-            this.boundables.add(new Bound(key, target));
-        }
+        this.setKeybind(key, target, key == 0 || target == null ? null : new Bound(key, target));
     }
 
-    public void method13727(Object target) {
+    private void setKeybind(int key, Object target, Bound replacement) {
         if (target == null) {
             return;
         }
-        this.boundables.removeIf(bound -> bound != null && Objects.equals(bound.getTarget(), target));
+
+        Bound current = this.findBound(target);
+        if (key != 0 && current != null && current.getKeybind() == key) {
+            return;
+        }
+        if (key == 0 && current == null) {
+            return;
+        }
+
+        this.removeTarget(target);
+        if (replacement != null) {
+            this.boundables.add(replacement);
+        }
+        this.persistKeybinds();
+    }
+
+    public void method13727(Object target) {
+        if (target != null && this.removeTarget(target)) {
+            this.persistKeybinds();
+        }
+    }
+
+    private Bound findBound(Object target) {
+        for (Bound bound : this.boundables) {
+            if (bound != null && Objects.equals(bound.getTarget(), target)) {
+                return bound;
+            }
+        }
+        return null;
+    }
+
+    private boolean removeTarget(Object target) {
+        return this.boundables.removeIf(bound -> bound != null && Objects.equals(bound.getTarget(), target));
+    }
+
+    private void persistKeybinds() {
+        com.mentalfrostbyte.Client client = com.mentalfrostbyte.Client.getInstance();
+        if (client.config == null) {
+            return;
+        }
+
+        try {
+            this.getKeybindsJSONObject(client.config);
+            client.saveClientData();
+        } catch (JsonParseException exception) {
+            com.mentalfrostbyte.Client.logger.warn("Unable to persist keybinds", exception);
+        }
     }
 
     public int getKeybindFor(Class<? extends Screen> screen) {
@@ -88,15 +132,16 @@ public class KeyManager {
             }
             keybinds.add(bound.getKeybindData());
         }
-        object.add("keybinds", keybinds);
+        ClientModeConfig.saveKeybinds(object, this.mode, keybinds);
     }
 
     public void method13732(JsonObject object) throws JsonParseException {
-        if (object == null || !object.has("keybinds")) {
+        JsonArray keybinds = ClientModeConfig.keybinds(object, this.mode);
+        if (keybinds == null) {
             return;
         }
 
-        JsonArray keybinds = object.getAsJsonArray("keybinds");
+        this.boundables.clear();
         for (JsonElement element : keybinds) {
             if (!element.isJsonObject()) {
                 continue;
@@ -107,7 +152,7 @@ public class KeyManager {
             }
 
 
-            this.method13727(bound.getTarget());
+            this.removeTarget(bound.getTarget());
             this.boundables.add(bound);
         }
     }

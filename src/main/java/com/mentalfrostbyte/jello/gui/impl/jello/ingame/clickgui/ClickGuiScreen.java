@@ -1,6 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui;
 
-import com.google.gson.JsonObject;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.alerts.AlertComponent;
 import com.mentalfrostbyte.jello.gui.base.alerts.ComponentType;
@@ -38,9 +38,8 @@ import java.util.Map;
 public class ClickGuiScreen extends Screen {
     public BlurOverlay blurOverlay;
     private static final Minecraft mc = Minecraft.getInstance();
-    private static Animation animationProgress;
-    private static boolean animationStarted;
-    private static boolean animationCompleted;
+    private final Animation animationProgress = new Animation(450, 125);
+    private boolean closing;
     private final Map<ModuleCategory, PanelGroup> categoryPanels = new HashMap<>();
     public MusicPlayer musicPlayer;
     public BrainFreezeOverlay brainFreeze;
@@ -52,7 +51,6 @@ public class ClickGuiScreen extends Screen {
 
     public ClickGuiScreen() {
         super("JelloScreen");
-        animationCompleted = animationCompleted | !animationStarted;
         int x = 30;
         int y = 30;
         this.addToList(this.brainFreeze = new BrainFreezeOverlay(this, "brainFreeze"));
@@ -130,10 +128,33 @@ public class ClickGuiScreen extends Screen {
             }
         }));
 
-        animationProgress = new Animation(450, 125);
         this.blurOverlay = new BlurOverlay(this, this, "overlay");
-        RenderUtil2.blur();
-        RenderUtil2.setShaderParamsRounded(animationProgress.calcPercent());
+    }
+
+    @Override
+    protected boolean usesGuiBlur() {
+        return true;
+    }
+
+    @Override
+    public void onShown() {
+        this.closing = false;
+        this.animationProgress.changeDirection(Animation.Direction.FORWARDS);
+        this.animationProgress.updateStartTime(0.0F);
+        super.onShown();
+    }
+
+    @Override
+    protected float guiBlurRadius() {
+        return 20.0F * Math.min(1.0F, this.animationProgress.calcPercent() * 4.0F);
+    }
+
+    @Override
+    public void onFrame() {
+        super.onFrame();
+        if (this.closing && this.animationProgress.calcPercent() <= 0.0F) {
+            mc.displayGuiScreen(null);
+        }
     }
 
     public boolean hasJelloMusicRequirements() {
@@ -191,7 +212,6 @@ public class ClickGuiScreen extends Screen {
     public void updatePanelDimensions(int newHeight, int newWidth) {
         this.musicPlayer.setSelfVisible(this.musicPlayer.getWidthA() < this.getWidthA() && this.musicPlayer.getHeightA() < this.getHeightA());
         super.updatePanelDimensions(newHeight, newWidth);
-        RenderUtil2.setShaderParamsRounded(Math.min(1.0F, animationProgress.calcPercent() * 4.0F));
         this.brainFreeze.setSelfVisible(Client.getInstance().moduleManager.getModuleByClass(BrainFreeze.class).isEnabled());
         if (this.configButton != null) {
             int newHeightValue = newHeight - this.configButton.method13271();
@@ -217,47 +237,11 @@ public class ClickGuiScreen extends Screen {
                 this.settingGroup = null;
             });
         }
-
-        if (animationCompleted) {
-            Animation.Direction direction = animationProgress.getDirection();
-            animationProgress.changeDirection(!animationStarted ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
-
-            if (animationProgress.calcPercent() <= 0.0F && animationStarted) {
-                animationStarted = false;
-                this.handleAnimationCompletion(animationStarted);
-            } else if (animationProgress.calcPercent() >= 1.0F && animationProgress.getDirection() == direction) {
-                animationStarted = true;
-                this.handleAnimationCompletion(animationStarted);
-            }
-        }
-
-        if (animationCompleted && animationStarted) {
-            RenderUtil2.resetShaders();
-        }
     }
 
     @Override
     public int getFPS() {
         return Minecraft.getFps();
-    }
-
-    @Override
-    public JsonObject toConfigWithExtra(JsonObject config) {
-        RenderUtil2.resetShaders();
-        this.method13234(this.blurOverlay);
-        return super.toConfigWithExtra(config);
-    }
-
-    @Override
-    public void loadConfig(JsonObject config) {
-        super.loadConfig(config);
-    }
-
-    private void handleAnimationCompletion(boolean started) {
-        animationCompleted = false;
-        if (!started) {
-            mc.displayGuiScreen(null);
-        }
     }
 
     @Override
@@ -275,11 +259,8 @@ public class ClickGuiScreen extends Screen {
         super.keyPressed(keyCode);
         int keyBindForClickGui = Client.getInstance().moduleManager.getKeyManager().getKeybindFor(ClickGuiHolder.class);
         if (keyCode == 256 || keyCode == keyBindForClickGui && this.settingGroup == null && !this.method13227()) {
-            if (animationCompleted) {
-                animationStarted = !animationStarted;
-            }
-
-            animationCompleted = true;
+            this.closing = !this.closing;
+            this.animationProgress.changeDirection(this.closing ? Animation.Direction.BACKWARDS : Animation.Direction.FORWARDS);
         }
     }
 
@@ -291,9 +272,9 @@ public class ClickGuiScreen extends Screen {
 
     @Override
     public void draw(float partialTicks) {
-        float alphaFactor = animationCompleted && !animationStarted
-                ? this.method13317(animationProgress.calcPercent(), 0.8F) * 0.5F + 0.5F
-                : (!animationCompleted ? 1.0F : this.method13317(animationProgress.calcPercent(), 1.0F));
+        float progress = this.animationProgress.calcPercent();
+        float alphaFactor = this.closing ? this.method13317(progress, 1.0F)
+                : progress >= 1.0F ? 1.0F : this.method13317(progress, 0.8F) * 0.5F + 0.5F;
         float alpha = 0.2F * partialTicks * alphaFactor;
         RenderUtil.drawRoundedRect(
                 (float) this.xA,
@@ -325,10 +306,15 @@ public class ClickGuiScreen extends Screen {
         }
 
         for (CustomGuiScreen child : this.getChildren()) {
-            float x = (float) (child.getXA() + child.getWidthA() / 2 - mc.getMainWindow().getWidth() / 2) * (1.0F - alphaFactor) * 0.5F;
-            float y = (float) (child.getYA() + child.getHeightA() / 2 - mc.getMainWindow().getHeight() / 2) * (1.0F - alphaFactor) * 0.5F;
+            boolean fullScreenLayer = child.getWidthA() >= this.widthA && child.getHeightA() >= this.heightA;
+            float x = fullScreenLayer ? 0.0F
+                    : (float) (child.getXA() + child.getWidthA() / 2 - GuiManager.getScreenWidth() / 2) * (1.0F - alphaFactor) * 0.5F;
+            float y = fullScreenLayer ? 0.0F
+                    : (float) (child.getYA() + child.getHeightA() / 2 - GuiManager.getScreenHeight() / 2) * (1.0F - alphaFactor) * 0.5F;
             child.draw((int) x, (int) y);
-            child.method13279(1.5F - alphaFactor * 0.5F, 1.5F - alphaFactor * 0.5F);
+            // Keep glyphs and modal backdrops at 1:1; the open/close motion above
+            // already provides a translation without resampling component textures.
+            child.method13279(1.0F, 1.0F);
         }
 
         super.draw(partialTicks * Math.min(1.0F, alphaFactor) * fadeAmount);

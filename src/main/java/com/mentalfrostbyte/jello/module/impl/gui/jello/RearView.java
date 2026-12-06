@@ -92,8 +92,8 @@ public class RearView extends Module {
                         this.animation.changeDirection(this.visibilityTimer <= 0 ? Animation.Direction.BACKWARDS : Animation.Direction.FORWARDS);
                     }
 
-                    float aspectRatio = (float) mc.getMainWindow().getWidth() / (float) mc.getMainWindow().getHeight();
-                    int rearViewWidth    = (int) this.getNumberValueBySettingName("Size");
+                    float aspectRatio = (float) GuiManager.getHudWidth() / (float) GuiManager.getHudHeight();
+                    int rearViewWidth = (int) this.getNumberValueBySettingName("Size");
                     int rearViewHeight = (int) ((float) rearViewWidth / aspectRatio);
                     int offset = 10;
                     int positionY = -offset - rearViewHeight;
@@ -107,13 +107,16 @@ public class RearView extends Module {
                         positionY = (int) ((float) positionY * SmoothInterpolator.interpolate(this.animation.calcPercent(), 0.3, 0.88, 0.47, 1.0));
                     }
 
-                    RenderUtil.drawRoundedRect((float) (mc.getMainWindow().getWidth() - offset - rearViewWidth), (float) (mc.getMainWindow().getHeight() + positionY), (float) rearViewWidth, (float) (rearViewHeight - 1), 14.0F, this.animation.calcPercent());
-                    rearViewWidth = (int) ((float) rearViewWidth * GuiManager.scaleFactor);
-                    rearViewHeight = (int) ((float) rearViewHeight * GuiManager.scaleFactor);
-                    offset = (int) ((float) offset * GuiManager.scaleFactor);
-                    positionY = (int) ((float) positionY * GuiManager.scaleFactor);
+                    RenderUtil.drawRoundedRect((float) (GuiManager.getHudWidth() - offset - rearViewWidth), (float) (GuiManager.getHudHeight() + positionY), (float) rearViewWidth, (float) (rearViewHeight - 1), 14.0F, this.animation.calcPercent());
+                    float renderScale = GuiManager.getRenderScaleFactor();
+                    int pixelWidth = Math.round(rearViewWidth * renderScale);
+                    int pixelHeight = Math.round(rearViewHeight * renderScale);
+                    int pixelOffset = Math.round(offset * renderScale);
+                    int pixelPositionY = Math.round(positionY * renderScale);
                     RenderSystem.pushMatrix();
-                    this.renderFramebuffer(framebuffer, rearViewWidth, rearViewHeight, mc.getMainWindow().getFramebufferWidth() - offset - rearViewWidth, mc.getMainWindow().getFramebufferHeight() + positionY);
+                    this.renderFramebuffer(framebuffer, pixelWidth, pixelHeight,
+                            mc.getMainWindow().getFramebufferWidth() - pixelOffset - pixelWidth,
+                            mc.getMainWindow().getFramebufferHeight() + pixelPositionY);
                     RenderSystem.popMatrix();
                     RenderSystem.clear(256, Minecraft.IS_RUNNING_ON_MAC);
                     RenderSystem.matrixMode(5889);
@@ -122,7 +125,7 @@ public class RearView extends Module {
                     RenderSystem.matrixMode(5888);
                     RenderSystem.loadIdentity();
                     RenderSystem.translatef(0.0F, 0.0F, -2000.0F);
-                    GL11.glScaled(1.0 / mc.getMainWindow().getGuiScaleFactor() * (double) GuiManager.scaleFactor, 1.0 / mc.getMainWindow().getGuiScaleFactor() * (double) GuiManager.scaleFactor, 1.0);
+                    GL11.glScaled(1.0 / mc.getMainWindow().getGuiScaleFactor() * (double) GuiManager.getRenderScaleFactor(), 1.0 / mc.getMainWindow().getGuiScaleFactor() * (double) GuiManager.getRenderScaleFactor(), 1.0);
                     framebuffer.unbindFramebuffer();
                     mc.getFramebuffer().bindFramebuffer(true);
                 }

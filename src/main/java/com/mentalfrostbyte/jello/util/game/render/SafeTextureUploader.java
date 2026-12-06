@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.util.game.render;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.system.MemoryUtil;
 import org.newdawn.slick.opengl.InternalTextureLoader;
@@ -144,6 +145,8 @@ public final class SafeTextureUploader {
         if (ptr == 0L) return null;
 
         int textureID = 0;
+        int previousTextureBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+        boolean previousTextureEnabled = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         try {
 
 
@@ -308,6 +311,14 @@ public final class SafeTextureUploader {
 
 
 
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTextureBinding);
+            if (previousTextureEnabled) {
+                GL11.glEnable(GL11.GL_TEXTURE_2D);
+            } else {
+                GL11.glDisable(GL11.GL_TEXTURE_2D);
+            }
+            TextureImpl.unbind();
+            GlStateManager.resyncUiState();
             MemoryUtil.nmemFree(ptr);
             logUpload(name, origW, origH, startedNs, forceFinish, uploadReserved,
                     frameUploadCount, success, false);

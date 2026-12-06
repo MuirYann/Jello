@@ -7,6 +7,9 @@ import com.google.common.collect.Sets;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.module.impl.misc.AutoReconnect;
 import com.mentalfrostbyte.jello.util.game.MinecraftUtil;
+import com.mentalfrostbyte.jello.util.game.world.ExtendedChunkData;
+import com.mentalfrostbyte.jello.util.game.world.ExtendedChunkDataStore;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import com.mojang.authlib.GameProfile;
 import com.mojang.brigadier.CommandDispatcher;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
@@ -287,6 +290,8 @@ import net.minecraft.world.LightType;
 import net.minecraft.world.World;
 import net.minecraft.world.biome.BiomeContainer;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.ChunkSection;
+import net.minecraft.world.chunk.ChunkStatus;
 import net.minecraft.world.chunk.NibbleArray;
 import net.minecraft.world.lighting.WorldLightManager;
 import net.minecraft.world.storage.MapData;
@@ -419,7 +424,7 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler
         this.client.debugRenderer.clear();
         this.client.player.preparePlayerToSpawn();
         int i = packetIn.getPlayerId();
-        boolean legacy18Join = ViaLoadingBase.getInstance().getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
+        boolean legacy18Join = this.netManager.getTargetProtocolVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
 
         if (!legacy18Join) {
             this.world.addPlayer(i, this.client.player);
@@ -913,9 +918,10 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler
         }
 
         playerentity.setPositionAndRotation(d1, d3, d5, f, f1);
+        this.client.player.resetReportedPosition(d1, d3, d5, f, f1);
         this.netManager.sendPacket(new CConfirmTeleportPacket(packetIn.getTeleportId()));
         this.netManager.sendPacket(new CPlayerPacket.PositionRotationPacket(playerentity.getPosX(), playerentity.getPosY(), playerentity.getPosZ(), playerentity.rotationYaw, playerentity.rotationPitch, false));
-        if (ViaLoadingBase.getInstance().getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_8)) {
+        if (this.netManager.getTargetProtocolVersion().olderThanOrEqualTo(ProtocolVersion.v1_8)) {
             this.client.timer.reset();
         }
 
@@ -951,13 +957,19 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler
         int j = packetIn.getChunkZ();
         BiomeContainer biomecontainer = packetIn.func_244296_i() == null ? null : new BiomeContainer(this.field_239163_t_.getRegistry(Registry.BIOME_KEY), packetIn.func_244296_i());
         Chunk chunk = this.world.getChunkProvider().loadChunk(i, j, biomecontainer, packetIn.getReadBuffer(), packetIn.getHeightmapTags(), packetIn.getAvailableSections(), packetIn.isFullChunk());
+        if (chunk != null) {
+            ExtendedChunkData extended = ExtendedChunkDataStore.take(this.netManager.getViaUserConnection(), i, j);
+            if (extended != null) {
+                applyExtendedChunkData(chunk, extended);
+            }
+        }
 
         if (chunk != null && packetIn.isFullChunk()) {
             this.world.addEntitiesToChunk(chunk);
         }
 
-        for (int k = 0; k < 16; ++k) {
-            this.world.markSurroundingsForRerender(i, k, j);
+        for (int k = 0; k < WorldHeightHelper.getSectionCount(); ++k) {
+            this.world.markSurroundingsForRerender(i, WorldHeightHelper.getSectionYForIndex(k), j);
         }
 
         for (CompoundNBT compoundnbt : packetIn.getTileEntityTags()) {
@@ -979,9 +991,11 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler
         clientchunkprovider.unloadChunk(i, j);
         WorldLightManager worldlightmanager = clientchunkprovider.getLightManager();
 
-        for (int k = 0; k < 16; ++k) {
-            this.world.markSurroundingsForRerender(i, k, j);
-            worldlightmanager.updateSectionStatus(SectionPos.of(i, k, j), true);
+        ExtendedChunkDataStore.unload(this.netManager.getViaUserConnection(), i, j);
+        for (int k = 0; k < WorldHeightHelper.getSectionCount(); ++k) {
+            int sectionY = WorldHeightHelper.getSectionYForIndex(k);
+            this.world.markSurroundingsForRerender(i, sectionY, j);
+            worldlightmanager.updateSectionStatus(SectionPos.of(i, sectionY, j), true);
         }
 
         worldlightmanager.enableLightSources(new ChunkPos(i, j), false);
@@ -2834,6 +2848,18 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler
         int j1 = packetIn.getBlockLightResetMask();
         Iterator<byte[]> iterator1 = packetIn.getBlockLightData().iterator();
         this.setLightData(i, j, worldlightmanager, LightType.BLOCK, i1, j1, iterator1, packetIn.func_241784_j_());
+
+        ExtendedChunkData extended = ExtendedChunkDataStore.take(this.netManager.getViaUserConnection(), i, j);
+        if (extended != null) {
+            Chunk chunk = this.world.getChunkProvider().getChunk(i, j, ChunkStatus.FULL, false);
+            if (chunk != null) {
+                extended.applySections(chunk);
+            }
+            extended.applyLight(worldlightmanager);
+            for (int section = 0; section < WorldHeightHelper.getSectionCount(); ++section) {
+                this.world.markSurroundingsForRerender(i, WorldHeightHelper.getSectionYForIndex(section), j);
+            }
+        }
     }
 
     public void handleMerchantOffers(SMerchantOffersPacket packetIn)
@@ -2870,7 +2896,25 @@ public class ClientPlayNetHandler implements IClientPlayNetHandler
         this.client.playerController.acknowledgePlayerDiggingReceived(this.world, packetIn.getPosition(), packetIn.getBlockState(), packetIn.getAction(), packetIn.wasSuccessful());
     }
 
-    private void setLightData(int chunkX, int chunkZ, WorldLightManager lightManager, LightType type, int p_217284_5_, int p_217284_6_, Iterator<byte[]> p_217284_7_, boolean p_217284_8_)
+    private void applyExtendedChunkData(Chunk chunk, ExtendedChunkData extended)
+    {
+        ClientChunkProvider provider = this.world.getChunkProvider();
+        WorldLightManager lightManager = provider.getLightManager();
+        extended.applySections(chunk);
+        extended.applyLight(lightManager);
+
+        ChunkPos pos = chunk.getPos();
+        for (int section = 0; section < WorldHeightHelper.getSectionCount(); ++section)
+        {
+            int sectionY = WorldHeightHelper.getSectionYForIndex(section);
+            lightManager.updateSectionStatus(SectionPos.of(pos.x, sectionY, pos.z),
+                    ChunkSection.isEmpty(chunk.getSections()[section]));
+            this.world.markSurroundingsForRerender(pos.x, sectionY, pos.z);
+        }
+    }
+
+    private void setLightData(int chunkX, int chunkZ, WorldLightManager lightManager, LightType type,
+                              int p_217284_5_, int p_217284_6_, Iterator<byte[]> p_217284_7_, boolean p_217284_8_)
     {
         for (int i = 0; i < 18; ++i)
         {

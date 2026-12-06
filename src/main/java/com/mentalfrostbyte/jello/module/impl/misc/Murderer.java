@@ -34,6 +34,7 @@ public class Murderer extends Module {
     private Texture murdererSkinHead;
     private boolean initialisedTexture = true;
     private boolean foundMurderer;
+    private volatile String requestedSkinUUID;
 
     public Murderer() {
         super(ModuleCategory.MISC, "Murderer", "Detects murderer in murder mystery minigame on hypixel");
@@ -43,32 +44,61 @@ public class Murderer extends Module {
 
     @EventTarget
     public void onReceive(EventReceivePacket event) {
-        if (event.packet instanceof SEntityEquipmentPacket entityEquipmentPacket) {
-            for (Pair<EquipmentSlotType, ItemStack> pair : entityEquipmentPacket.func_241790_c_()) {
-                if (pair.getSecond() != null
-                        && pair.getSecond().getItem() instanceof SwordItem
-                        && mc.world.getEntityByID(entityEquipmentPacket.getEntityID()) instanceof PlayerEntity) {
-                    Entity entity = mc.world.getEntityByID(entityEquipmentPacket.getEntityID());
+        if (!this.isEnabled()) {
+            return;
+        }
 
-                    if (!this.murdererSkinName.equalsIgnoreCase(entity.getName().getString())) {
-                        if (this.getBooleanValueFromSettingName("Chat Message")) {
+        if (event.packet instanceof SEntityEquipmentPacket equipmentPacket) {
+            mc.execute(() -> handleEquipment(equipmentPacket));
+        } else if (event.packet instanceof SRespawnPacket) {
+            mc.execute(this::clearDetection);
+        }
+    }
 
-                        }
+    private void handleEquipment(SEntityEquipmentPacket packet) {
+        if (!this.isEnabled() || mc.world == null) {
+            return;
+        }
 
-                        this.murdererSkinName = entity.getName().getUnformattedComponentText();
-                        new Thread(() -> loadMurdererSkinHead(entity.getUniqueID().toString().replaceAll("-", ""))).start();
-                        this.initialisedTexture = true;
-                        this.foundMurderer = true;
-                    }
+        Entity entity = mc.world.getEntityByID(packet.getEntityID());
+        if (!(entity instanceof PlayerEntity)) {
+            return;
+        }
 
-                    this.murdererSkinName = entity.getName().getUnformattedComponentText();
-                }
+        for (Pair<EquipmentSlotType, ItemStack> pair : packet.func_241790_c_()) {
+            if (pair.getSecond() == null || !(pair.getSecond().getItem() instanceof SwordItem)) {
+                continue;
             }
-        }
 
-        if (event.packet instanceof SRespawnPacket) {
-            this.foundMurderer = false;
+            String name = entity.getName().getUnformattedComponentText();
+            this.murdererSkinName = name;
+            this.foundMurderer = true;
+            String uuid = entity.getUniqueID().toString().replace("-", "");
+            if (!uuid.equals(this.requestedSkinUUID)) {
+                this.requestedSkinUUID = uuid;
+                if (this.murdererSkinHead != null) {
+                    this.murdererSkinHead.release();
+                    this.murdererSkinHead = null;
+                }
+                this.initialisedTexture = true;
+                loadMurdererSkinHead(uuid);
+            }
+            return;
         }
+    }
+
+    private void clearDetection() {
+        this.foundMurderer = false;
+        this.requestedSkinUUID = null;
+        if (this.murdererSkinHead != null) {
+            this.murdererSkinHead.release();
+            this.murdererSkinHead = null;
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        this.clearDetection();
     }
 
     @EventTarget
@@ -96,33 +126,53 @@ public class Murderer extends Module {
     }
 
     public void loadMurdererSkinHead(String playerUUID) {
-        if (this.murdererSkinHead != null && playerUUID.equals(this.murdererSkinName)) {
+        if (playerUUID == null || playerUUID.isEmpty()) {
             return;
         }
 
-        String skinUrl = "https://crafatar.com/avatars/" + playerUUID + "?size=48";
-
-        try {
-            HttpURLConnection connection = (HttpURLConnection) new URL(skinUrl).openConnection();
-            connection.setRequestProperty("User-Agent", "Mozilla/5.0");
-            connection.setDoInput(true);
-            connection.connect();
-
-            BufferedImage bufferedImage = ImageIO.read(connection.getInputStream());
-
-            if (bufferedImage != null) {
-                InputStream inputStream = new ByteArrayInputStream(convertBufferedImageToBytes(bufferedImage));
-
-                if (GL11.glGetError() == GL11.GL_NO_ERROR) {
-                    this.murdererSkinHead = TextureLoader.getTexture("PNG", inputStream, GL11.GL_NEAREST);
-                } else {
-                    throw new IllegalStateException("No OpenGL context is current.");
+        Thread worker = new Thread(() -> {
+            byte[] imageBytes = null;
+            HttpURLConnection connection = null;
+            try {
+                URL url = new URL("https://crafatar.com/avatars/" + playerUUID + "?size=48");
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setRequestProperty("User-Agent", "Mozilla/5.0");
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(5000);
+                connection.setDoInput(true);
+                try (InputStream input = connection.getInputStream()) {
+                    BufferedImage image = ImageIO.read(input);
+                    if (image != null) {
+                        imageBytes = convertBufferedImageToBytes(image);
+                    }
+                }
+            } catch (Exception ignored) {
+                // Skin lookup is optional; keep the in-game detection usable when the service is unavailable.
+            } finally {
+                if (connection != null) {
+                    connection.disconnect();
                 }
             }
-        } catch (Exception e) {
-            this.murdererSkinHead = null;
-            e.printStackTrace();
-        }
+
+            final byte[] downloaded = imageBytes;
+            mc.execute(() -> {
+                if (!this.isEnabled() || !playerUUID.equals(this.requestedSkinUUID) || !this.foundMurderer || downloaded == null) {
+                    return;
+                }
+                try (InputStream input = new ByteArrayInputStream(downloaded)) {
+                    Texture texture = TextureLoader.getTexture("PNG", input, GL11.GL_NEAREST);
+                    if (this.murdererSkinHead != null) {
+                        this.murdererSkinHead.release();
+                    }
+                    this.murdererSkinHead = texture;
+                    this.initialisedTexture = true;
+                } catch (Exception ignored) {
+                    this.murdererSkinHead = null;
+                }
+            });
+        }, "Murderer-Skin-Download");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     private byte[] convertBufferedImageToBytes(BufferedImage image) {

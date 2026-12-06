@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.IRenderTypeBuffer;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import net.optifine.Config;
 import net.optifine.shaders.Shaders;
 

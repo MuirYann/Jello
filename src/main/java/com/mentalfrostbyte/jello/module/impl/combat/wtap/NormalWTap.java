@@ -1,22 +1,25 @@
 package com.mentalfrostbyte.jello.module.impl.combat.wtap;
 
-import com.mentalfrostbyte.jello.event.impl.game.EventRayTraceResult;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import net.minecraft.network.play.client.CEntityActionPacket;
-import team.sdhq.eventBus.annotations.EventTarget;
-import team.sdhq.eventBus.annotations.priority.HigherPriority;
 
+/** LB ModuleSuperKnockback.Packet (7be2a92), called only for an actual attack. */
 public class NormalWTap extends Module {
-   public NormalWTap() {
-      super(ModuleCategory.COMBAT, "Normal", "Increase the knockback you give to players");
-   }
+    public NormalWTap() {
+        super(ModuleCategory.COMBAT, "Normal", "LB packet sprint reset on attack");
+    }
 
-   @EventTarget
-   @HigherPriority
-   public void onRayTraceResult(EventRayTraceResult event) {
-      if (this.isEnabled() && event.isHovering()) {
-         mc.getConnection().sendPacket(new CEntityActionPacket(mc.player, CEntityActionPacket.Action.START_SPRINTING));
-      }
-   }
+    public void tap() {
+        if (mc.player.isSprinting() || mc.player.serverSprintState) send(CEntityActionPacket.Action.STOP_SPRINTING);
+        send(CEntityActionPacket.Action.START_SPRINTING);
+        send(CEntityActionPacket.Action.STOP_SPRINTING);
+        send(CEntityActionPacket.Action.START_SPRINTING);
+        mc.player.setSprinting(true);
+        mc.player.serverSprintState = true;
+    }
+
+    private void send(CEntityActionPacket.Action action) {
+        mc.getConnection().sendPacket(new CEntityActionPacket(mc.player, action));
+    }
 }

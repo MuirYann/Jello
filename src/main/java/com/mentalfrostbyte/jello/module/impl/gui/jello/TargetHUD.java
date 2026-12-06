@@ -1,18 +1,34 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello;
 
+import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.combat.AutoAnchor;
+import com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal;
 import com.mentalfrostbyte.jello.module.impl.combat.AutoTrap;
+import com.mentalfrostbyte.jello.module.impl.combat.AutoWeb;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
+import com.mentalfrostbyte.jello.module.impl.combat.killaura.TimedEntity;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.NormalJelloRenderer;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.SimpleJelloRenderer;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudStyle;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudLayout;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModel;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModel.Card;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModel.Target;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
+import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 import com.mentalfrostbyte.jello.util.client.render.HudPositions;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -26,533 +42,607 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.EntityRayTraceResult;
 import org.lwjgl.glfw.GLFW;
-import org.lwjgl.opengl.GL11;
+import org.newdawn.slick.TrueTypeFont;
 import team.sdhq.eventBus.annotations.EventTarget;
+import team.sdhq.eventBus.annotations.priority.HighestPriority;
 
-import java.awt.Color;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
-
-
-
-
-
+import java.util.Set;
+import java.util.UUID;
 
 public class TargetHUD extends Module {
-    private static final int CARD_W = 210;
-    private static final int CARD_H = 62;
-    private static final int AVATAR = 40;
+    private static final int CARD_W = TargetHudModel.CARD_WIDTH;
+    private static final int CARD_H = TargetHudModel.CARD_HEIGHT;
+    private static final int PROGRESS_H = TargetHudModel.PROGRESS_HEIGHT;
+    private static final int MAX_TARGETS = TargetHudModel.MAX_TARGETS;
+    private static final int TEXT_X = 48;
+    private static final double MAX_DISTANCE_SQ = 32.0D * 32.0D;
 
+    // Slots, health and animation state belong to each entity, not the primary target.
+    private final TargetHudModel<LivingEntity> model = new TargetHudModel<>();
     private final List<BurstParticle> particles = new ArrayList<>();
     private final Random random = new Random();
-
-    private LivingEntity target;
-    private LivingEntity lastTarget;
-    private long lastTargetTime;
-    private int lastTargetId = -1;
-    private float lastHealthSeen = -1.0F;
-
-    private float presence;
-    private float intro;
-    private float switchAnim = 1.0F;
-    private float shake;
-    private float healthRatio = 1.0F;
-    private float smoothRatio = 1.0F;
-    private long lastFrame;
-
+    private TargetHudLayout grid;
+    private TargetHudStyle frameStyle = TargetHudStyle.NORMAL;
+    private boolean followValid;
+    private int followX;
+    private int followY;
     private int panelX;
     private int panelY;
-    private float cardX;
-    private float cardY;
-    private float renderScale = 1.0F;
-    private boolean hasLayout;
-
-    private int cardExtra;
-
-    private float followScreenX;
-    private float followScreenY;
-    private boolean followValid;
-
+    private boolean framePrepared;
+    private boolean blurPrepared;
     private boolean wasMouseDown;
     private boolean dragging;
     private float dragOffsetX;
     private float dragOffsetY;
 
     public TargetHUD() {
-        super(ModuleCategory.GUI, "TargetHUD", "Notification-style target card with avatar and health");
-        this.registerSetting(new NumberSetting("Range", "Target search range", 12.0F, 3.0F, 32.0F, 0.5F));
-        this.registerSetting(new BooleanSetting("Blur", "Blur the world behind the card", true));
-        this.registerSetting(new BooleanSetting("Keep Last", "Keep showing the last target briefly", true));
-        this.registerSetting(new BooleanSetting("FollowTarget", "Pin the card to the current target on screen", true));
-        this.registerSetting(new NumberSetting("Scale", "TargetHUD scale", 1.0F, 0.75F, 1.6F, 0.05F));
-        this.registerSetting(new BooleanSetting("Players Only", "Ignore mobs when picking the nearest target", true));
+        super(ModuleCategory.GUI, "TargetHUD", "Normal and Simple Jello target cards with health and combat progress");
+        // Missing Mode belongs to the original notification card; explicit Simple Jello is retained.
+        // ModeSetting also normalizes an old unsupported Nomal value to the Normal default.
+        this.registerSetting(new ModeSetting("Mode", "Target HUD design", 0, "Normal", "Simple Jello"));
+        this.registerSetting(new BooleanSetting("Multi Show", "Show up to six targets in a fixed 2D grid", false));
+        this.registerSetting(new NumberSetting<>("Range", "Crosshair and nearby target search range", 12.0F, 3.0F, 32.0F, 0.5F));
+        this.registerSetting(new BooleanSetting("Blur", "Use Jello Blur behind each card", true));
+        this.registerSetting(new BooleanSetting("Keep Last", "Keep showing lost targets briefly", true));
+        this.registerSetting(new NumberSetting<>("Scale", "TargetHUD scale", 1.0F, 0.75F, 1.6F, 0.05F));
+        this.registerSetting(new BooleanSetting("Players Only", "Ignore mobs when picking nearby targets", true));
         this.registerSetting(new BooleanSetting("Crystal Priority", "Prefer the crystal / trap / web target over KillAura", true));
+        this.registerSetting(new BooleanSetting("FollowTarget", "Pin the Normal single-target card to its target", true));
         this.setAvailableOnClassic(false);
     }
 
+    @Override
+    public void onDisable() {
+        this.finishDragging();
+        this.resetCards();
+    }
+
     @EventTarget
+    public void onWorldLoad(EventLoadWorld event) {
+        this.finishDragging();
+        this.resetCards();
+    }
+
+    @EventTarget
+    @HighestPriority
     public void onRender3D(EventRender3D event) {
+        this.framePrepared = false;
+        this.blurPrepared = false;
         if (!this.shouldRender()) {
+            this.finishDragging();
             return;
         }
 
-        this.updateFollowPosition();
-        if (this.getBooleanValueFromSettingName("Blur")) {
-            this.layout();
-            if (this.hasLayout && this.presence > 0.02F) {
-                BlurEngine.drawBlur((int) this.cardX, (int) this.cardY, this.scaledWidth(), this.scaledHeight());
+        // Project FollowTarget only while the world matrices are still active.
+        this.prepareFrame(true);
+        this.framePrepared = true;
+        this.blurPrepared = this.getBooleanValueFromSettingName("Blur")
+                && Client.getInstance().guiManager.getHqIngameBlur();
+        if (this.blurPrepared) {
+            for (Card<LivingEntity> card : this.model.cards()) {
+                if (card.presence() > 0.02F) {
+                    BlurEngine.drawBlur((int) Math.floor(this.cardX(card)), (int) Math.floor(this.cardY(card)),
+                            (int) Math.ceil(this.frameStyle.width() * this.grid.scale()) + 1,
+                            (int) Math.ceil((this.frameStyle.height() + card.extra()) * this.grid.scale()) + 1);
+                }
             }
         }
     }
 
     @EventTarget
+    @HighestPriority
     public void onRender2D(EventRender2DOffset event) {
+        boolean prepared = this.framePrepared;
+        boolean useBlur = this.blurPrepared;
+        this.framePrepared = false;
+        this.blurPrepared = false;
         if (!this.shouldRender()) {
+            this.finishDragging();
             return;
         }
-
-        this.updateState();
-        this.layout();
-        LivingEntity shown = this.shownTarget();
-        if (!this.hasLayout || this.presence < 0.02F || shown == null) {
-            return;
+        if (!prepared) {
+            // Do not sample a stale scene when the corresponding 3D event was skipped.
+            this.prepareFrame(false);
         }
 
-        boolean blur = this.getBooleanValueFromSettingName("Blur") && BlurEngine.frameBuff != null;
-        if (blur) {
-            RenderUtil.drawSampledBlur((int) this.cardX, (int) this.cardY,
-                    this.scaledWidth(), this.scaledHeight());
+        Minecraft mc = Minecraft.getInstance();
+        try (UiDrawContext context = UiDrawContext.begin(mc.getMainWindow().getFramebufferWidth(),
+                mc.getMainWindow().getFramebufferHeight(), GuiManager.getRenderScaleFactor())) {
+            prepareOverlay();
+            for (Card<LivingEntity> card : this.model.cards()) {
+                if (card.presence() <= 0.02F) {
+                    continue;
+                }
+                try (UiDrawContext.Scope ignored = context.push()) {
+                    context.translate(this.cardX(card), this.cardY(card));
+                    context.scale(this.grid.scale(), this.grid.scale());
+                    // All layers, including the sampled blur, inherit presence exactly once.
+                    context.multiplyOpacity(card.presence());
+                    this.drawCard(card, useBlur && BlurEngine.frameBuff != null);
+                }
+            }
+            this.drawParticles();
+            this.drawMoveHint();
         }
-
-        GL11.glPushMatrix();
-        GL11.glTranslatef(this.cardX, this.cardY, 0.0F);
-        GL11.glScalef(this.renderScale, this.renderScale, 1.0F);
-        this.drawCard(blur, shown);
-        GL11.glPopMatrix();
-        this.drawParticles();
-        this.drawMoveHint();
-    }
-
-    private LivingEntity shownTarget() {
-        return this.target != null ? this.target : this.lastTarget;
     }
 
     private boolean shouldRender() {
         Minecraft mc = Minecraft.getInstance();
-        return this.isEnabled() && mc.player != null && mc.world != null && !mc.gameSettings.hideGUI;
+        if (mc.player == null || mc.world == null) {
+            this.resetCards();
+            return false;
+        }
+        return this.isEnabled() && !mc.gameSettings.hideGUI
+                && GuiManager.getHudWidth() > 0 && GuiManager.getHudHeight() > 0;
     }
 
-    private void updateState() {
+    private void prepareFrame(boolean projectFollow) {
         Minecraft mc = Minecraft.getInstance();
-        long now = System.currentTimeMillis();
-        float delta = this.lastFrame == 0L ? 0.016F : Math.min(0.1F, (now - this.lastFrame) / 1000.0F);
-        this.lastFrame = now;
-
-        LivingEntity found = this.resolveTarget();
-        if (found != null) {
-            if (this.target != found) {
-                this.switchAnim = 0.0F;
-                this.lastHealthSeen = found.getHealth();
-            }
-            this.target = found;
-            this.lastTarget = found;
-            this.lastTargetTime = now;
-        } else if (this.target != null && (!this.target.isAlive() || this.target.getDistance(mc.player) > 32.0F)) {
-            this.target = null;
-        }
-
-        if (this.target == null && this.getBooleanValueFromSettingName("Keep Last")
-                && this.lastTarget != null && this.lastTarget.isAlive()
-                && now - this.lastTargetTime < 1500L) {
-            this.target = this.lastTarget;
-        }
-
-
-
-
-        if (this.target == null && this.getBooleanValueFromSettingName("FollowTarget")
-                && this.lastTarget != null && this.lastTarget.isAlive()
-                && this.lastTarget != mc.player && this.lastTarget.getDistance(mc.player) <= 64.0F) {
-            this.target = this.lastTarget;
-        }
-
-        if (this.target != null) {
-            float health = this.target.getHealth();
-            if (this.lastHealthSeen >= 0.0F && health < this.lastHealthSeen - 0.1F) {
-                this.shake = 5.0F;
-                this.spawnBurst();
-            }
-            this.lastHealthSeen = health;
-            this.healthRatio = Math.max(0.0F, Math.min(1.0F, health / Math.max(1.0F, this.target.getMaxHealth())));
-        } else {
-            this.lastHealthSeen = -1.0F;
-        }
-
-        this.presence += ((this.target != null ? 1.0F : 0.0F) - this.presence) * Math.min(1.0F, delta * 4.5F);
-        if (this.presence < 0.01F) {
-            this.presence = 0.0F;
-        }
-
-        this.intro += (1.0F - this.intro) * Math.min(1.0F, delta * 5.0F);
-        this.switchAnim = Math.min(1.0F, this.switchAnim + delta * 2.8F);
-        this.shake *= Math.max(0.0F, 1.0F - delta * 6.0F);
-        this.smoothRatio += (this.healthRatio - this.smoothRatio) * Math.min(1.0F, delta * 6.5F);
-
-        this.updateParticles(delta);
-        this.updateDragging(mc);
-    }
-
-    private void updateFollowPosition() {
+        this.frameStyle = TargetHudStyle.fromSetting(this.getStringSettingValueByName("Mode"));
         this.followValid = false;
-        LivingEntity shown = this.shownTarget();
-        if (shown == null) {
-            return;
+        boolean multi = this.getBooleanValueFromSettingName("Multi Show");
+        List<LivingEntity> found = this.resolveTargets(mc, multi);
+        // Wait for retained real targets to finish fading before introducing a chat preview.
+        if (found.isEmpty() && mc.currentScreen instanceof ChatScreen
+                && this.model.cards().stream().noneMatch(card -> card.entity() != mc.player)) {
+            found.add(mc.player);
         }
 
-        Minecraft mc = Minecraft.getInstance();
-        float partialTicks = mc.timer.renderPartialTicks;
-        double targetX = shown.lastTickPosX + (shown.getPosX() - shown.lastTickPosX) * (double) partialTicks;
-        double targetY = shown.lastTickPosY + (shown.getPosY() - shown.lastTickPosY) * (double) partialTicks;
-        double targetZ = shown.lastTickPosZ + (shown.getPosZ() - shown.lastTickPosZ) * (double) partialTicks;
-        double cameraX = mc.gameRenderer.getActiveRenderInfo().getPos().getX();
-        double cameraY = mc.gameRenderer.getActiveRenderInfo().getPos().getY();
-        double cameraZ = mc.gameRenderer.getActiveRenderInfo().getPos().getZ();
+        List<Target<LivingEntity>> snapshots = new ArrayList<>();
+        Set<UUID> active = new HashSet<>();
+        for (LivingEntity entity : found) {
+            if (active.add(entity.getUniqueID())) {
+                snapshots.add(this.snapshot(entity, true, mc));
+            }
+        }
+        for (Card<LivingEntity> card : this.model.cards()) {
+            LivingEntity entity = card.entity();
+            if (!active.contains(card.id()) && entity != mc.player && this.presentInWorld(entity, mc)) {
+                snapshots.add(this.snapshot(entity, false, mc));
+            }
+        }
+        float delta = this.model.update(snapshots, multi, this.getBooleanValueFromSettingName("Keep Last"),
+                System.nanoTime());
+        this.updateParticles(delta);
+        this.layout(multi);
+        if (projectFollow) {
+            this.updateFollowPosition(mc, multi);
+        }
+        this.updateDragging(mc);
+        for (Card<LivingEntity> card : this.model.cards()) {
+            if (card.damaged()) {
+                this.spawnBurst(card);
+            }
+        }
+    }
 
-        double[] screen = RenderUtil.worldToScreen(
-                targetX - cameraX,
-                targetY + (double) shown.getHeight() + 0.35D - cameraY,
-                targetZ - cameraZ
-        );
-        if (screen == null || screen[2] <= 0.0D || screen[2] >= 1.0D) {
+    private Target<LivingEntity> snapshot(LivingEntity entity, boolean active, Minecraft mc) {
+        boolean preview = entity == mc.player;
+        return new Target<>(entity.getUniqueID(), entity, entity.getHealth(), entity.getMaxHealth(),
+                this.progressHeight(entity), active,
+                !preview && entity.isAlive() && mc.player.getDistanceSq(entity) <= MAX_DISTANCE_SQ, preview);
+    }
+
+    private void layout(boolean multi) {
+        int highestSlot = 0;
+        int singleExtra = 0;
+        for (Card<LivingEntity> card : this.model.cards()) {
+            highestSlot = Math.max(highestSlot, card.slot());
+            singleExtra = Math.max(singleExtra, card.extra());
+        }
+        this.grid = TargetHudLayout.calculate(GuiManager.getHudWidth(), GuiManager.getHudHeight(),
+                this.getNumberValueBySettingName("Scale"), multi, highestSlot, singleExtra, this.frameStyle);
+        float[] saved = HudPositions.get("TargetHUD", 50.0F, 78.0F);
+        this.panelX = this.grid.clampX(saved[0]);
+        this.panelY = this.grid.clampY(saved[1]);
+    }
+
+    private void updateFollowPosition(Minecraft mc, boolean multi) {
+        if (this.frameStyle != TargetHudStyle.NORMAL || multi
+                || !this.getBooleanValueFromSettingName("FollowTarget")
+                || mc.currentScreen instanceof ChatScreen || this.model.cards().isEmpty()) {
             return;
         }
-
-        this.followScreenX = (float) screen[0];
-        this.followScreenY = (float) screen[1];
+        LivingEntity shown = this.model.cards().iterator().next().entity();
+        if (shown == mc.player) {
+            return;
+        }
+        float partial = mc.getRenderPartialTicks();
+        double x = shown.lastTickPosX + (shown.getPosX() - shown.lastTickPosX) * partial;
+        double y = shown.lastTickPosY + (shown.getPosY() - shown.lastTickPosY) * partial;
+        double z = shown.lastTickPosZ + (shown.getPosZ() - shown.lastTickPosZ) * partial;
+        net.minecraft.util.math.vector.Vector3d camera = mc.gameRenderer.getActiveRenderInfo().getPos();
+        // worldToScreen already returns GuiManager HUD coordinates, including DPI scaling.
+        double[] screen = RenderUtil.worldToScreen(x - camera.x,
+                y + shown.getHeight() + 0.35D - camera.y, z - camera.z);
+        if (screen == null || !Double.isFinite(screen[0]) || !Double.isFinite(screen[1])
+                || screen[2] <= 0.0D || screen[2] >= 1.0D) {
+            return;
+        }
+        this.followX = this.grid.followX((float) screen[0]);
+        this.followY = this.grid.followY((float) screen[1]);
         this.followValid = true;
     }
 
-    private void layout() {
-        float[] saved = HudPositions.get("TargetHUD", 50.0F, 78.0F);
-        this.panelX = (int) saved[0];
-        this.panelY = (int) saved[1];
-        this.renderScale = Math.max(0.75F, Math.min(1.6F, this.getNumberValueBySettingName("Scale")));
-        this.cardExtra = this.progressHeight(this.shownTarget());
-
-        boolean follow = this.getBooleanValueFromSettingName("FollowTarget")
-                && this.followValid
-                && this.shownTarget() != null
-                && !(Minecraft.getInstance().currentScreen instanceof ChatScreen);
-        if (follow) {
-            int screenW = Minecraft.getInstance().getMainWindow().getWidth();
-            int screenH = Minecraft.getInstance().getMainWindow().getHeight();
-            int width = this.scaledWidth();
-            int height = this.scaledHeight();
-            this.cardX = Math.max(4.0F, Math.min((float) (screenW - width - 4),
-                    this.followScreenX - (float) width / 2.0F));
-            this.cardY = Math.max(4.0F, Math.min((float) (screenH - height - 4),
-                    this.followScreenY - (float) height - 8.0F));
-            this.hasLayout = true;
-            return;
+    private float cardX(Card<LivingEntity> card) {
+        float x = this.followValid ? this.followX : this.grid.x(card.slot(), this.panelX);
+        if (this.frameStyle == TargetHudStyle.NORMAL && !this.followValid) {
+            x += (float) Math.sin(System.nanoTime() / 4_000_000.0D) * card.shake() * this.grid.scale();
         }
-
-        float shakeX = this.shake > 0.0F ? (float) Math.sin(System.nanoTime() / 4_000_000.0D) * this.shake : 0.0F;
-
-
-        float slide = (1.0F - this.switchAnim) * ((float) (CARD_H + this.cardExtra) * this.renderScale + 8.0F);
-        this.cardX = this.panelX + shakeX;
-
-
-        this.cardY = Math.max(0.0F, this.panelY - slide);
-        this.hasLayout = true;
+        return Math.max(0.0F, Math.min(GuiManager.getHudWidth() - this.frameStyle.width() * this.grid.scale(), x));
     }
 
-    private int scaledWidth() {
-        return Math.round((float) CARD_W * this.renderScale);
+    private float cardY(Card<LivingEntity> card) {
+        if (this.followValid) {
+            return this.followY;
+        }
+        float y = this.grid.y(card.slot(), this.panelY);
+        if (this.frameStyle == TargetHudStyle.NORMAL && !this.getBooleanValueFromSettingName("Multi Show")) {
+            y -= (1.0F - card.switchIntro())
+                    * ((this.frameStyle.height() + card.extra()) * this.grid.scale() + 8.0F);
+        }
+        return Math.max(0.0F, y);
     }
 
-    private int scaledHeight() {
-        return Math.round((float) (CARD_H + this.cardExtra) * this.renderScale);
+    private void drawCard(Card<LivingEntity> card, boolean useBlur) {
+        if (this.frameStyle == TargetHudStyle.NORMAL) {
+            NormalJelloRenderer.drawPanel(card.extra(), useBlur);
+        } else {
+            SimpleJelloRenderer.drawPanel(card.smoothRatio(), card.extra(), useBlur);
+        }
+        // The context supplies presence and scale once; foreground remains dry and readable.
+        HudWetness.draw(0.0F, 0.0F, this.frameStyle.width(), this.frameStyle.height() + card.extra(),
+                this.frameStyle.radius(), card.id().hashCode(), 1.0F);
+        prepareOverlay();
+        this.drawAvatar(card.entity());
+        if (this.frameStyle == TargetHudStyle.NORMAL) {
+            this.drawNormalContents(card);
+        } else {
+            this.drawSimpleContents(card);
+        }
+        this.drawCombatProgress(card.entity(), card.extra());
     }
 
-    private void drawCard(boolean blur, LivingEntity shown) {
-        int alpha = (int) (255.0F * Math.max(0.0F, Math.min(1.0F, this.presence)));
-        int x = 0;
-        int y = 0;
-        int height = CARD_H + this.cardExtra;
+    private void drawSimpleContents(Card<LivingEntity> card) {
+        LivingEntity shown = card.entity();
+        float intro = 1.0F - (float) Math.pow(1.0F - card.intro(), 3.0D);
+        float slide = (1.0F - intro) * 7.0F;
+        float textAlpha = 0.35F + 0.65F * intro;
+        String name = this.displayName(shown);
+        float textWidth = CARD_W - TEXT_X - slide - 6.0F;
+        RenderUtil.drawString(ResourceRegistry.JelloLightFont14, TEXT_X + slide, 8.0F,
+                fitText(ResourceRegistry.JelloLightFont14, name, textWidth),
+                RenderUtil2.applyAlpha(0xFFF7F9FC, textAlpha));
+        float damage = this.crystalDamage(shown);
+        String health = damage > 0.0F
+                ? String.format(Locale.ROOT, "%.1f HP  %.1f DMG", card.health(), damage)
+                : String.format(Locale.ROOT, "Health %.1f / %.1f", card.health(), card.maxHealth());
+        RenderUtil.drawString(ResourceRegistry.JelloLightFont12, TEXT_X + slide, 26.0F,
+                fitText(ResourceRegistry.JelloLightFont12, health, textWidth),
+                RenderUtil2.applyAlpha(0xFFF7F9FC, textAlpha));
+    }
 
-        int card = RenderUtil2.applyAlpha(0xF214141F, (float) alpha / 255.0F * (blur ? 0.52F : 0.93F));
-        RenderUtil.drawRect2((float) x, (float) y, (float) CARD_W, (float) height, card);
-        int border = new Color(1.0F, 1.0F, 1.0F, (float) alpha / 255.0F * 0.075F).getRGB();
-        RenderUtil.drawRect2((float) x, (float) y, (float) CARD_W, 1.0F, border);
-        RenderUtil.drawRect2((float) x, (float) (y + height - 1), (float) CARD_W, 1.0F, border);
+    private void drawNormalContents(Card<LivingEntity> card) {
+        LivingEntity shown = card.entity();
+        int textX = TargetHudStyle.NORMAL.textX();
+        float textWidth = TargetHudStyle.NORMAL.width() - 64.0F;
+        RenderUtil.drawString(ResourceRegistry.JelloLightFont20, textX, 9.0F,
+                fitText(ResourceRegistry.JelloLightFont20, this.displayName(shown), textWidth), 0xFFFFFFFF);
+        float damage = this.crystalDamage(shown);
+        String health = damage > 0.0F
+                ? String.format(Locale.ROOT, "%.1f HP   %.1f DMG", card.health(), damage)
+                : String.format(Locale.ROOT, "%.1f / %.1f HP", card.health(), card.maxHealth());
+        RenderUtil.drawString(ResourceRegistry.JelloLightFont12, textX, 33.0F,
+                fitText(ResourceRegistry.JelloLightFont12, health, textWidth), 0x99FFFFFF);
+        NormalJelloRenderer.drawHealth(card.smoothRatio());
+    }
 
-        int avatarX = x + 8;
-        int avatarY = y + 11;
-        boolean face = false;
-        if (shown instanceof AbstractClientPlayerEntity && shown.isAlive()) {
+    private String displayName(LivingEntity entity) {
+        return entity.getName().getString().replaceAll("(?i)\u00a7[0-9a-fk-or]", "");
+    }
+
+    private static String fitText(TrueTypeFont font, String text, float width) {
+        if (font.getWidth(text) <= width) {
+            return text;
+        }
+        String ellipsis = "\u2026";
+        while (!text.isEmpty() && font.getWidth(text + ellipsis) > width) {
+            text = text.substring(0, text.offsetByCodePoints(text.length(), -1));
+        }
+        return font.getWidth(ellipsis) <= width ? text + ellipsis : "";
+    }
+
+    private void drawAvatar(LivingEntity shown) {
+        if (this.frameStyle == TargetHudStyle.SIMPLE_JELLO) {
+            SimpleJelloRenderer.drawAvatar(() -> this.drawAvatarContents(shown));
+        } else {
+            this.drawAvatarContents(shown);
+        }
+    }
+
+    private void drawAvatarContents(LivingEntity shown) {
+        int x = this.frameStyle.avatarX();
+        int y = this.frameStyle.avatarY();
+        int size = this.frameStyle.avatarSize();
+        if (shown instanceof AbstractClientPlayerEntity) {
             try {
-                RenderSystem.enableBlend();
-                RenderSystem.defaultBlendFunc();
-                RenderSystem.color4f(1.0F, 1.0F, 1.0F, (float) alpha / 255.0F);
+                // Native Minecraft blits do not apply UiDrawContext opacity themselves.
+                RenderSystem.color4f(1.0F, 1.0F, 1.0F, UiDrawContext.applyOpacity(1.0F));
                 Minecraft.getInstance().getTextureManager().bindTexture(((AbstractClientPlayerEntity) shown).getLocationSkin());
-                AbstractGui.blit(new MatrixStack(), avatarX, avatarY, AVATAR, AVATAR, 8.0F, 8.0F, 8, 8, 64, 64);
-                RenderSystem.disableBlend();
-                face = true;
+                MatrixStack matrices = new MatrixStack();
+                AbstractGui.blit(matrices, x, y, size, size, 8.0F, 8.0F, 8, 8, 64, 64);
+                if (this.frameStyle == TargetHudStyle.SIMPLE_JELLO) {
+                    AbstractGui.blit(matrices, x, y, size, size, 40.0F, 8.0F, 8, 8, 64, 64);
+                }
+                prepareOverlay();
+                return;
             } catch (Exception ignored) {
-                face = false;
+                // Nonstandard NPC skins still receive the readable initial fallback.
+                prepareOverlay();
             }
         }
-
-        if (!face) {
-            RenderUtil.drawRect2((float) avatarX, (float) avatarY, (float) AVATAR, (float) AVATAR,
-                    RenderUtil2.applyAlpha(0xFF2B4BFF, (float) alpha / 255.0F));
-            String initial = shown.getName().getString().isEmpty()
-                    ? "?" : shown.getName().getString().substring(0, 1).toUpperCase();
-            RenderUtil.drawString(ResourceRegistry.JelloMediumFont20, (float) (avatarX + 13), (float) (avatarY + 9),
-                    initial, RenderUtil2.applyAlpha(0xFFFFFFFF, (float) alpha / 255.0F));
-        }
-
-        String name = shown.getName().getString();
-        name = name.replaceAll("(?i)\u00a7[0-9a-fk-or]", "");
-        int textColor = new Color(1.0F, 1.0F, 1.0F, (float) alpha / 255.0F).getRGB();
-        while (name.length() > 1 && ResourceRegistry.JelloLightFont20.getWidth(name) > CARD_W - 64) {
-            name = name.substring(0, name.length() - 1);
-        }
-        RenderUtil.drawString(ResourceRegistry.JelloLightFont20, (float) (x + 56), (float) (y + 9), name, textColor);
-
-        float hp = shown.getHealth();
-        float maxHp = Math.max(1.0F, shown.getMaxHealth());
-        float crystalDamage = this.crystalDamage(shown);
-        String health = crystalDamage > 0.0F
-                ? String.format("%.1f", hp) + " HP   " + String.format("%.1f", crystalDamage) + " DMG"
-                : String.format("%.1f", hp) + " / " + String.format("%.1f", maxHp) + " HP";
-        int desc = new Color(1.0F, 1.0F, 1.0F, (float) alpha / 255.0F * 0.60F).getRGB();
-        RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) (x + 56), (float) (y + 33), health, desc);
-
-        int barX = x + 56;
-        int barY = y + 50;
-        int barW = CARD_W - 64;
-        RenderUtil.drawRect2((float) barX, (float) barY, (float) barW, 5.0F,
-                new Color(0.16F, 0.16F, 0.20F, (float) alpha / 255.0F).getRGB());
-        float ratio = Math.max(0.0F, Math.min(1.0F, this.smoothRatio));
-        int barColor = ratio > 0.5F ? 0xFF57D98B : ratio > 0.25F ? 0xFFF2C14E : 0xFFE05A5A;
-        RenderUtil.drawRect2((float) barX, (float) barY, (float) (barW * ratio), 5.0F,
-                RenderUtil2.applyAlpha(barColor, (float) alpha / 255.0F));
-
-        this.drawCombatProgress(alpha, shown);
+        RenderUtil.drawRect2(x, y, size, size, 0xFF2B4BFF);
+        String name = this.displayName(shown);
+        String initial = name.isEmpty() ? "?"
+                : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+        TrueTypeFont font = ResourceRegistry.JelloMediumFont20;
+        RenderUtil.drawString(font, x + (size - font.getWidth(initial)) / 2.0F,
+                y + (size - font.getHeight(initial)) / 2.0F, initial, 0xFFFFFFFF);
     }
-
 
     private int progressHeight(LivingEntity shown) {
-        if (shown == null) {
-            return 0;
-        }
         AutoTrap trap = AutoTrap.instance;
         if (trap != null && trap.isEnabled() && trap.target == shown && trap.plannedCells() > 0) {
-            return 26;
+            return PROGRESS_H;
         }
         AutoAnchor anchor = AutoAnchor.instance;
-        if (anchor != null && anchor.isEnabled() && anchor.displayTarget == shown) {
-            return 26;
-        }
-        return 0;
+        return anchor != null && anchor.isEnabled() && anchor.displayTarget == shown ? PROGRESS_H : 0;
     }
 
-
-    private void drawCombatProgress(int alpha, LivingEntity shown) {
-        if (this.cardExtra <= 0) {
+    private void drawCombatProgress(LivingEntity shown, int extra) {
+        if (extra <= 0) {
             return;
         }
-        float a = (float) alpha / 255.0F;
-        int label = new Color(1.0F, 1.0F, 1.0F, a * 0.55F).getRGB();
-        int track = new Color(0.16F, 0.16F, 0.20F, a).getRGB();
-        int barX = 56;
-        int barY = CARD_H + 21;
-        int barW = CARD_W - 64;
-
+        boolean normal = this.frameStyle == TargetHudStyle.NORMAL;
+        int label = normal ? 0x8CFFFFFF : 0xA6FFFFFF;
+        int track = 0xFF292932;
+        int barX = this.frameStyle.textX();
+        int labelY = this.frameStyle.height() + (normal ? 6 : 3);
+        int barY = this.frameStyle.height() + (normal ? 21 : 19);
+        int barW = this.frameStyle.width() - barX - (normal ? 8 : 6);
+        float barHeight = normal ? 4.0F : 3.0F;
         AutoTrap trap = AutoTrap.instance;
-        if (trap != null && trap.isEnabled() && trap.target == shown) {
+        if (trap != null && trap.isEnabled() && trap.target == shown && trap.plannedCells() > 0) {
             float ratio = Math.max(0.0F, Math.min(1.0F, trap.cageProgress()));
-            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) barX, (float) (CARD_H + 6),
+            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, barX, labelY,
                     "TRAP  " + trap.filledCells() + "/" + trap.plannedCells(), label);
-            RenderUtil.drawRect2((float) barX, (float) barY, (float) barW, 4.0F, track);
-            RenderUtil.drawRect2((float) barX, (float) barY, (float) (barW * ratio), 4.0F,
-                    RenderUtil2.applyAlpha(0xFF3EE08A, a));
+            RenderUtil.drawRect2(barX, barY, barW, barHeight, track);
+            RenderUtil.drawRect2(barX, barY, barW * ratio, barHeight, 0xFF3EE08A);
             return;
         }
-
         AutoAnchor anchor = AutoAnchor.instance;
         if (anchor != null && anchor.isEnabled() && anchor.displayTarget == shown) {
             int phase = anchor.phase();
             String text = phase == 0 ? "ANCHOR  PLACE"
                     : phase == 1 ? "ANCHOR  " + anchor.currentCharge() + "/"
-                    + (anchor.immediateMode() ? 1 : anchor.chargeTarget())
-                    : "ANCHOR  BURST";
-            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, (float) barX, (float) (CARD_H + 6), text, label);
+                    + (anchor.immediateMode() ? 1 : anchor.chargeTarget()) : "ANCHOR  BURST";
+            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, barX, labelY, text, label);
+            float segmentWidth = (barW - 8.0F) / 3.0F;
             for (int segment = 0; segment < 3; segment++) {
-                int color = segment <= phase ? RenderUtil2.applyAlpha(0xFF3EE08A, a) : track;
-                RenderUtil.drawRect2((float) (barX + segment * 50), (float) barY, 46.0F, 4.0F, color);
+                RenderUtil.drawRect2(barX + segment * (segmentWidth + 4.0F), barY, segmentWidth, barHeight,
+                        segment <= phase ? 0xFF3EE08A : track);
             }
         }
     }
 
     private void drawMoveHint() {
-        if (!(Minecraft.getInstance().currentScreen instanceof ChatScreen)) {
-            return;
+        if (Minecraft.getInstance().currentScreen instanceof ChatScreen) {
+            float y = this.panelY + this.grid.scaledHeight() + 3.0F;
+            if (y + 14.0F > GuiManager.getHudHeight()) {
+                y = Math.max(0.0F, this.panelY - 16.0F);
+            }
+            RenderUtil.drawString(ResourceRegistry.JelloLightFont12, this.panelX, y,
+                    "Drag TargetHUD", 0x73FEFEFE);
         }
-
-        RenderUtil.drawString(ResourceRegistry.JelloLightFont12,
-                (float) this.panelX, (float) (this.panelY + this.scaledHeight() + 3), "Drag TargetHUD",
-                RenderUtil2.applyAlpha(0xFFFEFEFE, 0.45F));
     }
 
     private void updateDragging(Minecraft mc) {
         if (!(mc.currentScreen instanceof ChatScreen)) {
-            this.dragging = false;
-            this.wasMouseDown = false;
+            this.finishDragging();
             return;
         }
-
-
-        double mouseX = mc.mouseHelper.getMouseX();
-        double mouseY = mc.mouseHelper.getMouseY();
+        double mouseX = GuiManager.getHudMouseX();
+        double mouseY = GuiManager.getHudMouseY();
         boolean down = GLFW.glfwGetMouseButton(mc.getMainWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-
-        if (down && !this.wasMouseDown
-                && mouseX >= this.panelX && mouseX <= this.panelX + this.scaledWidth()
-                && mouseY >= this.panelY && mouseY <= this.panelY + this.scaledHeight()) {
+        if (down && !this.wasMouseDown && !this.model.cards().isEmpty()
+                && mouseX >= this.panelX && mouseX <= this.panelX + this.grid.scaledWidth()
+                && mouseY >= this.panelY && mouseY <= this.panelY + this.grid.scaledHeight()) {
             this.dragging = true;
             this.dragOffsetX = (float) mouseX - this.panelX;
             this.dragOffsetY = (float) mouseY - this.panelY;
         }
-
         if (this.dragging && down) {
-            int x = Math.max(0, Math.min((int) (mouseX - this.dragOffsetX),
-                    mc.getMainWindow().getWidth() - this.scaledWidth()));
-            int y = Math.max(0, Math.min((int) (mouseY - this.dragOffsetY),
-                    mc.getMainWindow().getHeight() - this.scaledHeight()));
-            HudPositions.set("TargetHUD", x, y);
+            this.panelX = this.grid.clampX((float) mouseX - this.dragOffsetX);
+            this.panelY = this.grid.clampY((float) mouseY - this.dragOffsetY);
+            HudPositions.set("TargetHUD", this.panelX, this.panelY);
         }
-
         if (this.dragging && !down) {
-            HudPositions.save();
-            this.dragging = false;
+            this.finishDragging();
         }
-
         this.wasMouseDown = down;
     }
 
-
-    private LivingEntity crystalTarget(Minecraft mc) {
-        PlayerEntity crystal = com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance != null
-                && com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.isEnabled()
-                ? com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.displayTarget : null;
-        if (this.alivePlayer(crystal, mc)) {
-            return crystal;
+    private void finishDragging() {
+        if (this.dragging) {
+            HudPositions.save();
         }
-
-        PlayerEntity anchor = com.mentalfrostbyte.jello.module.impl.combat.AutoAnchor.instance != null
-                && com.mentalfrostbyte.jello.module.impl.combat.AutoAnchor.instance.isEnabled()
-                ? com.mentalfrostbyte.jello.module.impl.combat.AutoAnchor.instance.displayTarget : null;
-        if (this.alivePlayer(anchor, mc)) {
-            return anchor;
-        }
-
-        PlayerEntity trap = com.mentalfrostbyte.jello.module.impl.combat.AutoTrap.instance != null
-                && com.mentalfrostbyte.jello.module.impl.combat.AutoTrap.instance.isEnabled()
-                ? com.mentalfrostbyte.jello.module.impl.combat.AutoTrap.instance.target : null;
-        if (this.alivePlayer(trap, mc)) {
-            return trap;
-        }
-
-        PlayerEntity web = com.mentalfrostbyte.jello.module.impl.combat.AutoWeb.instance != null
-                && com.mentalfrostbyte.jello.module.impl.combat.AutoWeb.instance.isEnabled()
-                ? com.mentalfrostbyte.jello.module.impl.combat.AutoWeb.hudTarget : null;
-        return this.alivePlayer(web, mc) ? web : null;
+        this.dragging = false;
+        this.wasMouseDown = false;
     }
 
-
-    private float crystalDamage(LivingEntity shown) {
-        if (com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance == null
-                || !com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.isEnabled()
-                || com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.displayTarget != shown) {
-            return 0.0F;
+    private List<LivingEntity> resolveTargets(Minecraft mc, boolean multi) {
+        List<LivingEntity> result = new ArrayList<>();
+        this.addTarget(result, this.resolveTarget(mc), mc);
+        if (!multi) {
+            return result;
         }
-        return com.mentalfrostbyte.jello.module.impl.combat.AutoCrystal.instance.lastDamage;
-    }
-
-    private boolean alivePlayer(PlayerEntity player, Minecraft mc) {
-        return player != null && player.isAlive() && player != mc.player;
-    }
-
-    private LivingEntity resolveTarget() {
-        Minecraft mc = Minecraft.getInstance();
-
-        if (this.getBooleanValueFromSettingName("Crystal Priority")) {
-            LivingEntity crystalTarget = this.crystalTarget(mc);
-            if (crystalTarget != null) {
-                return crystalTarget;
+        this.addTarget(result, AutoCrystal.instance != null && AutoCrystal.instance.isEnabled()
+                ? AutoCrystal.instance.displayTarget : null, mc);
+        this.addTarget(result, AutoAnchor.instance != null && AutoAnchor.instance.isEnabled()
+                ? AutoAnchor.instance.displayTarget : null, mc);
+        this.addTarget(result, AutoTrap.instance != null && AutoTrap.instance.isEnabled()
+                ? AutoTrap.instance.target : null, mc);
+        this.addTarget(result, AutoWeb.instance != null && AutoWeb.instance.isEnabled() ? AutoWeb.hudTarget : null, mc);
+        KillAura aura = this.aura();
+        if (aura != null && aura.isEnabled()) {
+            for (TimedEntity target : KillAura.getTargets(aura)) {
+                if (target != null && target.getEntity() instanceof LivingEntity) {
+                    this.addTarget(result, (LivingEntity) target.getEntity(), mc);
+                }
             }
         }
+        List<LivingEntity> nearby = new ArrayList<>();
+        for (Entity entity : mc.world.getAllEntities()) {
+            if (this.validSearchTarget(entity, mc)) {
+                nearby.add((LivingEntity) entity);
+            }
+        }
+        // Stable tie-breaking prevents equal-distance candidates from flickering at capacity.
+        nearby.sort(Comparator.comparingDouble((LivingEntity entity) -> mc.player.getDistanceSq(entity))
+                .thenComparing(Entity::getUniqueID));
+        for (LivingEntity entity : nearby) {
+            this.addTarget(result, entity, mc);
+            if (result.size() >= MAX_TARGETS) {
+                break;
+            }
+        }
+        return result;
+    }
 
-        if (KillAura.targetEntity instanceof LivingEntity && KillAura.targetEntity.isAlive()
-                && KillAura.targetEntity != mc.player) {
+    private void addTarget(List<LivingEntity> targets, LivingEntity entity, Minecraft mc) {
+        if (targets.size() < MAX_TARGETS && this.validTarget(entity, mc)
+                && targets.stream().noneMatch(target -> target.getUniqueID().equals(entity.getUniqueID()))) {
+            targets.add(entity);
+        }
+    }
+
+    private boolean presentInWorld(Entity entity, Minecraft mc) {
+        return entity != null && entity.world == mc.world && mc.world.getEntityByID(entity.getEntityId()) == entity;
+    }
+
+    private boolean validTarget(Entity entity, Minecraft mc) {
+        return entity instanceof LivingEntity && entity.isAlive() && entity != mc.player
+                && this.presentInWorld(entity, mc) && mc.player.getDistanceSq(entity) <= MAX_DISTANCE_SQ;
+    }
+
+    private boolean validSearchTarget(Entity entity, Minecraft mc) {
+        float range = this.getNumberValueBySettingName("Range");
+        range = Float.isFinite(range) ? Math.max(3.0F, Math.min(32.0F, range)) : 12.0F;
+        return this.validTarget(entity, mc)
+                && (!this.getBooleanValueFromSettingName("Players Only") || entity instanceof PlayerEntity)
+                && mc.player.getDistanceSq(entity) <= (double) range * range
+                && (Client.getInstance().botManager == null || !Client.getInstance().botManager.isBot(entity));
+    }
+
+    private KillAura aura() {
+        return (KillAura) Client.getInstance().moduleManager.getModuleByClass(KillAura.class);
+    }
+
+    private LivingEntity crystalTarget(Minecraft mc) {
+        LivingEntity[] combatTargets = {
+                AutoCrystal.instance != null && AutoCrystal.instance.isEnabled() ? AutoCrystal.instance.displayTarget : null,
+                AutoAnchor.instance != null && AutoAnchor.instance.isEnabled() ? AutoAnchor.instance.displayTarget : null,
+                AutoTrap.instance != null && AutoTrap.instance.isEnabled() ? AutoTrap.instance.target : null,
+                AutoWeb.instance != null && AutoWeb.instance.isEnabled() ? AutoWeb.hudTarget : null
+        };
+        for (LivingEntity entity : combatTargets) {
+            if (this.validTarget(entity, mc)) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    private float crystalDamage(LivingEntity shown) {
+        float damage = AutoCrystal.instance != null && AutoCrystal.instance.isEnabled()
+                && AutoCrystal.instance.displayTarget == shown ? AutoCrystal.instance.lastDamage : 0.0F;
+        return Float.isFinite(damage) && damage > 0.0F ? damage : 0.0F;
+    }
+
+    private LivingEntity resolveTarget(Minecraft mc) {
+        if (this.getBooleanValueFromSettingName("Crystal Priority")) {
+            LivingEntity crystal = this.crystalTarget(mc);
+            if (crystal != null) {
+                return crystal;
+            }
+        }
+        KillAura aura = this.aura();
+        if (aura != null && aura.isEnabled() && this.validTarget(KillAura.targetEntity, mc)) {
             return (LivingEntity) KillAura.targetEntity;
         }
-
-        if (mc.pointedEntity instanceof LivingEntity && mc.pointedEntity.isAlive()
-                && mc.pointedEntity != mc.player
-                && mc.player.getDistanceSq(mc.pointedEntity) <= 1024.0D) {
+        if (this.validSearchTarget(mc.pointedEntity, mc)) {
             return (LivingEntity) mc.pointedEntity;
         }
-
         if (mc.objectMouseOver instanceof EntityRayTraceResult) {
             Entity hit = ((EntityRayTraceResult) mc.objectMouseOver).getEntity();
-            if (hit instanceof LivingEntity && hit.isAlive() && hit != mc.player) {
+            if (this.validSearchTarget(hit, mc)) {
                 return (LivingEntity) hit;
             }
         }
-
-        float range = this.getNumberValueBySettingName("Range");
-        double rangeSq = (double) range * (double) range;
-        boolean playersOnly = this.getBooleanValueFromSettingName("Players Only");
+        // Priority changes ordering; combat module targets remain available in either order.
+        LivingEntity crystal = this.crystalTarget(mc);
+        if (crystal != null) {
+            return crystal;
+        }
         LivingEntity closest = null;
-        double closestDistance = rangeSq;
-
+        double closestDistance = Double.POSITIVE_INFINITY;
         for (Entity entity : mc.world.getAllEntities()) {
-            if (!(entity instanceof LivingEntity) || entity == mc.player || !entity.isAlive()) {
+            if (!this.validSearchTarget(entity, mc)) {
                 continue;
             }
-            if (playersOnly && !(entity instanceof PlayerEntity)) {
-                continue;
-            }
-
             double distance = mc.player.getDistanceSq(entity);
-            if (distance < closestDistance) {
+            if (distance < closestDistance || distance == closestDistance
+                    && closest != null && entity.getUniqueID().compareTo(closest.getUniqueID()) < 0) {
                 closestDistance = distance;
                 closest = (LivingEntity) entity;
             }
         }
-
         return closest;
     }
 
-    private void spawnBurst() {
-        float centerX = this.cardX + this.scaledWidth() / 2.0F;
-        float centerY = this.cardY + this.scaledHeight() / 2.0F;
-        for (int i = 0; i < 18; i++) {
+    private void resetCards() {
+        this.model.clear();
+        this.particles.clear();
+        this.grid = null;
+        this.followValid = false;
+        this.framePrepared = false;
+        this.blurPrepared = false;
+    }
+
+    private void spawnBurst(Card<LivingEntity> card) {
+        boolean normal = this.frameStyle == TargetHudStyle.NORMAL;
+        for (int i = 0; i < (normal ? 18 : 12); i++) {
             double angle = this.random.nextDouble() * Math.PI * 2.0D;
-            double speed = 0.9D + this.random.nextDouble() * 2.4D;
+            double speed = normal ? 54.0D + this.random.nextDouble() * 144.0D
+                    : 36.0D + this.random.nextDouble() * 64.0D;
             BurstParticle particle = new BurstParticle();
-            particle.x = centerX;
-            particle.y = centerY;
+            particle.card = card;
+            particle.x = normal ? this.frameStyle.width() / 2.0D
+                    : this.frameStyle.avatarX() + this.frameStyle.avatarSize() / 2.0D;
+            particle.y = normal ? (this.frameStyle.height() + card.extra()) / 2.0D
+                    : this.frameStyle.avatarY() + this.frameStyle.avatarSize() / 2.0D;
             particle.vx = Math.cos(angle) * speed;
             particle.vy = Math.sin(angle) * speed;
             particle.life = 1.0F;
-            particle.size = 8.0F + this.random.nextFloat() * 8.0F;
+            particle.size = normal ? 8.0F + this.random.nextFloat() * 8.0F
+                    : 3.0F + this.random.nextFloat() * 4.0F;
             int[] colors = {0xFFFF6B6B, 0xFFFFD166, 0xFFFFFFFF};
             particle.color = colors[this.random.nextInt(colors.length)];
             this.particles.add(particle);
@@ -563,29 +653,34 @@ public class TargetHUD extends Module {
         Iterator<BurstParticle> iterator = this.particles.iterator();
         while (iterator.hasNext()) {
             BurstParticle particle = iterator.next();
-            particle.x += particle.vx;
-            particle.y += particle.vy;
-            particle.vy += 0.12F;
-            particle.vx *= 0.94F;
+            particle.x += particle.vx * delta;
+            particle.y += particle.vy * delta;
+            particle.vy += 100.0D * delta;
+            particle.vx *= Math.max(0.0F, 1.0F - delta * 3.0F);
             particle.life -= delta * 1.7F;
-            if (particle.life <= 0.0F) {
+            if (particle.life <= 0.0F || !this.model.contains(particle.card)) {
                 iterator.remove();
             }
         }
     }
 
     private void drawParticles() {
-        GL11.glEnable(GL11.GL_BLEND);
+        prepareOverlay();
         for (BurstParticle particle : this.particles) {
-            float alpha = Math.max(0.0F, Math.min(1.0F, particle.life));
-            float size = particle.size * (0.5F + alpha * 0.5F);
-            RenderUtil.drawImage((float) particle.x - size / 2.0F, (float) particle.y - size / 2.0F, size, size,
+            float alpha = Math.max(0.0F, Math.min(1.0F, particle.life)) * particle.card.presence();
+            float size = particle.size * (0.5F + alpha * 0.5F) * this.grid.scale();
+            RenderUtil.drawImage(this.cardX(particle.card) + (float) particle.x * this.grid.scale() - size / 2.0F,
+                    this.cardY(particle.card) + (float) particle.y * this.grid.scale() - size / 2.0F, size, size,
                     Resources.particlePNG, RenderUtil2.applyAlpha(particle.color, alpha * 0.9F));
         }
-        GL11.glDisable(GL11.GL_BLEND);
+    }
+
+    private static void prepareOverlay() {
+        SimpleJelloRenderer.prepareOverlay();
     }
 
     private static class BurstParticle {
+        Card<LivingEntity> card;
         double x;
         double y;
         double vx;

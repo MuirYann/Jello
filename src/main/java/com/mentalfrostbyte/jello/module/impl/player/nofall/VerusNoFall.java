@@ -15,7 +15,7 @@ public class VerusNoFall extends Module {
 
     @EventTarget
     public void onUpdate(EventMotion event) {
-        if (!this.isEnabled()) return;
+        if (!this.isEnabled() || mc.player == null) return;
 
         if (!mc.player.onGround && mc.player.getMotion().y < 0 && mc.player.fallDistance > 2) {
             mc.player.onGround = true;

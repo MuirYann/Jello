@@ -5,6 +5,7 @@ import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -17,10 +18,48 @@ public final class ToGoPath {
     private final List<BlockPos> points;
     private final boolean complete;
     private int nearest;
+    private Object world;
+    private BlockPos goal;
+    private ToGoSearch.Travel travel;
 
     public ToGoPath(List<BlockPos> points, boolean complete) {
-        this.points = points == null ? new ArrayList<>() : new ArrayList<>(points);
-        this.complete = complete;
+        List<BlockPos> copy = new ArrayList<>();
+        if (points != null) {
+            for (BlockPos point : points) {
+                if (point != null && (copy.isEmpty() || !copy.get(copy.size() - 1).equals(point))) {
+                    copy.add(point.toImmutable());
+                }
+            }
+        }
+        this.points = Collections.unmodifiableList(copy);
+        this.complete = complete && !copy.isEmpty();
+    }
+
+    public ToGoPath bind(Object world, BlockPos goal, ToGoSearch.Travel travel) {
+        this.world = world;
+        this.goal = goal == null ? null : goal.toImmutable();
+        this.travel = travel;
+        return this;
+    }
+
+    public boolean belongsTo(Object world) {
+        return this.world != null && this.world == world;
+    }
+
+    public BlockPos getGoal() {
+        return this.goal == null ? this.getLast() : this.goal;
+    }
+
+    public ToGoSearch.Travel getTravel() {
+        return this.travel;
+    }
+
+    public ToGoRouteTracker newTracker() {
+        List<ToGoSearch.Point> coordinates = new ArrayList<>(this.points.size());
+        for (BlockPos point : this.points) {
+            coordinates.add(new ToGoSearch.Point(point.getX(), point.getY(), point.getZ()));
+        }
+        return new ToGoRouteTracker(coordinates);
     }
 
     public static ToGoPath empty() {
@@ -60,9 +99,8 @@ public final class ToGoPath {
             i = lastSeen.get(pos) + 1;
         }
 
-        boolean finished = !clean.isEmpty()
-                && (clean.get(clean.size() - 1).equals(goal)
-                || clean.get(clean.size() - 1).distanceSq(goal) <= 9.0D);
+        boolean finished = goal != null && !clean.isEmpty()
+                && clean.get(clean.size() - 1).equals(goal);
         return new ToGoPath(clean, finished);
     }
 
@@ -136,10 +174,10 @@ public final class ToGoPath {
             return 0.0D;
         }
         int index = this.updateNearest(player);
-        double distance = player.distanceSq(this.points.get(index));
+        double distance = Math.sqrt(player.distanceSq(this.points.get(index)));
         for (int i = index + 1; i < this.points.size(); i++) {
-            distance += this.points.get(i - 1).distanceSq(this.points.get(i));
+            distance += Math.sqrt(this.points.get(i - 1).distanceSq(this.points.get(i)));
         }
-        return Math.sqrt(distance);
+        return distance;
     }
 }

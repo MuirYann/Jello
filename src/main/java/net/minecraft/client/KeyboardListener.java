@@ -570,7 +570,8 @@ public class KeyboardListener
     {
         if (windowPointer == this.mc.getMainWindow().getHandle())
         {
-            if (Client.getInstance().guiManager.getCurrentScreen() != null) {
+            if (Client.getInstance().guiManager.getCurrentScreen() != null
+                    && !(this.mc.currentScreen instanceof ChatScreen)) {
                 Client.getInstance().guiManager.addTypedChar(codePoint, modifiers);
                 return;
             }

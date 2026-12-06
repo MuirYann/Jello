@@ -7,11 +7,11 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.Waypoint2;
 import com.mentalfrostbyte.jello.gui.base.interfaces.Class9693;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.vector.Vector3i;
 import org.lwjgl.opengl.GL11;
@@ -70,14 +70,16 @@ public class MapFrame extends Element {
     public void updatePanelDimensions(int newHeight, int newWidth) {
         super.updatePanelDimensions(newHeight, newWidth);
         if (this.field20909) {
-            int var5 = newHeight - this.field20652;
-            int var6 = newWidth - this.field20653;
-            float var7 = ((float) this.field20649 - 1.0F) / (float) this.field20649;
-            float var8 = (float) this.widthA / ((float) this.field20649 * 2.0F * var7);
-            this.field20651 += (float) var5 / var8;
-            this.field20650 += (float) var6 / var8;
-            this.displayChunkX = (float) this.chunkPos.x - this.field20651;
-            this.displayChunkZ = (float) this.chunkPos.z - this.field20650;
+            UiTransform.Point pointer = this.screenToLocal(newHeight, newWidth);
+            UiTransform.Point previous = this.screenToLocal(this.field20652, this.field20653);
+            if (Double.isFinite(pointer.x()) && Double.isFinite(pointer.y())
+                    && Double.isFinite(previous.x()) && Double.isFinite(previous.y())) {
+                double chunksPerUnit = this.viewport().chunksPerUnit();
+                this.field20651 += (float) ((pointer.x() - previous.x()) * chunksPerUnit);
+                this.field20650 += (float) ((pointer.y() - previous.y()) * chunksPerUnit);
+                this.displayChunkX = (float) this.chunkPos.x - this.field20651;
+                this.displayChunkZ = (float) this.chunkPos.z - this.field20650;
+            }
         }
 
         this.field20652 = newHeight;
@@ -85,8 +87,8 @@ public class MapFrame extends Element {
     }
 
     public void method13077(int var1, int var2) {
-        this.field20662 = var1 / 16;
-        this.field20663 = var2 / 16;
+        this.field20662 = Math.floorDiv(var1, 16);
+        this.field20663 = Math.floorDiv(var2, 16);
         long now = System.currentTimeMillis();
         this.field20664 = now;
         this.field20665 = now;
@@ -152,20 +154,21 @@ public class MapFrame extends Element {
         }
     }
 
+    private MapViewport viewport() {
+        return new MapViewport(this.widthA, this.heightA, this.field20649,
+                this.chunkPos.x * 16.0 - this.field20651 * 16.0,
+                this.chunkPos.z * 16.0 - this.field20650 * 16.0);
+    }
+
     @Override
     public boolean onClick(int mouseX, int mouseY, int mouseButton) {
         if (this.method13298() && mouseButton == 1) {
-            int var6 = Math.max(this.widthA, this.heightA);
-            float var7 = (float) (this.widthA - var6) / 2.0F;
-            float var8 = (float) (this.heightA - var6) / 2.0F;
-            float var9 = (float) mouseX - ((float) this.method13271() + var8 + (float) (var6 / 2));
-            float var10 = (float) (Minecraft.getInstance().getMainWindow().getHeight() - mouseY) - ((float) this.method13272() + var7 + (float) (var6 / 2));
-            float var11 = (float) var6 / ((float) (this.field20649 - 1) * 2.0F);
-            float var12 = (float) (this.chunkPos.x * 16) - this.field20651 * 16.0F;
-            float var13 = (float) (this.chunkPos.z * 16) - this.field20650 * 16.0F;
-            float var14 = var12 + var9 / var11 * 16.0F;
-            float var15 = var13 - var10 / var11 * 16.0F;
-            this.method13081(mouseX, mouseY, new Vector3i(Math.round(var14), 0, Math.round(var15)));
+            UiTransform.Point local = this.screenToLocal(mouseX, mouseY);
+            UiTransform.Point world = this.viewport().localToWorld(local.x(), local.y());
+            if (Double.isFinite(world.x()) && Double.isFinite(world.y())) {
+                this.method13081(mouseX, mouseY,
+                        new Vector3i((int) Math.round(world.x()), 0, (int) Math.round(world.y())));
+            }
             return false;
         } else {
             this.method13083();
@@ -197,7 +200,7 @@ public class MapFrame extends Element {
         long nowMs = System.currentTimeMillis();
         boolean geometryChanged = this.field20654 == null
                 || this.field20649 != this.field20655
-                || !this.field20658.equals(var5);
+                || !var5.equals(this.field20658);
         if (geometryChanged || (this.field20661 != revision && nowMs - this.field20667 >= 180L)) {
             this.field20654 = Client.getInstance().waypointsManager.method30003(var5, this.field20649 * 2);
             this.field20661 = revision;
@@ -216,78 +219,74 @@ public class MapFrame extends Element {
         float var10 = (float) var6 / ((float) this.field20649 * 2.0F);
         double var11 = ((double) this.field20650 - Math.floor(this.field20650)) * (double) var10;
         double var13 = ((double) this.field20651 - Math.floor(this.field20651)) * (double) var10;
-        TextureManager textureManager = var4.getTextureManager();
-        textureManager.bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
+        MapViewport viewport = this.viewport();
         RenderUtil.startScissor(this.xA, this.yA, this.xA + this.widthA, this.yA + this.heightA, true);
-        GL11.glPushMatrix();
-        GL11.glTranslatef((float) (this.xA + this.widthA / 2), (float) (this.yA + this.heightA / 2), 0.0F);
-        GL11.glScalef(var9, var9, 0.0F);
-        GL11.glRotatef(-90.0F, 0.0F, 0.0F, 1.0F);
-        GL11.glTranslatef((float) (-this.xA - this.widthA / 2), (float) (-this.yA - this.heightA / 2), 0.0F);
-        GL11.glTranslated(-var11, var13, 0.0);
-        RenderUtil.method11453(
-                (float) (this.xA + var7),
-                (float) (this.yA + var8),
-                (float) var6,
-                (float) var6,
-                this.field20654.field30546,
-                -1,
-                0.0F,
-                0.0F,
-                (float) this.field20654.field30544,
-                (float) this.field20654.field30545,
-                true,
-                false
-        );
-        GL11.glPopMatrix();
-
-        for (Waypoint2 var16 : Client.getInstance().waypointsManager.getWaypoints()) {
-            float var17 = (float) (this.chunkPos.x * 16) - this.field20651 * 16.0F;
-            float var18 = (float) (this.chunkPos.z * 16) - this.field20650 * 16.0F;
-            float var19 = (float) var16.x - var17 + 1.0F;
-            float var20 = (float) var16.z - var18 + 1.0F;
-            float var21 = (float) var6 / ((float) (this.field20649 - 1) * 2.0F);
-            boolean selected = this.field20666 != null
-                    && this.field20666.x == var16.x
-                    && this.field20666.z == var16.z;
-            float pinW = selected ? 50.0F : 42.0F;
-            float pinH = selected ? 70.0F : 60.0F;
-            RenderUtil.drawImage(
-                    (float) (this.xA + Math.round(var19 * var21 / 16.0F) + this.widthA / 2 - pinW / 2.0F),
-                    (float) (this.yA + Math.round(var20 * var21 / 16.0F) + this.heightA / 2 - pinH + 8.0F),
-                    pinW,
-                    pinH,
-                    Resources.waypointPNG,
-                    var16.color
-            );
-        }
-
-        if (var4.player != null) {
-            float playerX = (float) var4.player.getPosX();
-            float playerZ = (float) var4.player.getPosZ();
-            float mapX = (float) (this.chunkPos.x * 16) - this.field20651 * 16.0F;
-            float mapZ = (float) (this.chunkPos.z * 16) - this.field20650 * 16.0F;
-            float markerScale = (float) var6 / ((float) (this.field20649 - 1) * 2.0F);
-            float px = this.xA + (playerX - mapX + 1.0F) * markerScale / 16.0F + this.widthA / 2.0F;
-            float py = this.yA + (playerZ - mapZ + 1.0F) * markerScale / 16.0F + this.heightA / 2.0F;
-            RenderUtil.drawCircle(px, py, 7.0F, RenderUtil2.applyAlpha(0xFFFFFFFF, 0.9F));
-            RenderUtil.drawCircle(px, py, 4.0F, 0xFF1E2830);
-        }
-
-        long now = System.currentTimeMillis();
-        if (this.field20668 && (this.field20662 != Integer.MIN_VALUE || now - this.field20664 < 500L)) {
-            float centerX = this.xA + this.widthA / 2.0F;
-            float centerY = this.yA + this.heightA / 2.0F;
-            for (int i = 0; i < 8; i++) {
-                double angle = Math.toRadians((now % 900L) / 900.0D * 360.0D + i * 45.0D);
-                float px = centerX + (float) Math.cos(angle) * 18.0F;
-                float py = centerY + (float) Math.sin(angle) * 18.0F;
-                RenderUtil.drawCircle(px, py, 3.0F,
-                        RenderUtil2.applyAlpha(0xFF8AB2FF, 0.18F + 0.1F * i));
+        try {
+            GL11.glPushMatrix();
+            try {
+                GL11.glTranslatef(this.xA + this.widthA / 2.0F, this.yA + this.heightA / 2.0F, 0.0F);
+                GL11.glScalef(var9, var9, 1.0F);
+                GL11.glRotatef(-90.0F, 0.0F, 0.0F, 1.0F);
+                GL11.glTranslatef(-this.xA - this.widthA / 2.0F, -this.yA - this.heightA / 2.0F, 0.0F);
+                GL11.glTranslated(-var11, var13, 0.0);
+                RenderUtil.method11453(
+                        (float) (this.xA + var7),
+                        (float) (this.yA + var8),
+                        (float) var6,
+                        (float) var6,
+                        this.field20654.field30546,
+                        -1,
+                        0.0F,
+                        0.0F,
+                        (float) this.field20654.field30544,
+                        (float) this.field20654.field30545,
+                        true,
+                        false
+                );
+            } finally {
+                GL11.glPopMatrix();
             }
-        }
 
-        RenderUtil.restoreScissor();
+            for (Waypoint2 var16 : Client.getInstance().waypointsManager.getWaypoints()) {
+                UiTransform.Point marker = viewport.worldToLocal(var16.x, var16.z);
+                boolean selected = this.field20666 != null
+                        && this.field20666.x == var16.x
+                        && this.field20666.z == var16.z;
+                float pinW = selected ? 50.0F : 42.0F;
+                float pinH = selected ? 70.0F : 60.0F;
+                RenderUtil.drawImage(
+                        (float) (this.xA + marker.x() - pinW / 2.0F),
+                        (float) (this.yA + marker.y() - pinH + 8.0F),
+                        pinW,
+                        pinH,
+                        Resources.waypointPNG,
+                        var16.color
+                );
+            }
+
+            if (var4.player != null) {
+                UiTransform.Point marker = viewport.worldToLocal(var4.player.getPosX(), var4.player.getPosZ());
+                float px = (float) (this.xA + marker.x());
+                float py = (float) (this.yA + marker.y());
+                RenderUtil.drawCircle(px, py, 7.0F, RenderUtil2.applyAlpha(0xFFFFFFFF, 0.9F));
+                RenderUtil.drawCircle(px, py, 4.0F, 0xFF1E2830);
+            }
+
+            long now = System.currentTimeMillis();
+            if (this.field20668 && (this.field20662 != Integer.MIN_VALUE || now - this.field20664 < 500L)) {
+                float centerX = this.xA + this.widthA / 2.0F;
+                float centerY = this.yA + this.heightA / 2.0F;
+                for (int i = 0; i < 8; i++) {
+                    double angle = Math.toRadians((now % 900L) / 900.0D * 360.0D + i * 45.0D);
+                    float px = centerX + (float) Math.cos(angle) * 18.0F;
+                    float py = centerY + (float) Math.sin(angle) * 18.0F;
+                    RenderUtil.drawCircle(px, py, 3.0F,
+                            RenderUtil2.applyAlpha(0xFF8AB2FF, 0.18F + 0.1F * i));
+                }
+            }
+        } finally {
+            RenderUtil.restoreScissor();
+        }
         int var22 = Math.round((float) (this.chunkPos.x * 16) - this.field20651 * 16.0F);
         int var23 = Math.round((float) (this.chunkPos.z * 16) - this.field20650 * 16.0F);
         String var24 = var22 + "  " + var23;

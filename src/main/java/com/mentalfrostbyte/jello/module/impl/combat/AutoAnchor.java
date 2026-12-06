@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.module.impl.combat;
 
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -15,502 +16,260 @@ import com.mentalfrostbyte.jello.util.game.player.InventorySwitch;
 import com.mentalfrostbyte.jello.util.game.world.BlockPlace;
 import com.mentalfrostbyte.jello.util.game.world.VisibilityUtil;
 import com.mentalfrostbyte.jello.util.system.math.counter.Chronometer;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.RespawnAnchorBlock;
 import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.inventory.container.ClickType;
 import net.minecraft.item.Item;
 import net.minecraft.item.Items;
-import net.minecraft.network.IPacket;
-import net.minecraft.network.play.server.SChangeBlockPacket;
 import net.minecraft.util.Direction;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
-
-
-
-
-
-
-
-
-
-
-
-
+/** Place/charge/detonate is driven by observed blocks, with bounded retries. */
 public class AutoAnchor extends Module {
-
     public static AutoAnchor instance;
-
-    private final NumberSetting<Float> range;
-    private final NumberSetting<Float> targetRange;
-    private final NumberSetting<Float> wallRange;
-    private final NumberSetting<Float> minDamage;
-    private final NumberSetting<Float> maxSelfDamage;
-    private final NumberSetting<Float> placeDelay;
-    private final NumberSetting<Float> chargeTarget;
+    private final NumberSetting<Float> range, targetRange, wallRange, minDamage, maxSelfDamage, placeDelay, chargeTarget;
     private final ModeSetting mode;
-    private final BooleanSetting noSuicide;
-    private final BooleanSetting breakCrystal;
-    private final BooleanSetting rotate;
-    private final BooleanSetting usingPause;
-    private final BooleanSetting assist;
-    private final BooleanSetting inhibit;
-    private final BooleanSetting instant;
-    private final BooleanSetting latencyComp;
-    private final BooleanSetting visual;
-
+    private final BooleanSetting noSuicide, breakCrystal, rotate, usingPause, assist, inhibit, instant, latencyComp, visual, inventory;
     private final Chronometer timer = new Chronometer(1_000_000L);
     private final Chronometer calcTimer = new Chronometer(1_000_000L);
-    private final Map<Block, Integer> borrowedHotbar = new HashMap<>();
-    private final Map<Block, Integer> borrowedContainer = new HashMap<>();
-
+    private final Map<BlockPos, Long> cooldowns = new HashMap<>();
     private BlockPos currentPos;
     public PlayerEntity displayTarget;
-    private int placeFails;
-    private boolean forceRecalc;
+    private int pendingAction; // 0 none, 1 placement, 2 charge, 3 explosion
+    private int expectedCharge;
+    private long pendingAt;
 
     public AutoAnchor() {
         super(ModuleCategory.COMBAT, "AutoAnchor", "Respawn-anchor aura");
-
         registerSetting(range = new NumberSetting<>("Range", "Anchor place reach", 5.0F, 0.0F, 6.0F, 0.1F));
         registerSetting(targetRange = new NumberSetting<>("TargetRange", "Enemy search range", 8.0F, 0.1F, 12.0F, 0.1F));
-        registerSetting(wallRange = new NumberSetting<>("WallRange", "Reach through walls", 5.0F, 0.0F, 6.0F, 0.1F));
-        registerSetting(minDamage = new NumberSetting<>("Min", "Minimum damage to place for", 4.0F, 0.0F, 36.0F, 0.1F));
+        registerSetting(wallRange = new NumberSetting<>("WallRange", "Reach through walls, capped by Range", 5.0F, 0.0F, 6.0F, 0.1F));
+        registerSetting(minDamage = new NumberSetting<>("Min", "Minimum damage to place or detonate for", 4.0F, 0.0F, 36.0F, 0.1F));
         registerSetting(maxSelfDamage = new NumberSetting<>("MaxSelf", "Maximum self damage", 8.0F, 0.0F, 36.0F, 0.1F));
         registerSetting(placeDelay = new NumberSetting<>("Delay", "Milliseconds between phases", 0.0F, 0.0F, 500.0F, 1.0F));
-        registerSetting(chargeTarget = new NumberSetting<>("Charge", "Glowstone charges before detonating (MaxCharge mode)", 4.0F, 1.0F, 4.0F, 1.0F));
-
-        registerSetting(mode = new ModeSetting("Mode", "Immediate detonates as soon as one charge lands, MaxCharge fills first",
-                "Immediate", "Immediate", "MaxCharge"));
-
+        registerSetting(chargeTarget = new NumberSetting<>("Charge", "Glowstone charges in MaxCharge mode", 4.0F, 1.0F, 4.0F, 1.0F));
+        registerSetting(mode = new ModeSetting("Mode", "Charge once or fill to the configured charge", "Immediate", "Immediate", "MaxCharge"));
         registerSetting(noSuicide = new BooleanSetting("NoSuicide", "Never detonate if it would kill you", true));
-        registerSetting(breakCrystal = new BooleanSetting("BreakCrystal", "Break a crystal in the anchor cell", true));
-        registerSetting(rotate = new BooleanSetting("Rotate", "Silent rotate while interacting", true));
+        registerSetting(breakCrystal = new BooleanSetting("BreakCrystal", "Clear crystals blocking anchor placement", true));
+        registerSetting(rotate = new BooleanSetting("Rotate", "Rotate while interacting", true));
         registerSetting(usingPause = new BooleanSetting("UsingPause", "Pause while using an item", true));
-        registerSetting(assist = new BooleanSetting("Assist", "Charge and detonate anchors you placed by hand", true));
-        registerSetting(inhibit = new BooleanSetting("Inhibit", "Clear the cell client-side after detonation", true));
-        registerSetting(instant = new BooleanSetting("Instant", "Charge and detonate in the same tick (Immediate mode)", true));
-        registerSetting(latencyComp = new BooleanSetting("LatencyComp", "Add the measured RTT to the delay", true));
-        registerSetting(visual = new BooleanSetting("Visual", "Walk the camera onto the anchor instead of snapping", true));
-
+        registerSetting(assist = new BooleanSetting("Assist", "Use existing anchors when damage and range are valid", true));
+        registerSetting(inhibit = new BooleanSetting("Inhibit", "Suppress the last exploded position briefly", true));
+        registerSetting(instant = new BooleanSetting("Instant", "Send charge and detonation in order in one tick", true));
+        registerSetting(latencyComp = new BooleanSetting("LatencyComp", "Account for RTT in action delay and confirmation timeout", true));
+        registerSetting(visual = new BooleanSetting("Visual", "Show interaction rotations", true));
+        registerSetting(inventory = new BooleanSetting("InventorySwap", "Temporarily borrow materials from inventory", true));
         instance = this;
     }
 
-    @Override
-    public void onDisable() {
-        this.restoreBorrowed();
-        BlockPlace.visual = false;
-        this.currentPos = null;
-        this.displayTarget = null;
-        this.forceRecalc = false;
-    }
+    @Override public void onEnable() { reset(); timer.rewind(-1_000_000L); calcTimer.rewind(-1_000_000L); }
+    @Override public void onDisable() { reset(); }
+    @EventTarget public void onWorldChange(EventLoadWorld event) { reset(); }
+    private void reset() { currentPos = null; displayTarget = null; pendingAction = 0; cooldowns.clear(); }
+    @EventTarget public void onSendPacket(EventSendPacket event) { LatencyTracker.observeSend(event.packet); }
+    @EventTarget public void onReceivePacket(EventReceivePacket event) { LatencyTracker.observeReceive(event.packet); }
 
-    @EventTarget
-    public void onSendPacket(EventSendPacket event) {
-        LatencyTracker.observeSend(event.packet);
-    }
-
-
-    @EventTarget
-    public void onReceivePacket(EventReceivePacket event) {
-        IPacket<?> packet = event.packet;
-        LatencyTracker.observeReceive(packet);
-
-        if (packet instanceof SChangeBlockPacket) {
-            SChangeBlockPacket change = (SChangeBlockPacket) packet;
-            if (this.currentPos != null && change.getPos().equals(this.currentPos)) {
-                this.timer.rewind(10_000L);
+    @EventTarget public void onUpdate(EventUpdate event) {
+        if (!isEnabled() || mc.player == null || mc.world == null || mc.getConnection() == null || mc.playerController == null) return;
+        if (!mc.player.isAlive() || mc.player.isSpectator() || RespawnAnchorBlock.doesRespawnAnchorWork(mc.world)) {
+            reset();
+            return;
+        }
+        if (mc.currentScreen != null || mc.player.isSneaking() || mc.player.openContainer != mc.player.container
+                || !mc.player.inventory.getItemStack().isEmpty() || (usingPause.getCurrentValue() && mc.player.isHandActive())) return;
+        long now = System.currentTimeMillis();
+        cooldowns.values().removeIf(until -> until <= now);
+        if (pendingAction != 0 && currentPos != null) {
+            int charge = charge(currentPos);
+            boolean anchor = mc.world.getBlockState(currentPos).getBlock() == Blocks.RESPAWN_ANCHOR;
+            boolean confirmed = pendingAction == 1 ? anchor : pendingAction == 2 ? anchor && charge >= expectedCharge : !anchor;
+            if (!confirmed && now - pendingAt < confirmationTimeout()) return;
+            int action = pendingAction;
+            pendingAction = 0;
+            if (action == 3 || !confirmed) {
+                if (inhibit.getCurrentValue()) cooldowns.put(currentPos, now + 300L);
+                currentPos = null;
+                displayTarget = null;
             }
         }
-    }
-
-    @EventTarget
-    public void onUpdate(EventUpdate event) {
-        if (mc.player == null || mc.world == null) {
-            return;
+        if (currentPos != null && (!BlockPlace.validPos(currentPos) || !reachable(currentPos)
+                || !CombatUtil.isValid(displayTarget, targetRange.getCurrentValue()))) {
+            currentPos = null;
+            displayTarget = null;
         }
-        if (mc.player.isSneaking()) {
-            return;
+        if (currentPos == null || calcTimer.hasPassed(150L)) {
+            refreshTarget();
+            calcTimer.reset();
         }
-        BlockPlace.visual = this.rotate.getCurrentValue() && this.visual.getCurrentValue();
-        if (this.usingPause.getCurrentValue() && mc.player.isHandActive()) {
-            return;
-        }
+        if (currentPos == null || !timer.hasPassed(placeDelay.getCurrentValue().longValue() + latency())) return;
+        if (!canDetonate()) { currentPos = null; displayTarget = null; return; }
 
-        if (this.forceRecalc || this.calcTimer.hasPassed(100L)) {
-            this.forceRecalc = false;
-            this.calcTimer.reset();
-            this.refreshTarget();
-        }
-        if (this.currentPos == null) {
-            return;
-        }
-        if (!this.actionReady()) {
-            return;
-        }
-
-        BlockState state = mc.world.getBlockState(this.currentPos);
-        if (state.getBlock() != Blocks.RESPAWN_ANCHOR) {
-            this.placeAnchor();
-            return;
-        }
-
-
-
-        if (RespawnAnchorBlock.doesRespawnAnchorWork(mc.world)) {
-            return;
-        }
-
-        Direction side = this.clickSide(this.currentPos);
-        if (side == null) {
-            return;
-        }
-
-        int charge = this.charge(this.currentPos);
-
-        if (charge == 0) {
-            int slot = this.resolveItem(Blocks.GLOWSTONE, Items.GLOWSTONE);
-            if (slot == -1) {
+        if (mc.world.getBlockState(currentPos).getBlock() != Blocks.RESPAWN_ANCHOR) {
+            if (BlockPlace.hasCrystal(currentPos)) {
+                if (breakCrystal.getCurrentValue()) CombatUtil.attackCrystal(currentPos, rotate.getCurrentValue(), usingPause.getCurrentValue());
                 return;
             }
-            this.chargeOnce(side, slot);
-            if ("Immediate".equals(this.mode.getCurrentValue()) && this.instant.getCurrentValue()
-                    && this.canDetonate()) {
-                this.detonate(side);
-            }
+            if (BlockPlace.canPlace(currentPos, range.getCurrentValue(), false)
+                    && withItem(Items.RESPAWN_ANCHOR, () -> place())) markPending(1, 0);
             return;
         }
-
-        if ("MaxCharge".equals(this.mode.getCurrentValue()) && charge < this.chargeTarget()) {
-            int slot = this.resolveItem(Blocks.GLOWSTONE, Items.GLOWSTONE);
-            if (slot == -1) {
-                return;
-            }
-            this.chargeOnce(side, slot);
+        Direction side = clickSide(currentPos);
+        if (side == null) return;
+        int charge = charge(currentPos);
+        if (charge < requiredCharge()) {
+            if (!withItem(Items.GLOWSTONE, () -> click(side, fuelHand()))) return;
+            markPending(2, charge + 1);
+            if (charge == 0 && instant.getCurrentValue() && immediateMode() && requiredCharge() == 1 && canDetonate()) detonate(side);
             return;
         }
-
-        if (!this.canDetonate()) {
-            return;
-        }
-        this.detonate(side);
+        detonate(side);
     }
 
     private long latency() {
-        if (!this.latencyComp.getCurrentValue()) {
-            return 0L;
-        }
-        long measured = LatencyTracker.getLatency();
-        return measured > 0L ? measured : 50L;
+        if (!latencyComp.getCurrentValue()) return 0L;
+        net.minecraft.client.network.play.NetworkPlayerInfo info = mc.getConnection().getPlayerInfo(mc.player.getUniqueID());
+        long measured = info != null ? info.getResponseTime()
+                : LatencyTracker.sampleAge() >= 0L && LatencyTracker.sampleAge() < 30_000L ? LatencyTracker.getLatency() : 0L;
+        return Math.max(0L, Math.min(1000L, measured));
     }
-
-    private boolean actionReady() {
-        return this.timer.hasPassed((long) (float) this.placeDelay.getCurrentValue() + this.latency());
+    private long confirmationTimeout() { return Math.max(500L, latency() * 3L + 200L); }
+    private void markPending(int action, int charges) {
+        pendingAction = action;
+        expectedCharge = charges;
+        pendingAt = System.currentTimeMillis();
+        timer.reset();
     }
-
-
 
     private void refreshTarget() {
-
-
-        boolean keep = this.currentPos != null
-                && mc.world.getBlockState(this.currentPos).getBlock() == Blocks.RESPAWN_ANCHOR;
-        if (!keep) {
-
-
-            BlockPos existing = this.assist.getCurrentValue() ? this.findExistingAnchor() : null;
-            if (existing != null) {
-                this.currentPos = existing;
-                if (this.displayTarget == null) {
-                    this.displayTarget = CombatUtil.getClosestEnemy(this.targetRange.getCurrentValue());
-                }
-            } else {
-                this.currentPos = this.findBestPos();
-            }
-        }
-        if (this.displayTarget != null && (!this.displayTarget.isAlive()
-                || this.displayTarget.getDistance(mc.player) > this.targetRange.getCurrentValue())) {
-            this.displayTarget = null;
-        }
-    }
-
-    private BlockPos findBestPos() {
-        double bestDamage = this.minDamage.getCurrentValue();
-        BlockPos bestPos = null;
-        this.displayTarget = null;
-
-        for (PlayerEntity enemy : CombatUtil.getEnemies(this.targetRange.getCurrentValue())) {
-            for (BlockPos pos : BlockPlace.getSphere(this.range.getCurrentValue())) {
-                if (!BlockPlace.canReplace(pos) || !VisibilityUtil.hasExposedFace(pos)) {
-                    continue;
-                }
-                if (BlockPlace.hasEntity(pos, true, true)) {
-                    continue;
-                }
-                if (!VisibilityUtil.visibleOrClose(pos, this.range.getCurrentValue(), this.wallRange.getCurrentValue())) {
-                    continue;
-                }
-                double self = ExplosionDamage.anchor(pos, mc.player);
-                if (self > this.maxSelfDamage.getCurrentValue()
-                        || (this.noSuicide.getCurrentValue() && self > ExplosionDamage.effectiveHealth(mc.player))) {
-                    continue;
-                }
-                double damage = ExplosionDamage.anchor(pos, enemy);
-                if (damage > bestDamage) {
-                    bestDamage = damage;
-                    bestPos = pos;
-                    this.displayTarget = enemy;
-                }
-            }
-        }
-        return bestPos;
-    }
-
-    
-
-    private BlockPos findExistingAnchor() {
+        if (currentPos != null && mc.world.getBlockState(currentPos).getBlock() == Blocks.RESPAWN_ANCHOR && canDetonate()) return;
+        List<PlayerEntity> enemies = CombatUtil.getEnemies(targetRange.getCurrentValue());
+        double bestScore = -Double.MAX_VALUE;
         BlockPos best = null;
-        int bestCharge = 0;
-        for (BlockPos pos : BlockPlace.getSphere(this.range.getCurrentValue())) {
-            if (mc.world.getBlockState(pos).getBlock() != Blocks.RESPAWN_ANCHOR) {
-                continue;
-            }
-            int charge = this.charge(pos);
-            if (charge > bestCharge) {
-                bestCharge = charge;
-                best = pos;
-            }
-        }
-        return best;
-    }
-
-    
-
-
-
-
-    private Direction clickSide(BlockPos pos) {
-        Vector3d eye = mc.player.getEyePosition(1.0F);
-        Direction best = null;
-        double bestDistance = Double.MAX_VALUE;
-
-        for (Direction direction : Direction.values()) {
-            if (mc.world.getBlockState(pos.offset(direction)).getMaterial().isSolid()) {
-                continue;
-            }
-            double distance = eye.distanceTo(BlockPlace.faceCenter(pos, direction));
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                best = direction;
+        PlayerEntity bestEnemy = null;
+        for (BlockPos pos : BlockPlace.getSphere(range.getCurrentValue())) {
+            if (!BlockPlace.validPos(pos) || cooldowns.containsKey(pos) || !reachable(pos)) continue;
+            boolean existing = mc.world.getBlockState(pos).getBlock() == Blocks.RESPAWN_ANCHOR;
+            if (existing ? !assist.getCurrentValue() && !pos.equals(currentPos)
+                    : !BlockPlace.canPlace(pos, range.getCurrentValue(), breakCrystal.getCurrentValue())) continue;
+            double self = ExplosionDamage.anchor(pos, mc.player);
+            if (!safeSelf(self)) continue;
+            for (PlayerEntity enemy : enemies) {
+                double damage = ExplosionDamage.anchor(pos, enemy);
+                if (!worthDamage(damage, enemy)) continue;
+                double score = damage - self * 0.25D + (existing ? 0.15D : 0.0D);
+                if (score > bestScore) { bestScore = score; best = pos; bestEnemy = enemy; }
             }
         }
-        return best;
+        currentPos = best;
+        displayTarget = bestEnemy;
     }
 
-
-
-    private void placeAnchor() {
-        if (!BlockPlace.canPlace(this.currentPos, this.range.getCurrentValue(), this.breakCrystal.getCurrentValue())) {
-            this.onPlaceFail();
-            return;
-        }
-        int slot = this.resolveItem(Blocks.RESPAWN_ANCHOR, Items.RESPAWN_ANCHOR);
-        if (slot == -1) {
-            return;
-        }
-        this.placeBlock(this.currentPos, slot);
-        this.placeFails = 0;
-        this.timer.reset();
+    private boolean safeSelf(double self) {
+        return Double.isFinite(self) && self <= maxSelfDamage.getCurrentValue()
+                && (!noSuicide.getCurrentValue() || self < ExplosionDamage.effectiveHealth(mc.player));
     }
-
-    private void chargeOnce(Direction side, int slot) {
-        if (this.breakCrystal.getCurrentValue()) {
-            CombatUtil.attackCrystal(this.currentPos, this.rotate.getCurrentValue(), false);
-        }
-        this.useItemOn(this.currentPos, side, slot);
-        this.timer.reset();
+    private boolean worthDamage(double damage, PlayerEntity enemy) {
+        return damage > 0.0D && (damage >= minDamage.getCurrentValue() || damage >= ExplosionDamage.effectiveHealth(enemy));
     }
-
     private boolean canDetonate() {
-        if (this.displayTarget == null || !this.displayTarget.isAlive()) {
-            return false;
-        }
-        if (this.displayTarget.getDistance(mc.player) > this.targetRange.getCurrentValue()) {
-            return false;
-        }
-        double self = ExplosionDamage.anchor(this.currentPos, mc.player);
-        if (self > this.maxSelfDamage.getCurrentValue()) {
-            return false;
-        }
-        return !this.noSuicide.getCurrentValue() || self <= ExplosionDamage.effectiveHealth(mc.player);
+        return currentPos != null && CombatUtil.isValid(displayTarget, targetRange.getCurrentValue()) && reachable(currentPos)
+                && safeSelf(ExplosionDamage.anchor(currentPos, mc.player))
+                && worthDamage(ExplosionDamage.anchor(currentPos, displayTarget), displayTarget);
     }
-
+    private boolean reachable(BlockPos pos) {
+        return VisibilityUtil.visibleOrClose(pos, range.getCurrentValue(), Math.min(range.getCurrentValue(), wallRange.getCurrentValue()));
+    }
+    private Direction clickSide(BlockPos pos) {
+        Direction best = null;
+        double closest = Double.MAX_VALUE;
+        for (Direction face : Direction.values()) {
+            double distance = mc.player.getEyePosition(1.0F).distanceTo(BlockPlace.faceCenter(pos, face));
+            if (distance > range.getCurrentValue() || (distance > wallRange.getCurrentValue() && !BlockPlace.canSeeWithFilter(pos, face, false))) continue;
+            if (distance < closest) { closest = distance; best = face; }
+        }
+        return best;
+    }
+    private boolean place() {
+        Hand hand = mc.player.getHeldItemOffhand().getItem() == Items.RESPAWN_ANCHOR ? Hand.OFF_HAND : Hand.MAIN_HAND;
+        Direction side = BlockPlace.getPlaceSide(currentPos, range.getCurrentValue());
+        if (side == null) return false;
+        boolean oldVisual = BlockPlace.visual;
+        try {
+            BlockPlace.visual = visual.getCurrentValue();
+            return BlockPlace.clickBlock(currentPos.offset(side), side.getOpposite(), rotate.getCurrentValue(), hand);
+        } finally { BlockPlace.visual = oldVisual; }
+    }
+    private Hand fuelHand() { return mc.player.getHeldItemOffhand().getItem() == Items.GLOWSTONE ? Hand.OFF_HAND : Hand.MAIN_HAND; }
+    private boolean click(Direction side, Hand hand) {
+        boolean oldVisual = BlockPlace.visual;
+        try {
+            BlockPlace.visual = visual.getCurrentValue();
+            return BlockPlace.interact(currentPos, side, rotate.getCurrentValue(), hand);
+        } finally { BlockPlace.visual = oldVisual; }
+    }
     private void detonate(Direction side) {
-
-
-        this.useItemOn(this.currentPos, side, this.detonateSlot());
-        this.timer.reset();
-        if (this.inhibit.getCurrentValue()) {
-            mc.world.setBlockState(this.currentPos, Blocks.AIR.getDefaultState(), 3);
+        // A fuel offhand makes main-hand anchor use PASS. Fill then use that offhand, or use a non-fuel hand.
+        if (mc.player.getHeldItemOffhand().getItem() == Items.GLOWSTONE) {
+            if (charge(currentPos) < 4 || !click(side, Hand.OFF_HAND)) return;
+        } else {
+            int slot = detonateSlot();
+            int old = mc.player.inventory.currentItem;
+            try {
+                if (slot >= 0) InventorySwitch.switchToSlot(slot);
+                if (!click(side, slot >= 0 ? Hand.MAIN_HAND : Hand.OFF_HAND)) return;
+            } finally { InventorySwitch.switchToSlot(old); }
         }
-
-        this.currentPos = null;
-        this.forceRecalc = true;
+        markPending(3, 0);
     }
-
-
     private int detonateSlot() {
         for (int slot = 0; slot < 9; slot++) {
-            if (mc.player.inventory.getStackInSlot(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        for (int slot = 0; slot < 9; slot++) {
-            Item item = mc.player.inventory.getStackInSlot(slot).getItem();
-            if (item != Items.GLOWSTONE && item != Items.RESPAWN_ANCHOR) {
-                return slot;
-            }
+            if (mc.player.inventory.getStackInSlot(slot).getItem() != Items.GLOWSTONE) return slot;
         }
         return -1;
     }
 
-
-    private void onPlaceFail() {
-        this.placeFails++;
-        if (this.placeFails >= 3) {
-            this.placeFails = 0;
-            this.currentPos = null;
-            this.forceRecalc = true;
+    private boolean withItem(Item item, BooleanSupplier action) {
+        if (mc.player.getHeldItemOffhand().getItem() == item) return action.getAsBoolean();
+        int slot = InventorySwitch.findItem(item), old = mc.player.inventory.currentItem;
+        boolean borrowed = false;
+        if (slot < 0 && inventory.getCurrentValue() && !InventorySwitch.isSwapPending() && InventorySwitch.canSwapInventory()) {
+            int container = InventorySwitch.findItemContainerSlot(item);
+            if (container >= 9 && container < 36) {
+                InventorySwitch.silentSwap(container, old);
+                borrowed = InventorySwitch.isSwapPending();
+                if (borrowed) slot = old;
+            }
+        }
+        if (slot < 0) return false;
+        try {
+            InventorySwitch.switchToSlot(slot);
+            return action.getAsBoolean();
+        } finally {
+            if (borrowed) InventorySwitch.swapBack();
+            InventorySwitch.switchToSlot(old);
         }
     }
 
-
-
-
-    public int currentCharge() {
-        return this.currentPos == null || mc.world == null ? 0 : this.charge(this.currentPos);
+    public int currentCharge() { return currentPos == null || mc.world == null ? 0 : charge(currentPos); }
+    public int chargeTarget() { return Math.max(1, Math.min(4, chargeTarget.getCurrentValue().intValue())); }
+    public boolean immediateMode() { return "Immediate".equals(mode.getCurrentValue()); }
+    private int requiredCharge() {
+        if (mc.player.getHeldItemOffhand().getItem() == Items.GLOWSTONE) return 4;
+        return immediateMode() ? 1 : chargeTarget();
     }
-
-    public int chargeTarget() {
-        return (int) (float) this.chargeTarget.getCurrentValue();
-    }
-
-
-    public boolean immediateMode() {
-        return "Immediate".equals(this.mode.getCurrentValue());
-    }
-
-
     public int phase() {
-        if (this.currentPos == null || mc.world == null
-                || mc.world.getBlockState(this.currentPos).getBlock() != Blocks.RESPAWN_ANCHOR) {
-            return 0;
-        }
-        int need = "Immediate".equals(this.mode.getCurrentValue()) ? 1 : this.chargeTarget();
-        return this.charge(this.currentPos) >= need ? 2 : 1;
+        if (currentPos == null || mc.world == null || mc.world.getBlockState(currentPos).getBlock() != Blocks.RESPAWN_ANCHOR) return 0;
+        return charge(currentPos) >= requiredCharge() ? 2 : 1;
     }
-
     private int charge(BlockPos pos) {
-        BlockState state = mc.world.getBlockState(pos);
-        if (state.getBlock() != Blocks.RESPAWN_ANCHOR) {
-            return 0;
-        }
-        return state.get(RespawnAnchorBlock.CHARGES);
-    }
-
-
-
-    private void placeBlock(BlockPos pos, int slot) {
-        int old = mc.player.inventory.currentItem;
-        boolean swapped = slot != old;
-        if (swapped) {
-            InventorySwitch.switchToSlot(slot);
-        }
-        BlockPlace.place(pos, this.rotate.getCurrentValue(), Hand.MAIN_HAND);
-        if (swapped) {
-            InventorySwitch.switchToSlot(old);
-        }
-    }
-
-    private void useItemOn(BlockPos pos, Direction side, int slot) {
-        int old = mc.player.inventory.currentItem;
-        boolean swapped = slot >= 0 && slot != old;
-        if (swapped) {
-            InventorySwitch.switchToSlot(slot);
-        }
-        BlockPlace.interact(pos, side, this.rotate.getCurrentValue(), Hand.MAIN_HAND);
-        if (swapped) {
-            InventorySwitch.switchToSlot(old);
-        }
-    }
-
-
-    private int resolveItem(Block block, Item item) {
-        int hotbar = InventorySwitch.findItem(item);
-        if (hotbar != -1) {
-            return hotbar;
-        }
-        Integer borrowed = this.borrowedHotbar.get(block);
-        if (borrowed != null && mc.player.inventory.getStackInSlot(borrowed).getItem() == item) {
-            return borrowed;
-        }
-        int container = InventorySwitch.findBlockContainerSlot(block);
-        if (container == -1) {
-            return -1;
-        }
-        int empty = this.findBorrowSlot();
-        if (empty == -1) {
-            return -1;
-        }
-        mc.playerController.windowClick(
-                mc.player.openContainer.windowId, container, empty, ClickType.SWAP, mc.player);
-        this.borrowedHotbar.put(block, empty);
-        this.borrowedContainer.put(block, container);
-        return empty;
-    }
-
-    
-
-
-
-    private int findBorrowSlot() {
-        for (int slot = 8; slot >= 0; slot--) {
-            if (!this.borrowedHotbar.containsValue(slot) && mc.player.inventory.getStackInSlot(slot).isEmpty()) {
-                return slot;
-            }
-        }
-        for (int slot = 8; slot >= 0; slot--) {
-            if (!this.borrowedHotbar.containsValue(slot)) {
-                return slot;
-            }
-        }
-        return -1;
-    }
-
-    private void restoreBorrowed() {
-        if (mc.player == null) {
-            this.borrowedHotbar.clear();
-            this.borrowedContainer.clear();
-            return;
-        }
-        for (Map.Entry<Block, Integer> entry : this.borrowedHotbar.entrySet()) {
-            Integer from = this.borrowedContainer.get(entry.getKey());
-            if (from == null) {
-                continue;
-            }
-            mc.playerController.windowClick(
-                    mc.player.openContainer.windowId, from, entry.getValue(), ClickType.SWAP, mc.player);
-        }
-        this.borrowedHotbar.clear();
-        this.borrowedContainer.clear();
+        return mc.world.getBlockState(pos).getBlock() == Blocks.RESPAWN_ANCHOR
+                ? mc.world.getBlockState(pos).get(RespawnAnchorBlock.CHARGES) : 0;
     }
 }

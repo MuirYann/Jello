@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.module.impl.render.jello;
 
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
@@ -206,8 +207,8 @@ public class Waypoints extends Module {
             return;
         }
 
-        int width = mc.getMainWindow().getWidth();
-        int height = mc.getMainWindow().getHeight();
+        int width = GuiManager.getHudWidth();
+        int height = GuiManager.getHudHeight();
         if (screen[0] < -12.0D || screen[0] > (double) (width + 12)
                 || screen[1] < -12.0D || screen[1] > (double) (height + 12)) {
             return;
@@ -263,8 +264,8 @@ public class Waypoints extends Module {
         }
 
         TrueTypeFont font = ResourceRegistry.JelloLightFont20;
-        int screenW = mc.getMainWindow().getWidth();
-        int screenH = mc.getMainWindow().getHeight();
+        int screenW = GuiManager.getHudWidth();
+        int screenH = GuiManager.getHudHeight();
         List<ScreenMarker> sorted = new ArrayList<>(this.screenMarkers);
         sorted.sort((a, b) -> Double.compare(a.distance, b.distance));
         List<int[]> occupied = new ArrayList<>();

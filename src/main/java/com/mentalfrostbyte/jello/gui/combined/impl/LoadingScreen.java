@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.combined.impl;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
@@ -29,6 +30,7 @@ public class LoadingScreen extends LoadingGui {
     private float progress;
     private long applyCompleteTime = -1L;
     private long prepareCompleteTime = -1L;
+    private long startupStartTime = -1L;
 
     public LoadingScreen(Minecraft client, IAsyncReloader monitor, Consumer<Optional<Throwable>> exceptionHandler, boolean reloading) {
         this.client = client;
@@ -49,6 +51,10 @@ public class LoadingScreen extends LoadingGui {
     @Override
     public void render(MatrixStack matrices, int mouseX, int mouseY, float delta) {
         long var9 = Util.milliTime();
+        if (!this.reloading && this.startupStartTime == -1L) {
+            this.startupStartTime = var9;
+        }
+        long startupElapsed = this.reloading ? -1L : var9 - this.startupStartTime;
         if (this.reloading && (this.reloadMonitor.asyncPartDone() || this.client.currentScreen != null) && this.prepareCompleteTime == -1L) {
             this.prepareCompleteTime = var9;
         }
@@ -66,12 +72,16 @@ public class LoadingScreen extends LoadingGui {
 
         float var18 = (float)this.client.getMainWindow().calcGuiScale(this.client.gameSettings.guiScale, this.client.getForceUnicodeFont()) * var17;
         GL11.glScalef(1.0F / var18, 1.0F / var18, 0.0F);
-        xd(var13, this.progress);
+        drawLoadingScreen(var13, this.progress, startupElapsed);
         GL11.glPopMatrix();
 
 
-        if (var11 >= 0.35F) {
+        // Resource completion/errors are still handled immediately below; only dismissal waits for the intro.
+        if (var11 >= 0.35F && (this.reloading || startupElapsed >= StartupLogoAnimation.DURATION)) {
             this.client.setLoadingGui(null);
+            if (!this.reloading) {
+                StartupLogoAnimation.release();
+            }
         }
 
         if (this.applyCompleteTime == -1L && this.reloadMonitor.fullyDone() && (!this.reloading || var12 >= 0.35F)) {
@@ -90,20 +100,29 @@ public class LoadingScreen extends LoadingGui {
     }
 
     public static void xd(float bgOpacity, float var1) {
+        drawLoadingScreen(bgOpacity, var1, -1L);
+    }
+
+    private static void drawLoadingScreen(float bgOpacity, float var1, long startupElapsed) {
         GL11.glEnable(3008);
         GL11.glEnable(3042);
-        RenderUtil.drawImage(0.0F, 0.0F, (float) Minecraft.getInstance().getMainWindow().getWidth(), (float) Minecraft.getInstance().getMainWindow().getHeight(), background, bgOpacity);
-        RenderUtil.drawRoundedRect2(0.0F, 0.0F, (float) Minecraft.getInstance().getMainWindow().getWidth(), (float) Minecraft.getInstance().getMainWindow().getHeight(), RenderUtil2.applyAlpha(0, 0.75F));
+        RenderUtil.drawImage(0.0F, 0.0F, (float) GuiManager.getRenderWidth(), (float) GuiManager.getRenderHeight(), background, bgOpacity);
+        RenderUtil.drawRoundedRect2(0.0F, 0.0F, (float) GuiManager.getRenderWidth(), (float) GuiManager.getRenderHeight(), RenderUtil2.applyAlpha(0, 0.75F));
         int var4 = 455;
         int var5 = 78;
-        int var6 = (Minecraft.getInstance().getMainWindow().getWidth() - var4) / 2;
-        int var7 = Math.round((float)((Minecraft.getInstance().getMainWindow().getHeight() - var5) / 2) - 14.0F * bgOpacity);
+        int var6 = (GuiManager.getRenderWidth() - var4) / 2;
+        int var7 = Math.round((float)((GuiManager.getRenderHeight() - var5) / 2) - 14.0F * bgOpacity);
         float var8 = 0.75F + bgOpacity * bgOpacity * bgOpacity * bgOpacity * 0.25F;
         GL11.glPushMatrix();
-        GL11.glTranslatef((float)(Minecraft.getInstance().getMainWindow().getWidth() / 2), (float)(Minecraft.getInstance().getMainWindow().getHeight() / 2), 0.0F);
+        GL11.glTranslatef((float)(GuiManager.getRenderWidth() / 2), (float)(GuiManager.getRenderHeight() / 2), 0.0F);
         GL11.glScalef(var8, var8, 0.0F);
-        GL11.glTranslatef((float)(-Minecraft.getInstance().getMainWindow().getWidth() / 2), (float)(-Minecraft.getInstance().getMainWindow().getHeight() / 2), 0.0F);
-        RenderUtil.drawImage((float)var6, (float)var7, (float)var4, (float)var5, sigmaLogo, RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), bgOpacity));
+        GL11.glTranslatef((float)(-GuiManager.getRenderWidth() / 2), (float)(-GuiManager.getRenderHeight() / 2), 0.0F);
+        if (startupElapsed >= 0L) {
+            StartupLogoAnimation.draw(var6, var7, var4, var5, GuiManager.getRenderWidth() - 12.0F,
+                    RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), bgOpacity), startupElapsed);
+        } else {
+            RenderUtil.drawImage((float)var6, (float)var7, (float)var4, (float)var5, sigmaLogo, RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), bgOpacity));
+        }
         float var9 = Math.min(1.0F, var1 * 1.02F);
         float var11 = 80;
         if (bgOpacity == 1.0F) {

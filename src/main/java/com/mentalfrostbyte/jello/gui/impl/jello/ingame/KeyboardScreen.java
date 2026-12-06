@@ -2,8 +2,9 @@ package com.mentalfrostbyte.jello.gui.impl.jello.ingame;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.Keyboard;
+import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiScreenLayout;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.critical.Screen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.buttons.keybind.*;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.ModsPanel;
@@ -11,6 +12,7 @@ import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import org.newdawn.slick.opengl.Texture;
@@ -24,6 +26,7 @@ public class KeyboardScreen extends Screen {
    private static final Minecraft mc = Minecraft.getInstance();
    private Texture texture;
    public Date date;
+   private final Animation openingAnimation = new Animation(200, 0);
    public PopOver popOver;
    public Keyboard keyboard;
    public boolean field20958 = false;
@@ -37,8 +40,21 @@ public class KeyboardScreen extends Screen {
    public KeyboardScreen() {
       super("KeybindManager");
       this.date = new Date();
-      this.addToList(this.keyboard = new Keyboard(this, "keyboard", (this.widthA - Keyboard.WIDTH) / 2, (this.heightA - Keyboard.HEIGHT) / 2));
-      this.keyboard.method13279(0.4F, 0.4F);
+      this.addToList(this.keyboard = new Keyboard(this, "keyboard", 0, 0));
+      UiScreenLayout.Fit fit = UiScreenLayout.fit(this.widthA, this.heightA,
+         Keyboard.WIDTH, Keyboard.HEIGHT, 20, 80, 20, 25, 20);
+      this.keyboard.setXA(fit.x());
+      this.keyboard.setYA(fit.y());
+      this.keyboard.method13279(fit.scale(), fit.scale());
+      CustomGuiScreen title = new CustomGuiScreen(this.keyboard, "title", 0, -70, Keyboard.WIDTH, 50) {
+         @Override
+         public void draw(float opacity) {
+            RenderUtil.drawString(ResourceRegistry.JelloMediumFont40, this.xA, this.yA,
+               "Keybind Manager", ClientColors.LIGHT_GREYISH_BLUE.getColor());
+         }
+      };
+      title.setListening(false);
+      this.keyboard.addToList(title);
       this.keyboard
          .onPress(
             var2 -> {
@@ -55,9 +71,14 @@ public class KeyboardScreen extends Screen {
                   this.method13333();
                } else {
                   int[] var8 = this.keyboard.method13105(this.keyboard.keyCode);
+                  UiTransform keyboardTransform = this.keyboard.getScreenTransform();
+                  UiTransform.Point anchor = this.getChildrenScreenTransform().inverse(
+                     keyboardTransform.x(var8[0], var8[1]), keyboardTransform.y(var8[0], var8[1])
+                  );
+                  if (!Double.isFinite(anchor.x()) || !Double.isFinite(anchor.y())) return;
                   String var9 = RenderUtil.getKeyName(this.keyboard.keyCode);
                   this.popOver = new PopOver(
-                     this, "popover", this.keyboard.getXA() + var8[0], this.keyboard.getYA() + var8[1], this.keyboard.keyCode, var9
+                     this, "popover", (int) Math.round(anchor.x()), (int) Math.round(anchor.y()), this.keyboard.keyCode, var9
                   );
                   this.popOver.onPress(var1x -> this.method13329(this.keyboard));
                   this.popOver.method13713(var1x -> {
@@ -68,7 +89,6 @@ public class KeyboardScreen extends Screen {
                }
             }
          );
-      RenderUtil2.blur();
    }
 
    public static ArrayList<Class6984> method13328() {
@@ -136,16 +156,39 @@ public class KeyboardScreen extends Screen {
    public void keyPressed(int keyCode) {
       super.keyPressed(keyCode);
       if (keyCode == 256) {
-         RenderUtil2.resetShaders();
          mc.displayGuiScreen(null);
       }
    }
 
    @Override
+   protected boolean usesGuiBlur() {
+      return true;
+   }
+
+   @Override
+   public void onShown() {
+      this.date = new Date();
+      this.openingAnimation.changeDirection(Animation.Direction.FORWARDS);
+      this.openingAnimation.updateStartTime(0.0F);
+      super.onShown();
+   }
+
+   @Override
+   protected UiTransform getContentTransform() {
+      return UiScreenLayout.openingTransform(this.widthA, this.heightA, this.openingAnimation.calcPercent());
+   }
+
+   /** Dismissing an overlay must keep the keyboard and its fitted title mounted. */
+   @Override
+   public void clearChildren() {
+      for (CustomGuiScreen child : new ArrayList<>(this.getChildren())) {
+         if (child != this.keyboard) this.method13234(child);
+      }
+   }
+
+   @Override
    public void draw(float partialTicks) {
-      partialTicks = (float)Math.min(200L, new Date().getTime() - this.date.getTime()) / 200.0F;
-      float var4 = EasingFunctions.easeOutBack(partialTicks, 0.0F, 1.0F, 1.0F);
-      this.method13279(0.8F + var4 * 0.2F, 0.8F + var4 * 0.2F);
+      partialTicks = this.openingAnimation.calcPercent();
       float var5 = 0.25F * partialTicks;
       RenderUtil.drawRoundedRect(
          (float)this.xA,
@@ -153,14 +196,6 @@ public class KeyboardScreen extends Screen {
          (float)(this.xA + this.widthA),
          (float)(this.yA + this.heightA),
               RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), var5)
-      );
-      super.method13224();
-      RenderUtil.drawString(
-         ResourceRegistry.JelloMediumFont40,
-         (float)((this.widthA - Keyboard.WIDTH) / 2),
-         (float)((this.heightA - Keyboard.HEIGHT) / 2 - 70),
-         "Keybind Manager",
-         ClientColors.DEEP_TEAL.getColor()
       );
       super.draw(partialTicks);
    }

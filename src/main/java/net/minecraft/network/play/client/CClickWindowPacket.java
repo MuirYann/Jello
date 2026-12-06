@@ -21,7 +21,7 @@ public class CClickWindowPacket implements IPacket<IServerPlayNetHandler>
     /** A unique number for the action, used for transaction handling */
     private short actionNumber;
 
-    /** The item stack present in the slot */
+    /** Result stack returned by Container.slotClick for transaction validation. */
     private ItemStack clickedItem = ItemStack.EMPTY;
 
     /** Inventory operation mode */

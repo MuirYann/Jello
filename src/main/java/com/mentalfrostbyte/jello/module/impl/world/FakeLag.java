@@ -39,11 +39,14 @@ public class FakeLag extends Module {
 
     @Override
     public void onDisable() {
-        if (!this.packets.isEmpty() && mc.world != null) {
+        if (mc.getConnection() != null) {
             for (IPacket<?> packet : this.packets) {
                 mc.getConnection().getNetworkManager().sendPacket(packet);
             }
         }
+        this.packets.clear();
+        this.isLagging = false;
+        this.timerUtil.reset();
     }
 
     @EventTarget

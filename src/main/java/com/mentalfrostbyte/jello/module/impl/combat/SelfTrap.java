@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -70,12 +71,30 @@ public class SelfTrap extends Module {
 
     @Override
     public void onDisable() {
+        resetState();
+    }
+
+    @EventTarget
+    public void onWorldChange(EventLoadWorld event) {
+        resetState();
+    }
+
+    private void resetState() {
         initialized = false;
+        progress = 0;
+        timer.reset();
     }
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) {
+            return;
+        }
         if (mc.player == null || mc.world == null) {
+            resetState();
+            return;
+        }
+        if (mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator() || mc.player.isCreative()) {
             return;
         }
         if (!initialized) {
@@ -123,15 +142,12 @@ public class SelfTrap extends Module {
     }
 
     private void doRing(BlockPos pos) {
-        for (Direction direction : Direction.values()) {
-            if (direction == Direction.UP) {
-                continue;
-            }
+        for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockPos target = pos.offset(direction);
-            placeAt(target);
             if (extend.getCurrentValue() && selfIntersect(target)) {
-                placeAt(target.up());
+                target = target.offset(direction);
             }
+            placeAt(target);
         }
     }
 
@@ -139,59 +155,86 @@ public class SelfTrap extends Module {
         if (pos == null || progress >= (int) (float) blocksPer.getCurrentValue()) {
             return;
         }
-        if (!BlockPlace.canPlace(pos, 6.0D, true)) {
+        if (!BlockPlace.canReplace(pos) || BlockPlace.hasEntity(pos, true)) {
             return;
         }
-        if (breakCrystal.getCurrentValue()) {
-            CombatUtil.attackCrystal(pos, false, eatPause.getCurrentValue());
+        if (breakCrystal.getCurrentValue() && !BlockPlace.getCrystals(pos).isEmpty()) {
+            CombatUtil.attackCrystal(pos, rotate.getCurrentValue(), eatPause.getCurrentValue());
+            if (!BlockPlace.getCrystals(pos).isEmpty()) {
+                return;
+            }
         } else if (BlockPlace.hasEntity(pos, false)) {
             return;
         }
-        if (!placeObsidian(pos)) {
-            return;
+        if (placeObsidian(pos)) {
+            progress++;
+            timer.reset();
         }
-        progress++;
-        timer.reset();
     }
 
     private boolean placeObsidian(BlockPos pos) {
-        int hotbar = findBlockSlot();
-        if (hotbar != -1) {
+        net.minecraft.block.Block block = getBlockToUse();
+        if (block == null) {
+            return false;
+        }
+        int hotbar = InventorySwitch.findBlock(block);
+        if (hotbar >= 0) {
             int old = mc.player.inventory.currentItem;
             boolean swapped = hotbar != old;
             if (swapped) {
                 InventorySwitch.switchToSlot(hotbar);
             }
-            BlockPlace.place(pos, rotate.getCurrentValue());
-            if (swapped) {
-                InventorySwitch.switchToSlot(old);
+            try {
+                return InventorySwitch.isHolding(block.asItem())
+                        && BlockPlace.tryPlace(pos, rotate.getCurrentValue(), 6.0D, false);
+            } finally {
+                if (swapped) {
+                    InventorySwitch.switchToSlot(old);
+                }
             }
-            return true;
         }
-        int container = InventorySwitch.findBlockContainerSlot(Blocks.OBSIDIAN);
-        if (container == -1) {
-            container = enderChest.getCurrentValue()
-                    ? InventorySwitch.findBlockContainerSlot(Blocks.ENDER_CHEST) : -1;
-        }
-        if (container == -1) {
+
+        int container = InventorySwitch.findBlockContainerSlot(block);
+        if (container < 9 || container > 44 || !InventorySwitch.canSwapInventory() || InventorySwitch.isSwapPending()) {
             return false;
         }
-        int hb = mc.player.inventory.currentItem;
-        InventorySwitch.silentSwap(container, hb);
-        BlockPlace.place(pos, rotate.getCurrentValue());
-        InventorySwitch.swapBack();
-        return true;
+        int selected = mc.player.inventory.currentItem;
+        InventorySwitch.silentSwap(container, selected);
+        if (!InventorySwitch.isSwapPending() || !InventorySwitch.isHolding(block.asItem())) {
+            if (InventorySwitch.isSwapPending()) {
+                InventorySwitch.swapBack();
+            }
+            return false;
+        }
+        try {
+            return BlockPlace.tryPlace(pos, rotate.getCurrentValue(), 6.0D, false);
+        } finally {
+            InventorySwitch.swapBack();
+        }
+    }
+
+    private net.minecraft.block.Block getBlockToUse() {
+        if (InventorySwitch.findBlock(Blocks.OBSIDIAN) >= 0
+                || InventorySwitch.findBlockContainerSlot(Blocks.OBSIDIAN) >= 0) {
+            return Blocks.OBSIDIAN;
+        }
+        if (enderChest.getCurrentValue() && (InventorySwitch.findBlock(Blocks.ENDER_CHEST) >= 0
+                || InventorySwitch.findBlockContainerSlot(Blocks.ENDER_CHEST) >= 0)) {
+            return Blocks.ENDER_CHEST;
+        }
+        return null;
     }
 
     private int findBlockSlot() {
-        int obsidian = InventorySwitch.findBlock(Blocks.OBSIDIAN);
-        if (obsidian != -1) {
-            return obsidian;
+        net.minecraft.block.Block block = getBlockToUse();
+        if (block == null) {
+            return -1;
         }
-        return enderChest.getCurrentValue() ? InventorySwitch.findBlock(Blocks.ENDER_CHEST) : -1;
+        int slot = InventorySwitch.findBlock(block);
+        return slot >= 0 ? slot : InventorySwitch.findBlockContainerSlot(block);
     }
 
     private static boolean selfIntersect(BlockPos pos) {
-        return mc.player.getBoundingBox().intersects(new AxisAlignedBB(pos));
+        return mc.player != null && mc.player.getBoundingBox().intersects(new AxisAlignedBB(pos));
     }
 }

@@ -8,6 +8,7 @@ import net.minecraft.util.Direction;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.math.MathHelper;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import net.minecraft.world.World;
 import net.optifine.Config;
 import net.optifine.render.VboRegion;
@@ -43,7 +44,7 @@ public class ViewFrustum
                 {
                     int i1 = this.getIndex(j, k, l);
                     this.renderChunks[i1] = renderChunkFactory.new ChunkRender();
-                    this.renderChunks[i1].setPosition(j * 16, k * 16, l * 16);
+                    this.renderChunks[i1].setPosition(j * 16, (k - WorldHeightHelper.getSectionOffset()) * 16, l * 16);
 
                     if (Config.isVbo() && Config.isRenderRegions())
                     {
@@ -86,7 +87,7 @@ public class ViewFrustum
     {
         int i = renderDistanceChunks * 2 + 1;
         this.countChunksX = i;
-        this.countChunksY = 16;
+        this.countChunksY = WorldHeightHelper.getSectionCount();
         this.countChunksZ = i;
     }
 
@@ -109,7 +110,7 @@ public class ViewFrustum
 
                 for (int k2 = 0; k2 < this.countChunksY; ++k2)
                 {
-                    int l2 = k2 * 16;
+                    int l2 = (k2 - WorldHeightHelper.getSectionOffset()) * 16;
                     ChunkRenderDispatcher.ChunkRender chunkrenderdispatcher$chunkrender = this.renderChunks[this.getIndex(k, k2, k1)];
                     chunkrenderdispatcher$chunkrender.setPosition(j1, l2, j2);
                 }
@@ -120,17 +121,20 @@ public class ViewFrustum
     public void markForRerender(int sectionX, int sectionY, int sectionZ, boolean rerenderOnMainThread)
     {
         int i = Math.floorMod(sectionX, this.countChunksX);
-        int j = Math.floorMod(sectionY, this.countChunksY);
+        int j = sectionY + WorldHeightHelper.getSectionOffset();
         int k = Math.floorMod(sectionZ, this.countChunksZ);
-        ChunkRenderDispatcher.ChunkRender chunkrenderdispatcher$chunkrender = this.renderChunks[this.getIndex(i, j, k)];
-        chunkrenderdispatcher$chunkrender.setNeedsUpdate(rerenderOnMainThread);
+        if (j >= 0 && j < this.countChunksY)
+        {
+            ChunkRenderDispatcher.ChunkRender chunkrenderdispatcher$chunkrender = this.renderChunks[this.getIndex(i, j, k)];
+            chunkrenderdispatcher$chunkrender.setNeedsUpdate(rerenderOnMainThread);
+        }
     }
 
     @Nullable
     public ChunkRenderDispatcher.ChunkRender getRenderChunk(BlockPos pos)
     {
         int i = pos.getX() >> 4;
-        int j = pos.getY() >> 4;
+        int j = (pos.getY() >> 4) + WorldHeightHelper.getSectionOffset();
         int k = pos.getZ() >> 4;
 
         if (j >= 0 && j < this.countChunksY)

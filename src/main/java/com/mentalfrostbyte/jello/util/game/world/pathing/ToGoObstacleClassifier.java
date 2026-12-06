@@ -128,11 +128,20 @@ public final class ToGoObstacleClassifier {
         dz /= length;
 
         BlockPos base = mc.player.getPosition();
-        for (int step = 1; step <= 3; step++) {
-            int bx = (int) Math.floor(mc.player.getPosX() + dx * step);
-            int bz = (int) Math.floor(mc.player.getPosZ() + dz * step);
+        double lookAhead = Math.min(3.0D, length);
+        int samples = Math.max(1, (int) Math.ceil(lookAhead / 0.25D));
+        for (int step = 1; step <= samples; step++) {
+            double distance = lookAhead * step / samples;
+            int bx = (int) Math.floor(mc.player.getPosX() + dx * distance);
+            int bz = (int) Math.floor(mc.player.getPosZ() + dz * distance);
             for (int up = 0; up <= 1; up++) {
                 BlockPos pos = new BlockPos(bx, base.getY() + up, bz);
+                if (!ToGoPathfinder.isLoaded(pos)) {
+                    return Result.detour(pos, -1.0F, "unloaded terrain");
+                }
+                if (ToGoPathfinder.hazard(mc.world.getBlockState(pos))) {
+                    return Result.detour(pos, -1.0F, "hazardous block");
+                }
                 if (pos.equals(base) || pos.equals(base.up()) || !isSolid(pos)) {
                     continue;
                 }

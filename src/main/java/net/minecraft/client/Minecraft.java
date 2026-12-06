@@ -613,9 +613,9 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
                     boolean flag1 = this.isDebugMode();
                     this.tick(flag1, longtickdetector);
                     this.profiler.startTick();
+                    com.mentalfrostbyte.jello.gui.base.animations.FrameClock.beginFrame();
                     EventBus.call(new EventRunLoop());
                     this.runGameLoop(!flag);
-                    Client.getInstance().guiManager.endTick();
                     this.profiler.endTick();
                     this.func_238210_b_(flag1, longtickdetector);
                 } catch (OutOfMemoryError outofmemoryerror) {
@@ -1345,6 +1345,10 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
         }
     }
 
+    public int getLeftClickCounter() {
+        return this.leftClickCounter;
+    }
+
     public void clickMouse() {
         EventClick eventClick = new EventClick(EventClick.Button.LEFT);
         EventBus.call(eventClick);
@@ -1638,6 +1642,10 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
         this.profiler.endStartSection("keyboard");
         this.keyboardListener.tick();
         this.profiler.endSection();
+        if (!this.isGamePaused && this.player != null && this.world != null) {
+            ((de.florianmichael.vialoadingbase.platform.ViaVersionPlatformImpl)
+                    com.viaversion.viaversion.api.Via.getPlatform()).onClientTickEnd();
+        }
     }
 
     private boolean func_244600_aM() {

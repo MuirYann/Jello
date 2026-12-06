@@ -34,9 +34,8 @@ public class VanillaNoFall extends Module {
     }
     @EventTarget
     public void onUpdate(EventMotion event) {
-        if (!this.isEnabled()) return;
-		assert mc.player != null;
-		if (mc.player.getPosY() < 2.0) return;
+        if (!this.isEnabled() || mc.player == null || mc.getConnection() == null) return;
+        if (mc.player.getPosY() < 2.0) return;
 
 
 

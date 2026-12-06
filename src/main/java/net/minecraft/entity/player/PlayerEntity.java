@@ -8,7 +8,6 @@ import com.mentalfrostbyte.jello.event.impl.player.movement.EventSafeWalk;
 import com.mojang.authlib.GameProfile;
 import com.mojang.datafixers.util.Either;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import de.florianmichael.vialoadingbase.ViaLoadingBase;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.Block;
@@ -1468,8 +1467,9 @@ public abstract class PlayerEntity extends LivingEntity {
     }
 
     private boolean usesLegacy18Movement() {
-        return this instanceof ClientPlayerEntity
-                && ViaLoadingBase.getInstance().getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
+        return this instanceof ClientPlayerEntity player
+                && player.connection.getNetworkManager().getTargetProtocolVersion()
+                        .olderThanOrEqualTo(ProtocolVersion.v1_8);
     }
 
     protected boolean isNormalCube(BlockPos pos) {

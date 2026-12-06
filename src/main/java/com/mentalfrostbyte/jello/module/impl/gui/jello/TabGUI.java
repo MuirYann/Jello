@@ -14,6 +14,7 @@ import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import net.minecraft.client.Minecraft;
@@ -97,6 +98,8 @@ public class TabGUI extends Module {
                     this.yOffset = event.getYOffset();
                     this.method16600(this.field23768, this.yOffset, this.field23770, this.field23771,
                             this.field23763, null, this.field23764, 1.0F);
+                    HudWetness.draw(this.field23768, this.yOffset, this.field23770, this.field23771,
+                            8.0F, 0x7A6E4C, 1.0F);
                     RenderUtil.startScissor((float) this.field23768, (float) this.yOffset, (float) this.field23770,
                             (float) this.field23771);
                     this.method16596(
@@ -113,6 +116,8 @@ public class TabGUI extends Module {
                         this.field23783 = this.method16593(this.field23782).size() * this.field23778 + this.field23779;
                         this.method16600(170, this.yOffset, this.field23786, this.field23783, this.field23765,
                                 this.field23767, this.field23766, 1.0F);
+                        HudWetness.draw(170.0F, this.yOffset, this.field23786, this.field23783,
+                                8.0F, 0x7A6E4D, 1.0F);
                         this.method16596(170, this.yOffset, this.field23783, this.field23786, this.field23784, true,
                                 1.0F);
                         this.method16594(170, this.yOffset, this.method16593(this.field23782), 1.0F);

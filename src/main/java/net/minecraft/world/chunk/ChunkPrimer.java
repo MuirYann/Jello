@@ -30,6 +30,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.palette.UpgradeData;
 import net.minecraft.world.World;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import net.minecraft.world.biome.BiomeContainer;
 import net.minecraft.world.gen.GenerationStage;
 import net.minecraft.world.gen.Heightmap;
@@ -52,10 +53,10 @@ public class ChunkPrimer implements IChunk
     private volatile ChunkStatus status = ChunkStatus.EMPTY;
     private final Map<BlockPos, TileEntity> tileEntities = Maps.newHashMap();
     private final Map<BlockPos, CompoundNBT> deferredTileEntities = Maps.newHashMap();
-    private final ChunkSection[] sections = new ChunkSection[16];
+    private final ChunkSection[] sections = new ChunkSection[WorldHeightHelper.getSectionCount()];
     private final List<CompoundNBT> entities = Lists.newArrayList();
     private final List<BlockPos> lightPositions = Lists.newArrayList();
-    private final ShortList[] packedPositions = new ShortList[16];
+    private final ShortList[] packedPositions = new ShortList[WorldHeightHelper.getSectionCount()];
     private final Map < Structure<?>, StructureStart<? >> structureStartMap = Maps.newHashMap();
     private final Map < Structure<?>, LongSet > structureReferenceMap = Maps.newHashMap();
     private final UpgradeData upgradeData;
@@ -89,6 +90,10 @@ public class ChunkPrimer implements IChunk
             {
                 System.arraycopy(sections, 0, this.sections, 0, this.sections.length);
             }
+            else if (sections.length == 16)
+            {
+                System.arraycopy(sections, 0, this.sections, WorldHeightHelper.getSectionOffset(), 16);
+            }
             else
             {
                 LOGGER.warn("Could not set level chunk sections, array length is {} instead of {}", sections.length, this.sections.length);
@@ -106,7 +111,9 @@ public class ChunkPrimer implements IChunk
         }
         else
         {
-            ChunkSection chunksection = this.getSections()[i >> 4];
+            int sectionIndex = WorldHeightHelper.blockYToSectionIndex(i);
+            if (sectionIndex < 0 || sectionIndex >= this.sections.length) return Blocks.AIR.getDefaultState();
+            ChunkSection chunksection = this.getSections()[sectionIndex];
             return ChunkSection.isEmpty(chunksection) ? Blocks.AIR.getDefaultState() : chunksection.getBlockState(pos.getX() & 15, i & 15, pos.getZ() & 15);
         }
     }
@@ -121,7 +128,9 @@ public class ChunkPrimer implements IChunk
         }
         else
         {
-            ChunkSection chunksection = this.getSections()[i >> 4];
+            int sectionIndex = WorldHeightHelper.blockYToSectionIndex(i);
+            if (sectionIndex < 0 || sectionIndex >= this.sections.length) return Fluids.EMPTY.getDefaultState();
+            ChunkSection chunksection = this.getSections()[sectionIndex];
             return ChunkSection.isEmpty(chunksection) ? Fluids.EMPTY.getDefaultState() : chunksection.getFluidState(pos.getX() & 15, i & 15, pos.getZ() & 15);
         }
     }
@@ -133,11 +142,11 @@ public class ChunkPrimer implements IChunk
 
     public ShortList[] getPackedLightPositions()
     {
-        ShortList[] ashortlist = new ShortList[16];
+        ShortList[] ashortlist = new ShortList[WorldHeightHelper.getSectionCount()];
 
         for (BlockPos blockpos : this.lightPositions)
         {
-            IChunk.getList(ashortlist, blockpos.getY() >> 4).add(packToLocal(blockpos));
+            IChunk.getList(ashortlist, WorldHeightHelper.blockYToSectionIndex(blockpos.getY())).add(packToLocal(blockpos));
         }
 
         return ashortlist;
@@ -160,9 +169,10 @@ public class ChunkPrimer implements IChunk
         int j = pos.getY();
         int k = pos.getZ();
 
-        if (j >= 0 && j < 256)
+        int sectionIndex = WorldHeightHelper.blockYToSectionIndex(j);
+        if (!WorldHeightHelper.isYOutOfBounds(j) && sectionIndex >= 0 && sectionIndex < this.sections.length)
         {
-            if (this.sections[j >> 4] == Chunk.EMPTY_SECTION && state.isIn(Blocks.AIR))
+            if (this.sections[sectionIndex] == Chunk.EMPTY_SECTION && state.isIn(Blocks.AIR))
             {
                 return state;
             }
@@ -173,7 +183,7 @@ public class ChunkPrimer implements IChunk
                     this.lightPositions.add(new BlockPos((i & 15) + this.getPos().getXStart(), j, (k & 15) + this.getPos().getZStart()));
                 }
 
-                ChunkSection chunksection = this.getSection(j >> 4);
+                ChunkSection chunksection = this.getSection(sectionIndex);
                 BlockState blockstate = chunksection.setBlockState(i & 15, j & 15, k & 15, state);
 
                 if (this.status.isAtLeast(ChunkStatus.FEATURES) && state != blockstate && (state.getOpacity(this, pos) != blockstate.getOpacity(this, pos) || state.getLightValue() != blockstate.getLightValue() || state.isTransparent() || blockstate.isTransparent()))
@@ -223,7 +233,7 @@ public class ChunkPrimer implements IChunk
     {
         if (this.sections[sectionId] == Chunk.EMPTY_SECTION)
         {
-            this.sections[sectionId] = new ChunkSection(sectionId << 4);
+            this.sections[sectionId] = new ChunkSection(WorldHeightHelper.sectionToBlockY(sectionId));
         }
 
         return this.sections[sectionId];
@@ -429,7 +439,7 @@ public class ChunkPrimer implements IChunk
     public static BlockPos unpackToWorld(short packedPos, int yOffset, ChunkPos chunkPosIn)
     {
         int i = (packedPos & 15) + (chunkPosIn.x << 4);
-        int j = (packedPos >>> 4 & 15) + (yOffset << 4);
+        int j = WorldHeightHelper.sectionToBlockY(yOffset) + (packedPos >>> 4 & 15);
         int k = (packedPos >>> 8 & 15) + (chunkPosIn.z << 4);
         return new BlockPos(i, j, k);
     }
@@ -438,7 +448,7 @@ public class ChunkPrimer implements IChunk
     {
         if (!World.isOutsideBuildHeight(pos))
         {
-            IChunk.getList(this.packedPositions, pos.getY() >> 4).add(packToLocal(pos));
+            IChunk.getList(this.packedPositions, WorldHeightHelper.blockYToSectionIndex(pos.getY())).add(packToLocal(pos));
         }
     }
 

@@ -21,6 +21,8 @@ import com.mentalfrostbyte.jello.gui.combined.holders.NoAddonHolder;
 import com.mentalfrostbyte.jello.gui.impl.jello.viamcp.JelloPortalScreen;
 import com.mentalfrostbyte.jello.gui.combined.impl.SwitchScreen;
 import com.mentalfrostbyte.jello.module.impl.gui.classic.TabGUI;
+import com.mentalfrostbyte.jello.util.client.render.DpiScale;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
@@ -48,7 +50,9 @@ public class GuiManager {
     public static long arrowCursor;
     public static long pointingHandCursor;
     public static long iBeamCursor;
+    /** Native framebuffer pixels per window coordinate; HUD rendering keeps this scale. */
     public static float scaleFactor = 1.0F;
+    private static float renderDpiMultiplier = 1.0F;
     private static boolean hidpiCocoa = true;
 
     static {
@@ -79,6 +83,8 @@ public class GuiManager {
     private final List<Integer> charsTyped = new ArrayList<>();
     private boolean guiBlur = true;
     private boolean hqIngameBlur = true;
+    private int dpiScale = 100;
+    private boolean screenResizePending;
     private Screen screen;
 
     public GuiManager() {
@@ -88,7 +94,110 @@ public class GuiManager {
         pointingHandCursor = GLFW.glfwCreateStandardCursor(GLFW.GLFW_POINTING_HAND_CURSOR);
         iBeamCursor = GLFW.glfwCreateStandardCursor(GLFW.GLFW_IBEAM_CURSOR);
         GLFW.glfwSetCursor(Minecraft.getInstance().getMainWindow().getHandle(), arrowCursor);
-        scaleFactor = (float) (Minecraft.getInstance().getMainWindow().getFramebufferHeight() / Minecraft.getInstance().getMainWindow().getHeight());
+        this.dpiScale = readDpiScale(Client.getInstance().config);
+        this.updateFramebufferScale();
+    }
+
+    public int getDpiScale() {
+        return this.dpiScale;
+    }
+
+    public void setDpiScale(int percent) {
+        percent = DpiScale.normalize(percent);
+        if (this.dpiScale == percent) {
+            return;
+        }
+
+        Client client = Client.getInstance();
+        this.getUIConfig(client.config);
+        this.dpiScale = percent;
+        client.config.addProperty("dpiScale", this.dpiScale);
+        // Rebuild after dispatching the current mouse event, not inside its child iterator.
+        this.screenResizePending = true;
+        client.saveClientData();
+    }
+
+    private static int readDpiScale(JsonObject config) {
+        if (config == null || !config.has("dpiScale")) {
+            return 100;
+        }
+        try {
+            double value = config.get("dpiScale").getAsDouble();
+            return value == 150.0 || value == 175.0 || value == 200.0 ? (int) value : 100;
+        } catch (RuntimeException ignored) {
+            return 100;
+        }
+    }
+
+    public static float getDpiMultiplier() {
+        Client client = Client.getInstance();
+        return client.clientMode == ClientMode.JELLO && client.guiManager != null
+                ? DpiScale.multiplier(client.guiManager.dpiScale) : 1.0F;
+    }
+
+    public static int getScreenWidth() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getWidth(), getDpiMultiplier());
+    }
+
+    public static int getScreenHeight() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getHeight(), getDpiMultiplier());
+    }
+
+    /** Logical window dimensions for HUD rendering and edge-anchored placement. */
+    public static int getHudWidth() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getWidth(), getDpiMultiplier());
+    }
+
+    public static int getHudHeight() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getHeight(), getDpiMultiplier());
+    }
+
+    /** Logical vanilla GUI dimensions for HUDs rendered using the GUI scale matrix. */
+    public static int getHudScaledWidth() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getScaledWidth(), getDpiMultiplier());
+    }
+
+    public static int getHudScaledHeight() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getScaledHeight(), getDpiMultiplier());
+    }
+
+    /** Scale used by pixel operations while a custom GUI is being drawn. */
+    public static float getRenderScaleFactor() {
+        return scaleFactor * getDpiMultiplier();
+    }
+
+    public static int getRenderWidth() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getWidth(), getDpiMultiplier());
+    }
+
+    public static int getRenderHeight() {
+        return DpiScale.logicalSize(Minecraft.getInstance().getMainWindow().getHeight(), getDpiMultiplier());
+    }
+
+    public static int getHudMouseX() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return DpiScale.logicalMouse(minecraft.mouseHelper.getMouseX(), minecraft.getMainWindow().getWidth(), getDpiMultiplier());
+    }
+
+    public static int getHudMouseY() {
+        Minecraft minecraft = Minecraft.getInstance();
+        return DpiScale.logicalMouse(minecraft.mouseHelper.getMouseY(), minecraft.getMainWindow().getHeight(), getDpiMultiplier());
+    }
+
+    private void updateFramebufferScale() {
+        net.minecraft.client.MainWindow window = Minecraft.getInstance().getMainWindow();
+        if (window.getWidth() > 0 && window.getHeight() > 0) {
+            scaleFactor = Math.max(1.0F, Math.max(
+                    window.getFramebufferWidth() / (float) window.getWidth(),
+                    window.getFramebufferHeight() / (float) window.getHeight()));
+        }
+    }
+
+    private void updateMouseCoordinates() {
+        Minecraft mc = Minecraft.getInstance();
+        float multiplier = getDpiMultiplier();
+        this.field41354[0] = DpiScale.logicalMouse(mc.mouseHelper.getMouseX(), mc.getMainWindow().getWidth(), multiplier);
+        this.field41354[1] = DpiScale.logicalMouse(mc.mouseHelper.getMouseY(), mc.getMainWindow().getHeight(), multiplier);
     }
 
     public static boolean method33457(net.minecraft.client.gui.screen.Screen screen) {
@@ -189,9 +298,11 @@ public class GuiManager {
     }
 
     public void endTick() {
+        if (this.screenResizePending) {
+            this.onResize();
+        }
         if (this.screen != null) {
-            this.field41354[0] = Math.max(0, Math.min(Minecraft.getInstance().getMainWindow().getWidth(), (int) Minecraft.getInstance().mouseHelper.getMouseX()));
-            this.field41354[1] = Math.max(0, Math.min(Minecraft.getInstance().getMainWindow().getHeight(), (int) Minecraft.getInstance().mouseHelper.getMouseY()));
+            this.updateMouseCoordinates();
 
             for (int key : this.keysPressed) {
                 this.onKeyPressed(key);
@@ -210,7 +321,7 @@ public class GuiManager {
             }
 
             for (int chr : this.charsTyped) {
-                this.onCharTyped((char) chr);
+                if (this.screen != null) this.screen.charTypedCodePoint(chr);
             }
 
             this.keysPressed.clear();
@@ -226,10 +337,23 @@ public class GuiManager {
                 this.field41357 = true;
             }
 
+            if (this.screenResizePending) {
+                this.onResize();
+                this.updateMouseCoordinates();
+            }
             if (this.screen != null) {
-                this.screen.updatePanelDimensions(this.field41354[0], this.field41354[1]);
+                Screen active = this.screen;
+                active.updatePanelDimensions(this.field41354[0], this.field41354[1]);
+                if (this.screen == active) active.onFrame();
             }
         }
+        // Input received while no custom screen was open must never replay into a later screen.
+        this.keysPressed.clear();
+        this.modifiersPressed.clear();
+        this.mouseButtonsPressed.clear();
+        this.mouseButtonsReleased.clear();
+        this.charsTyped.clear();
+        this.field41347 = 0;
     }
 
     public void onModifierPressed(int modifier) {
@@ -251,48 +375,70 @@ public class GuiManager {
     }
 
     public void renderWatermark() {
+        this.endTick();
         if (Minecraft.getInstance().world != null) {
-            GL11.glDisable(GL11.GL_LIGHTING);
-            int var3 = 0;
-            int var4 = 0;
-            int var5 = 170;
+            float previousDpiMultiplier = renderDpiMultiplier;
+            renderDpiMultiplier = getDpiMultiplier();
+            GL11.glPushMatrix();
+            try {
+                GL11.glScalef(renderDpiMultiplier, renderDpiMultiplier, 1.0F);
+                GL11.glDisable(GL11.GL_LIGHTING);
+                int var3 = 0;
+                int var4 = 0;
+                int var5 = 170;
 
-            if (Minecraft.getInstance().gameSettings.showDebugInfo) {
-                var3 = Minecraft.getInstance().getMainWindow().getWidth() / 2 - var5 / 2;
-            }
-
-            if (Client.getInstance().clientMode != ClientMode.JELLO) {
-                float var7 = 0.5F + TabGUI.animationProgress.calcPercent() * 0.5F;
-                GL11.glAlphaFunc(516, 0.1F);
-                RenderUtil.drawRoundedRect2(4.0F, 2.0F, 106.0F, 28.0F, RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.6F * var7));
-                RenderUtil.drawString(Resources.bold22, 9.0F, 2.0F, "Sigma", RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.5F * var7));
-                RenderUtil.drawString(
-                        Resources.bold22, 8.0F, 1.0F, "Sigma", RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), Math.min(1.0F, var7 * 1.2F))
-                );
-                int var8 = Color.getHSBColor((float) (System.currentTimeMillis() % 4000L) / 4000.0F, 1.0F, 1.0F).getRGB();
-                RenderUtil.drawString(Resources.bold14, 73.0F, 2.0F, Client.FULL_VERSION, RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.5F));
-                RenderUtil.drawString(Resources.bold14, 72.0F, 1.0F, Client.FULL_VERSION, RenderUtil2.applyAlpha(var8, Math.min(1.0F, var7 * 1.4F)));
-            } else {
-                if (!(scaleFactor > 1.0F)) {
-                    Minecraft.getInstance().getTextureManager().bindTexture(new ResourceLocation("com/mentalfrostbyte/gui/resources/sigma/jello_watermark.png"));
-                } else {
-                    Minecraft.getInstance().getTextureManager().bindTexture(new ResourceLocation("com/mentalfrostbyte/gui/resources/sigma/jello_watermark@2x.png"));
+                if (Minecraft.getInstance().gameSettings.showDebugInfo) {
+                    var3 = getHudWidth() / 2 - var5 / 2;
                 }
 
-                RenderSystem.enableBlend();
-                RenderSystem.defaultBlendFunc();
-                RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-                AbstractGui.blit(new MatrixStack(), var3, var4, 0, 0, (int) 170.0F, (int) 104.0F, (int) 170.0F, (int) 104.0F);
+                if (Client.getInstance().clientMode != ClientMode.JELLO) {
+                    float var7 = 0.5F + TabGUI.animationProgress.calcPercent() * 0.5F;
+                    GL11.glAlphaFunc(516, 0.1F);
+                    RenderUtil.drawRoundedRect2(4.0F, 2.0F, 106.0F, 28.0F, RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.6F * var7));
+                    RenderUtil.drawString(Resources.bold22, 9.0F, 2.0F, "Sigma", RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.5F * var7));
+                    RenderUtil.drawString(
+                            Resources.bold22, 8.0F, 1.0F, "Sigma", RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), Math.min(1.0F, var7 * 1.2F))
+                    );
+                    int var8 = Color.getHSBColor((float) (System.currentTimeMillis() % 4000L) / 4000.0F, 1.0F, 1.0F).getRGB();
+                    RenderUtil.drawString(Resources.bold14, 73.0F, 2.0F, Client.FULL_VERSION, RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.5F));
+                    RenderUtil.drawString(Resources.bold14, 72.0F, 1.0F, Client.FULL_VERSION, RenderUtil2.applyAlpha(var8, Math.min(1.0F, var7 * 1.4F)));
+                } else {
+                    if (!(getRenderScaleFactor() > 1.0F)) {
+                        Minecraft.getInstance().getTextureManager().bindTexture(new ResourceLocation("com/mentalfrostbyte/gui/resources/sigma/jello_watermark.png"));
+                    } else {
+                        Minecraft.getInstance().getTextureManager().bindTexture(new ResourceLocation("com/mentalfrostbyte/gui/resources/sigma/jello_watermark@2x.png"));
+                    }
 
+                    RenderSystem.enableBlend();
+                    RenderSystem.defaultBlendFunc();
+                    RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+                    AbstractGui.blit(new MatrixStack(), var3, var4, 0, 0, (int) 170.0F, (int) 104.0F, (int) 170.0F, (int) 104.0F);
 
-                RenderSystem.disableBlend();
+                    RenderSystem.disableBlend();
+                }
+
+                EventBus.call(new EventRender2DOffset());
+            } finally {
+                GL11.glPopMatrix();
+                renderDpiMultiplier = previousDpiMultiplier;
             }
-
-            EventBus.call(new EventRender2DOffset());
         }
 
         if (this.screen != null && Minecraft.getInstance().loadingGui == null) {
-            this.screen.draw(1.0F);
+            float previousDpiMultiplier = renderDpiMultiplier;
+            renderDpiMultiplier = getDpiMultiplier();
+            GL11.glPushMatrix();
+            try {
+                GL11.glScalef(renderDpiMultiplier, renderDpiMultiplier, 1.0F);
+                try (UiDrawContext context = UiDrawContext.begin(
+                        Minecraft.getInstance().getMainWindow().getFramebufferWidth(),
+                        Minecraft.getInstance().getMainWindow().getFramebufferHeight(), getRenderScaleFactor())) {
+                    this.screen.render(context, 1.0F);
+                }
+            } finally {
+                GL11.glPopMatrix();
+                renderDpiMultiplier = previousDpiMultiplier;
+            }
         }
     }
 
@@ -325,6 +471,7 @@ public class GuiManager {
         uiConfig.addProperty("guiBlur", this.guiBlur);
         uiConfig.addProperty("hqIngameBlur", this.hqIngameBlur);
         uiConfig.addProperty("hidpicocoa", hidpiCocoa);
+        uiConfig.addProperty("dpiScale", this.dpiScale);
     }
 
     public void setGuiBlur(boolean to) {
@@ -352,11 +499,16 @@ public class GuiManager {
     }
 
     public void loadUIConfig(JsonObject uiConfig) {
+        int configuredDpiScale = readDpiScale(uiConfig);
+        if (this.dpiScale != configuredDpiScale) {
+            this.dpiScale = configuredDpiScale;
+            this.screenResizePending = this.screen != null;
+        }
         if (this.screen != null) {
             JsonObject var4 = null;
 
             try {
-                var4 = Client.getInstance().config.getAsJsonObject(this.screen.getName());
+                var4 = uiConfig.getAsJsonObject(this.screen.getName());
             } catch (Exception var9) {
                 var4 = new JsonObject();
             } finally {
@@ -398,23 +550,24 @@ public class GuiManager {
     }
 
     public void onResize() throws JsonParseException {
-        if (this.screen != null) {
-            this.getUIConfig(Client.getInstance().config);
-
-            try {
-                this.screen = this.screen.getClass().newInstance();
-            } catch (IllegalAccessException | InstantiationException exc) {
-                Client.logger.warn(exc);
-            }
-
-            this.loadUIConfig(Client.getInstance().config);
+        if (Minecraft.getInstance().getMainWindow().getWidth() <= 0 || Minecraft.getInstance().getMainWindow().getHeight() <= 0) {
+            return;
         }
-
-        if (Minecraft.getInstance().getMainWindow().getWidth() != 0 && Minecraft.getInstance().getMainWindow().getHeight() != 0) {
-            scaleFactor = (float) Math.max(
-                    Minecraft.getInstance().getMainWindow().getFramebufferWidth() / Minecraft.getInstance().getMainWindow().getWidth(),
-                    Minecraft.getInstance().getMainWindow().getFramebufferHeight() / Minecraft.getInstance().getMainWindow().getHeight()
-            );
+        this.updateFramebufferScale();
+        this.screenResizePending = false;
+        if (this.screen != null) {
+            Screen previous = this.screen;
+            this.getUIConfig(Client.getInstance().config);
+            previous.onRemoved();
+            this.screen = null;
+            Screen rebuilt;
+            try {
+                rebuilt = previous.getClass().getConstructor().newInstance();
+            } catch (ReflectiveOperationException exc) {
+                Client.logger.warn("Unable to rebuild GUI after resize", exc);
+                rebuilt = previous;
+            }
+            this.activateScreen(rebuilt);
         }
     }
 
@@ -427,14 +580,33 @@ public class GuiManager {
     }
 
     public void handleScreen(Screen screen) {
+        if (this.screen == screen) return;
         if (this.screen != null) {
             this.getUIConfig(Client.getInstance().config);
+            this.screen.onRemoved();
         }
+        this.activateScreen(screen);
+    }
 
+    private void activateScreen(Screen screen) {
         this.screen = screen;
-        this.loadUIConfig(Client.getInstance().config);
-        if (this.screen != null) {
-            this.screen.updatePanelDimensions(this.field41354[0], this.field41354[1]);
+        try {
+            this.loadUIConfig(Client.getInstance().config);
+            if (screen != null) {
+                screen.onShown();
+                this.updateMouseCoordinates();
+                screen.updatePanelDimensions(this.field41354[0], this.field41354[1]);
+            }
+        } catch (RuntimeException | Error failure) {
+            if (screen != null) {
+                try {
+                    screen.onRemoved();
+                } catch (RuntimeException | Error cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                }
+            }
+            this.screen = null;
+            throw failure;
         }
     }
 

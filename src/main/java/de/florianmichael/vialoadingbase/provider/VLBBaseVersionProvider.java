@@ -28,7 +28,8 @@ public class VLBBaseVersionProvider extends BaseVersionProvider {
     @Override
     public ProtocolVersion getClosestServerProtocol(UserConnection connection) throws Exception {
         if (connection.isClientSide()) {
-            return ViaLoadingBase.getInstance().getTargetVersion();
+            ProtocolVersion target = connection.getChannel().attr(net.minecraft.network.NetworkManager.VIA_TARGET_VERSION).get();
+            return target != null ? target : ViaLoadingBase.getInstance().getTargetVersion();
         }
         return super.getClosestServerProtocol(connection);
     }

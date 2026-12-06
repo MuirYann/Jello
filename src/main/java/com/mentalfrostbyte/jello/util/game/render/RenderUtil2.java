@@ -2,7 +2,9 @@ package com.mentalfrostbyte.jello.util.game.render;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.util.game.MinecraftUtil;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.shader.ShaderGroup;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.ResourceLocation;
 
@@ -10,9 +12,11 @@ import java.awt.*;
 
 public class RenderUtil2 implements MinecraftUtil {
     public static final ResourceLocation BLUR_SHADER = new ResourceLocation("shaders/post/blur.json");
+    private static final GuiBlurOwnership<ShaderGroup> guiBlurGroup = new GuiBlurOwnership<>();
+    private static int previousShaderIndex = GameRenderer.SHADER_COUNT;
 
     public static int applyAlpha(int color, float alpha) {
-        return (int) (alpha * 255.0F) << 24 | color & 16777215;
+        return com.mentalfrostbyte.jello.util.client.render.ui.UiColors.withAlpha(color, alpha);
     }
 
 
@@ -91,36 +95,45 @@ public class RenderUtil2 implements MinecraftUtil {
         return new float[]{offsetX, offsetY, fittedWidth, fittedHeight};
     }
 
-    public static void blur() {
-        if (mc.getRenderViewEntity() instanceof PlayerEntity && Client.getInstance().guiManager.getGuiBlur()) {
-            if (mc.gameRenderer.shaderGroup != null) {
-                mc.gameRenderer.shaderGroup.close();
+    /** Called only when a screen becomes active, never by its constructor or serializer. */
+    public static void beginGuiBlur(Object owner) {
+        RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
+        if (guiBlurGroup.isOwnedBy(owner)) return;
+        Object previousOwner = guiBlurGroup.owner();
+        if (previousOwner != null) endGuiBlur(previousOwner);
+        if (!(mc.getRenderViewEntity() instanceof PlayerEntity)
+                || !Client.getInstance().guiManager.getGuiBlur()) return;
+
+        previousShaderIndex = mc.gameRenderer.shaderIndex;
+        ShaderGroup previous = mc.gameRenderer.shaderGroup;
+        // GameRenderer closes its old group. Claim only a newly installed group;
+        // loadShader may leave the old reference in place if loading fails.
+        mc.gameRenderer.loadShader(BLUR_SHADER);
+        ShaderGroup installed = mc.gameRenderer.shaderGroup;
+        if (installed != null && installed != previous) guiBlurGroup.claim(owner, installed);
+    }
+
+    public static void updateGuiBlur(Object owner, float radius) {
+        RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
+        ShaderGroup installed = guiBlurGroup.activeResource(owner, mc.gameRenderer.shaderGroup);
+        if (installed == null) return;
+        float value = Float.isFinite(radius) ? Math.max(0.0F, Math.min(64.0F, radius)) : 0.0F;
+        for (net.minecraft.client.shader.Shader pass : installed.listShaders) {
+            net.minecraft.client.shader.ShaderUniform uniform = pass.getShaderManager().func_216539_a("Radius");
+            if (uniform != null) uniform.set(value);
+        }
+    }
+
+    public static void endGuiBlur(Object owner) {
+        // Check before touching ownership. A wrong-thread caller cannot orphan the effect.
+        RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
+        guiBlurGroup.release(owner, mc.gameRenderer.shaderGroup, installed -> {
+            if (previousShaderIndex < 0 || previousShaderIndex >= GameRenderer.SHADER_COUNT) {
+                mc.gameRenderer.stopUseShader();
+            } else {
+                mc.gameRenderer.loadShader(GameRenderer.SHADERS_TEXTURES[previousShaderIndex]);
             }
-
-            mc.gameRenderer.loadShader(BLUR_SHADER);
-        }
-
-        setShaderParams(20);
-    }
-
-    public static void setShaderParams(int radius) {
-        if (mc.gameRenderer.shaderGroup != null) {
-            mc.gameRenderer.shaderGroup.listShaders.get(0).getShaderManager().getShaderUniform("Radius").set((float) radius);
-            mc.gameRenderer.shaderGroup.listShaders.get(1).getShaderManager().getShaderUniform("Radius").set((float) radius);
-        }
-    }
-
-
-
-
-
-
-    public static void resetShaders() {
-        if (mc.gameRenderer.shaderIndex == GameRenderer.SHADER_COUNT) {
-            mc.gameRenderer.shaderGroup = null;
-        } else {
-            mc.gameRenderer.loadShader(GameRenderer.SHADERS_TEXTURES[mc.gameRenderer.shaderIndex]);
-        }
+        });
     }
 
     public static float[] intColorToFloatArrayColor(int color) {
@@ -195,7 +208,4 @@ public class RenderUtil2 implements MinecraftUtil {
         return new Color(blendedR / 255.0F, blendedG / 255.0F, blendedB / 255.0F);
     }
 
-    public static void setShaderParamsRounded(float radius) {
-        setShaderParams(Math.round(radius * 20.0F));
-    }
 }

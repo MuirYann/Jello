@@ -86,6 +86,7 @@ public class MinibloxGamePlay extends Module {
     @SuppressWarnings("unused")
     @EventTarget
     public void onWorldEvent(EventLoadWorld e) {
+        if (!isEnabled()) return;
         if (autoBuy.currentValue) AutoBuy.onWorldEvent(e);
         sent = false;
     }
@@ -93,38 +94,38 @@ public class MinibloxGamePlay extends Module {
     @SuppressWarnings("unused")
     @EventTarget
     public void onUpdateEvent(EventMotion e) {
-        if (!autoBuy.currentValue) return;
+        if (!isEnabled() || !autoBuy.currentValue) return;
         AutoBuy.onUpdateEvent(e);
     }
 
     @SuppressWarnings("unused")
     @EventTarget
     public void onLivingDeath(LivingDeathEvent e) {
-        if (!autoBuy.currentValue) return;
+        if (!isEnabled() || !autoBuy.currentValue) return;
         AutoBuy.onLivingDeathEvent(e);
     }
 
     @SuppressWarnings("unused")
     @EventTarget
     public void onReceive(EventReceivePacket event) {
+        if (!isEnabled() || parentModule == null || mc.player == null || mc.getConnection() == null) {
+            return;
+        }
         IPacket<?> packet = event.packet;
-        if (mc.player != null) {
-            if (packet instanceof SCustomPayloadPlayPacket pl) {
-                if (!pl.getChannelName().equals(NAME_S2C_CHANNEL)) return;
-                final var pb = pl.getBufferData();
-                minibloxName = pb.readString();
-                Client.getInstance().notificationManager.send(new Notification(
-                        "GamePlay",
-                        "Your miniblox username is " + minibloxName
-                ));
-            }
-            if (!sent) {
-                mc.getConnection().sendPacket(new CCustomPayloadPacket(
-                    NAME_C2S_CHANNEL, EMPTY_BUFFER
-                ));
-                sent = true;
-            }
-            if (packet instanceof SChatPacket chatPacket) {
+        if (packet instanceof SCustomPayloadPlayPacket pl) {
+            if (!pl.getChannelName().equals(NAME_S2C_CHANNEL)) return;
+            final var pb = pl.getBufferData();
+            minibloxName = pb.readString();
+            Client.getInstance().notificationManager.send(new Notification(
+                    "GamePlay",
+                    "Your miniblox username is " + minibloxName
+            ));
+        }
+        if (!sent) {
+            mc.getConnection().sendPacket(new CCustomPayloadPacket(NAME_C2S_CHANNEL, EMPTY_BUFFER));
+            sent = true;
+        }
+        if (packet instanceof SChatPacket chatPacket) {
                 String text = chatPacket.getChatComponent().getString().replaceAll("§.", "");
                 if (chatPacket.getType() != ChatType.SYSTEM) {
                     return;
@@ -207,6 +208,5 @@ public class MinibloxGamePlay extends Module {
                     }
                 }
             }
-        }
     }
 }

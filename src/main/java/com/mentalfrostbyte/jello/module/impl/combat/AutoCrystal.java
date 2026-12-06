@@ -1,4 +1,17 @@
+/*
+ * Damage constraints, target validation and destroy flow adapted from LiquidBounce
+ * CrystalAuraDamageOptions and SubmoduleCrystalDestroyer (CCBlueX, 2015-2026).
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Existing 1.16 placement and explosion estimation remain platform adapters.
+ */
 package com.mentalfrostbyte.jello.module.impl.combat;
+
+import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CombatActions;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CombatTargeting;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CrystalDamagePolicy;
+import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
 
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
@@ -136,11 +149,24 @@ public class AutoCrystal extends Module {
         registerSetting(safety = new BooleanSetting("Safety", "Respect Self and NoSuicide", true));
         registerSetting(lethalMultiplier = new NumberSetting<>("Lethal", "Damage that ignores thresholds, as target health multiple", 1.0F, 0.5F, 3.0F, 0.1F));
 
+        registerSetting(maxFriendDamage = new NumberSetting<>("Friend Damage", "Maximum estimated damage to friends", 4F, 0F, 36F, 0.1F));
         instance = this;
     }
 
+    private final NumberSetting<Float> maxFriendDamage;
+
     @Override
-    public void onDisable() {
+    public void onEnable() { resetState(); }
+
+    @EventTarget
+    public void onWorld(EventLoadWorld event) { resetState(); }
+
+    @Override
+    public void onDisable() { resetState(); }
+
+    private void resetState() {
+        targets.clear();
+        breaks.clear();
         crystalPos = null;
         displayTarget = null;
         lastDamage = 0.0F;
@@ -155,7 +181,9 @@ public class AutoCrystal extends Module {
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
-        if (!this.isEnabled() || mc.player == null || mc.world == null) {
+        if (!this.isEnabled() || mc.player == null || mc.world == null || mc.getConnection() == null
+                || !mc.player.isAlive() || mc.player.isSpectator() || mc.currentScreen != null) {
+            resetState();
             return;
         }
 
@@ -171,12 +199,10 @@ public class AutoCrystal extends Module {
             return;
         }
 
-        this.breakPass(manual);
-
         boolean paused = this.eatingPause.getCurrentValue() && mc.player.isHandActive();
-        if (!manual && !paused) {
-            this.placePass();
-        }
+        if (manual || paused) return;
+        this.breakPass(false);
+        if (this.afterBreak.getCurrentValue() || this.breaks.isEmpty()) this.placePass();
     }
 
     @EventTarget
@@ -217,8 +243,8 @@ public class AutoCrystal extends Module {
 
     private void collectTargets() {
         this.targets.clear();
-        for (PlayerEntity player : CombatUtil.getEnemies((float) this.targetRange.getCurrentValue())) {
-            if (player.hurtTime <= (int) (float) this.hurtTime.getCurrentValue()) {
+        for (var entity : CombatTargeting.collect(this, this.targetRange.getCurrentValue(), "Health", displayTarget)) {
+            if (entity instanceof PlayerEntity player && player.hurtTime <= (int) (float) this.hurtTime.getCurrentValue()) {
                 this.targets.add(new Target(player, (int) (float) this.predictTicks.getCurrentValue()));
             }
         }
@@ -238,14 +264,16 @@ public class AutoCrystal extends Module {
         this.breaks.clear();
 
 
-        float reach = Math.min(Math.max((float) this.range.getCurrentValue() + 1.0F, 4.0F), 6.0F);
+        float reach = this.range.getCurrentValue();
         AxisAlignedBB area = mc.player.getBoundingBox().grow(reach);
         Vector3d eye = mc.player.getEyePosition(1.0F);
         float myHealth = effectiveHealth(mc.player);
 
         for (EnderCrystalEntity crystal : mc.world.getEntitiesWithinAABB(EnderCrystalEntity.class, area, entity -> true)) {
             Vector3d vec = crystal.getPositionVec();
-            if (eye.distanceTo(vec) > reach) {
+            if (CombatTargeting.distanceSquared(crystal) > reach * reach
+                    || CombatTargeting.findAim(crystal, reach, Math.min(reach, wallRange.getCurrentValue()),
+                        new Rotation(mc.player.rotationYaw, mc.player.rotationPitch)) == null) {
                 continue;
             }
 
@@ -300,13 +328,16 @@ public class AutoCrystal extends Module {
                 continue;
             }
 
-            if (!quiet && this.rotate.getCurrentValue() && this.onBreak.getCurrentValue()) {
-                Rotations.look(option.vec.add(0.0D, this.yOffset.getCurrentValue(), 0.0D), this.visual.getCurrentValue());
+            if (this.rotate.getCurrentValue()) {
+                CombatTargeting.Aim aim = CombatTargeting.findAim(option.crystal, reach, Math.min(reach, wallRange.getCurrentValue()),
+                        new Rotation(mc.player.rotationYaw, mc.player.rotationPitch));
+                if (aim == null) continue;
+                Rotations.look(aim.point(), this.visual.getCurrentValue());
             }
-
-            mc.playerController.attackEntity(mc.player, option.crystal);
-            mc.player.resetCooldown();
-            mc.player.swingArm(Hand.MAIN_HAND);
+            if (!friendDamageAllowed(option.vec) || !breakAllowed(this.damage(option.vec,
+                    new Target(option.target, (int) (float) predictTicks.getCurrentValue()), false),
+                    this.damage(option.vec, mc.player), option.target, effectiveHealth(mc.player))) continue;
+            if (!CombatActions.attack(option.crystal, true)) continue;
 
             this.lastAttackPerId.put(id, now);
             this.lastBreakAt = now;
@@ -320,27 +351,8 @@ public class AutoCrystal extends Module {
     }
 
     private boolean breakAllowed(float damage, float selfDamage, PlayerEntity target, float myHealth) {
-        boolean lethal = damage >= effectiveHealth(target) * this.lethalMultiplier.getCurrentValue();
-
-
-        if (selfDamage >= myHealth && !lethal) {
-            return false;
-        }
-        if (!this.safety.getCurrentValue() || lethal) {
-            return true;
-        }
-
-
-        if (selfDamage > this.maxSelf.getCurrentValue() && selfDamage >= damage) {
-            return false;
-        }
-        if (selfDamage > myHealth - this.noSuicide.getCurrentValue() && selfDamage >= damage) {
-            return false;
-        }
-        if (this.smart.getCurrentValue() && damage < selfDamage) {
-            return false;
-        }
-        return damage > 0.0F;
+        return CrystalDamagePolicy.accepts(damage, selfDamage, myHealth, this.breakMin.getCurrentValue(),
+                this.maxSelf.getCurrentValue(), this.noSuicide.getCurrentValue(), this.safety.getCurrentValue(), this.smart.getCurrentValue());
     }
 
 
@@ -372,8 +384,7 @@ public class AutoCrystal extends Module {
             if (eyeDistance > this.range.getCurrentValue()) {
                 continue;
             }
-            if (eyeDistance > this.wallRange.getCurrentValue()
-                    && this.multiPoint.getCurrentValue() && !VisibilityUtil.canSeeAny(base)) {
+            if (eyeDistance > this.wallRange.getCurrentValue() && !VisibilityUtil.canSeeAny(base)) {
                 continue;
             }
             if (!BlockPlace.canPlaceCrystal(base.up())) {
@@ -424,7 +435,8 @@ public class AutoCrystal extends Module {
 
             float exact = this.damage(crystalCenter(option.base),
                     new Target(option.target, (int) (float) this.predictTicks.getCurrentValue()), false);
-            if (!this.placeAllowed(exact, this.damage(crystalCenter(option.base), self, false), option.target)) {
+            if (!this.placeAllowed(exact, this.damage(crystalCenter(option.base), self, false), option.target)
+                    || !friendDamageAllowed(crystalCenter(option.base)) || !BlockPlace.canPlaceCrystal(option.base.up())) {
                 continue;
             }
 
@@ -437,24 +449,17 @@ public class AutoCrystal extends Module {
     }
 
     private boolean placeAllowed(float damage, float selfDamage, PlayerEntity target) {
-        boolean lethal = damage >= effectiveHealth(target) * this.lethalMultiplier.getCurrentValue();
-        float myHealth = effectiveHealth(mc.player);
+        return CrystalDamagePolicy.accepts(damage, selfDamage, effectiveHealth(mc.player), this.minDamage.getCurrentValue(),
+                this.maxSelf.getCurrentValue(), this.noSuicide.getCurrentValue(), this.safety.getCurrentValue(), this.smart.getCurrentValue());
+    }
 
-        if (selfDamage >= myHealth && !lethal) {
-            return false;
+    private boolean friendDamageAllowed(Vector3d source) {
+        for (PlayerEntity player : mc.world.getPlayers()) {
+            if (player != mc.player && player.isAlive()
+                    && (Client.getInstance().friendManager.isFriendPure(player) || Teams.isTeammate(player))
+                    && this.damage(source, player) > maxFriendDamage.getCurrentValue()) return false;
         }
-        if (this.safety.getCurrentValue() && !lethal) {
-            if (selfDamage > this.maxSelf.getCurrentValue() && selfDamage >= damage) {
-                return false;
-            }
-            if (selfDamage > myHealth - this.noSuicide.getCurrentValue() && selfDamage >= damage) {
-                return false;
-            }
-            if (this.smart.getCurrentValue() && damage < selfDamage) {
-                return false;
-            }
-        }
-        return lethal || damage >= this.minDamage.getCurrentValue();
+        return true;
     }
 
     private void doPlace(BlockPos base) {
@@ -478,9 +483,12 @@ public class AutoCrystal extends Module {
             }
         }
 
-        boolean placed = BlockPlace.placeCrystal(crystal, this.rotate.getCurrentValue());
-        if (hotbarSwap) {
-            InventorySwitch.switchToSlot(previous);
+        boolean placed;
+        try {
+            placed = BlockPlace.placeCrystal(crystal, this.rotate.getCurrentValue());
+        } finally {
+            if (hotbarSwap) InventorySwitch.switchToSlot(previous);
+            else if (InventorySwitch.isSwapPending()) InventorySwitch.swapBack();
         }
 
         if (placed) {

@@ -14,18 +14,18 @@ public class GameIdler extends Module {
 
     @EventTarget
     public void onRender(EventRender2DOffset event) {
-        if (this.isEnabled()) {
-            boolean focused = GLFW.glfwGetWindowAttrib(mc.getMainWindow().getHandle(), GLFW.GLFW_FOCUSED) == 1;
-            if (focused) {
-                Minecraft.getInstance().getMainWindow().setFramerateLimit(mc.gameSettings.framerateLimit);
-            } else {
-                Minecraft.getInstance().getMainWindow().setFramerateLimit(5);
-            }
+        if (!this.isEnabled() || mc.getMainWindow() == null || mc.gameSettings == null) {
+            return;
         }
+
+        boolean focused = GLFW.glfwGetWindowAttrib(mc.getMainWindow().getHandle(), GLFW.GLFW_FOCUSED) == 1;
+        mc.getMainWindow().setFramerateLimit(focused ? mc.gameSettings.framerateLimit : 5);
     }
 
     @Override
     public void onDisable() {
-        Minecraft.getInstance().getMainWindow().setFramerateLimit(mc.gameSettings.framerateLimit);
+        if (mc.getMainWindow() != null && mc.gameSettings != null) {
+            mc.getMainWindow().setFramerateLimit(mc.gameSettings.framerateLimit);
+        }
     }
 }

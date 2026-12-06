@@ -14,7 +14,6 @@ import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import net.minecraft.util.math.vector.Vector3i;
-import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -87,20 +86,16 @@ public class MapPanel extends Element {
          -7687425
       );
       RenderUtil.initStencilBuffer();
-      RenderUtil.drawRoundedButton(
-         (float)this.xA, (float)this.yA, (float)this.widthA, (float)this.heightA, 14.0F, ClientColors.LIGHT_GREYISH_BLUE.getColor()
-      );
-      RenderUtil.configureStencilTest();
-      GL11.glPushMatrix();
-      GL11.glTranslatef((float)this.getXA(), (float)this.getYA(), 0.0F);
-      this.waypointList.draw(partialTicks);
-      GL11.glPopMatrix();
-      GL11.glPushMatrix();
-      GL11.glTranslatef((float)this.getXA(), (float)this.getYA(), 0.0F);
-      this.field20614.draw(partialTicks);
-      GL11.glPopMatrix();
-      RenderUtil.restorePreviousStencilBuffer();
-      RenderUtil.drawRoundedRect2(
+      try {
+         RenderUtil.drawRoundedButton(
+            (float)this.xA, (float)this.yA, (float)this.widthA, (float)this.heightA, 14.0F, ClientColors.LIGHT_GREYISH_BLUE.getColor()
+         );
+         RenderUtil.configureStencilTest();
+         super.draw(partialTicks);
+      } finally {
+         RenderUtil.restorePreviousStencilBuffer();
+      }
+       RenderUtil.drawRoundedRect2(
          (float)(this.xA + this.field20616),
          (float)(this.yA),
          1.0F,
@@ -114,7 +109,7 @@ public class MapPanel extends Element {
          (float)this.xA,
          (float)((this.parent.getHeightA() - this.heightA) / 2 - 70),
          this.title,
-         ClientColors.DEEP_TEAL.getColor()
+         0xFFFFFFFF
       );
       String var7 = Client.getInstance().waypointsManager.method29998().replace("/", " - ");
       RenderUtil.drawString(

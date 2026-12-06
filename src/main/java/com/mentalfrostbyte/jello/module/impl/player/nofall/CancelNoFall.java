@@ -14,9 +14,14 @@ public class CancelNoFall extends Module {
     public CancelNoFall() {
         super(ModuleCategory.PLAYER, "Cancel", "Cancel NoFall");
     }
+    @Override
+    public void onDisable() {
+        falling = false;
+    }
+
     @EventTarget
     public void onSendPacket(EventSendPacket event) {
-        if (!this.isEnabled() || event.cancelled) return;
+        if (!this.isEnabled() || event.cancelled || mc.player == null) return;
         if (event.packet instanceof CPlayerPacket) {
             if (mc.player.fallDistance > 3f) {
                 falling = true;
@@ -28,7 +33,11 @@ public class CancelNoFall extends Module {
     }
     @EventTarget
     public void onReceivePacket(EventReceivePacket event) {
-        if (event.packet instanceof SPlayerPositionLookPacket packet && falling) {
+        if (!this.isEnabled() || !falling || mc.player == null || mc.getConnection() == null) {
+            return;
+        }
+
+        if (event.packet instanceof SPlayerPositionLookPacket packet) {
             mc.getConnection().sendPacket(
                     new CPlayerPacket.PositionRotationPacket(
                             packet.getX(), packet.getY(),

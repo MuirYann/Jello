@@ -1346,6 +1346,45 @@ public class GlStateManager
         GL11.glDeleteTextures(textures);
     }
 
+    /** Reconcile legacy raw-GL UI state once at a rendering boundary. */
+    public static void resyncUiState()
+    {
+        RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
+        ALPHA_TEST.test.currentState = GL11.glIsEnabled(GL11.GL_ALPHA_TEST);
+        ALPHA_TEST.func = GL11.glGetInteger(GL11.GL_ALPHA_TEST_FUNC);
+        ALPHA_TEST.ref = GL11.glGetFloat(GL11.GL_ALPHA_TEST_REF);
+        BLEND.blend.currentState = GL11.glIsEnabled(GL11.GL_BLEND);
+        BLEND.srcFactorRgb = GL11.glGetInteger(GL14.GL_BLEND_SRC_RGB);
+        BLEND.dstFactorRgb = GL11.glGetInteger(GL14.GL_BLEND_DST_RGB);
+        BLEND.srcFactorAlpha = GL11.glGetInteger(GL14.GL_BLEND_SRC_ALPHA);
+        BLEND.dstFactorAlpha = GL11.glGetInteger(GL14.GL_BLEND_DST_ALPHA);
+        DEPTH.test.currentState = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        DEPTH.mask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        DEPTH.func = GL11.glGetInteger(GL11.GL_DEPTH_FUNC);
+        CULL.cullFace.currentState = GL11.glIsEnabled(GL11.GL_CULL_FACE);
+        CULL.mode = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
+        LIGHTING.currentState = GL11.glIsEnabled(GL11.GL_LIGHTING);
+        COLOR_MATERIAL.colorMaterial.currentState = GL11.glIsEnabled(GL11.GL_COLOR_MATERIAL);
+        RESCALE_NORMAL.currentState = GL11.glIsEnabled(org.lwjgl.opengl.GL12.GL_RESCALE_NORMAL);
+        shadeModel = GL11.glGetInteger(GL11.GL_SHADE_MODEL);
+        FLOAT_4_BUFFER.clear();
+        GL11.glGetFloatv(GL11.GL_CURRENT_COLOR, FLOAT_4_BUFFER);
+        COLOR.red = FLOAT_4_BUFFER.get(0);
+        COLOR.green = FLOAT_4_BUFFER.get(1);
+        COLOR.blue = FLOAT_4_BUFFER.get(2);
+        COLOR.alpha = FLOAT_4_BUFFER.get(3);
+        int actualTexture = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        int fixedUnits = Math.min(TEXTURES.length, GL11.glGetInteger(GL13.GL_MAX_TEXTURE_UNITS));
+        for (int unit = 0; unit < fixedUnits; unit++)
+        {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+            TEXTURES[unit].textureName = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+            TEXTURES[unit].texture2DState.currentState = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
+        }
+        GL13.glActiveTexture(actualTexture);
+        activeTexture = actualTexture - GL13.GL_TEXTURE0;
+    }
+
     public static void bindTexture(int textureIn)
     {
         RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
@@ -1359,6 +1398,31 @@ public class GlStateManager
             {
                 SmartAnimations.textureRendered(textureIn);
             }
+        }
+    }
+
+    /**
+     * Binds a texture on the given unit even when the cached state disagrees with the driver.
+     * Raw-GL draw code rebinds units without touching this cache, so a plain {@link #bindTexture} can be skipped and
+     * the quad then samples whatever the previous pass left behind (block atlas, lightmap, ...).
+     */
+    public static void bindTextureUncached(int textureUnit, int textureIn)
+    {
+        RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
+
+        GL13.glActiveTexture(textureUnit);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureIn);
+        int unit = textureUnit - GL13.GL_TEXTURE0;
+
+        if (unit >= 0 && unit < TEXTURES.length)
+        {
+            activeTexture = unit;
+            TEXTURES[unit].textureName = textureIn;
+        }
+
+        if (SmartAnimations.isActive())
+        {
+            SmartAnimations.textureRendered(textureIn);
         }
     }
 

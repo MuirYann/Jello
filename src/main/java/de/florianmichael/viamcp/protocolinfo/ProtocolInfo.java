@@ -26,6 +26,8 @@ import java.util.List;
 public record ProtocolInfo(String name, String description, String releaseDate, ProtocolVersion protocolVersion) {
     private static final String NO_DESC = "No Description Available";
 
+    public static ProtocolInfo R26_2 = new ProtocolInfo("26.2", NO_DESC, "2026", ProtocolVersion.v26_2);
+    public static ProtocolInfo R26_1 = new ProtocolInfo("26.1-26.1.2", NO_DESC, "2026", ProtocolVersion.v26_1);
     public static ProtocolInfo R1_21_11 = new ProtocolInfo("Mounts of Mayhem", NO_DESC, "December 9, 2025", ProtocolVersion.v1_21_11);
     public static ProtocolInfo R1_21_9 = new ProtocolInfo("The Copper Age", NO_DESC, "September 30, 2025", ProtocolVersion.v1_21_9);
     public static ProtocolInfo R1_21_7 = new ProtocolInfo("1.21.7-1.21.8", NO_DESC, "June 30, 2025", ProtocolVersion.v1_21_7);
@@ -89,7 +91,8 @@ public record ProtocolInfo(String name, String description, String releaseDate, 
             R1_18, R1_18_2,
             R1_19, R1_19_1, R1_19_3, R1_19_4,
             R1_20, R1_20_2, R1_20_3, R1_20_5,
-            R1_21, R1_21_2, R1_21_4, R1_21_5, R1_21_6, R1_21_7, R1_21_9, R1_21_11
+            R1_21, R1_21_2, R1_21_4, R1_21_5, R1_21_6, R1_21_7, R1_21_9, R1_21_11,
+            R26_1, R26_2
     );
 
     public static ProtocolInfo fromProtocolVersion(final ProtocolVersion protocolVersion) {

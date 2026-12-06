@@ -4,6 +4,7 @@ import com.google.common.base.MoreObjects;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.player.EventHandAnimation;
 import com.mentalfrostbyte.jello.module.impl.player.OldHitting;
+import com.mentalfrostbyte.jello.module.impl.render.HandBlockWetnessRenderer;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.vertex.IVertexBuilder;
 import net.minecraft.client.Minecraft;
@@ -217,6 +218,17 @@ public class FirstPersonRenderer {
     }
 
     public void renderItemInFirstPerson(float partialTicks, MatrixStack matrixStackIn, IRenderTypeBuffer.Impl bufferIn, ClientPlayerEntity playerEntityIn, int combinedLightIn) {
+        HandBlockWetnessRenderer.beginFrame(playerEntityIn.world, this.itemStackMainHand, this.itemStackOffHand);
+        try {
+            this.renderHands(partialTicks, matrixStackIn, bufferIn, playerEntityIn, combinedLightIn);
+            // The normal buffers have finished; replay only captured block surfaces, never the hands.
+            HandBlockWetnessRenderer.draw();
+        } finally {
+            HandBlockWetnessRenderer.endFrame();
+        }
+    }
+
+    private void renderHands(float partialTicks, MatrixStack matrixStackIn, IRenderTypeBuffer.Impl bufferIn, ClientPlayerEntity playerEntityIn, int combinedLightIn) {
         float f = playerEntityIn.getSwingProgress(partialTicks);
         Hand hand = MoreObjects.firstNonNull(playerEntityIn.swingingHand, Hand.MAIN_HAND);
         float f1 = MathHelper.lerp(partialTicks, playerEntityIn.prevRotationPitch, playerEntityIn.rotationPitch);

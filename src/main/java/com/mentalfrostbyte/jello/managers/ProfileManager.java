@@ -13,6 +13,7 @@ import java.util.List;
 import com.google.gson.*;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
+import com.mentalfrostbyte.jello.util.client.ClientModeConfig;
 import com.mentalfrostbyte.jello.managers.util.profile.Profile;
 import com.mentalfrostbyte.jello.module.data.ModuleSettingInitializr;
 import org.apache.commons.io.IOUtils;
@@ -175,16 +176,17 @@ public class ProfileManager {
         Client.getInstance().saveClientData();
         ModuleSettingInitializr.modOffsetMap = new HashMap<>();
 
+        JsonObject selectedConfig = config.moduleConfig == null ? new JsonObject() : config.moduleConfig.deepCopy();
         if (Client.getInstance().clientMode != ClientMode.CLASSIC) {
             this.currentConfigs.moduleConfig = Client.getInstance().moduleManager.loadCurrentConfig(new JsonObject());
             this.currentConfigs = config;
-            Client.getInstance().config.addProperty("profile", config.profileName);
+            ClientModeConfig.saveProfile(Client.getInstance().config, Client.getInstance().clientMode, config.profileName);
         } else {
-            this.currentConfigs.moduleConfig = config.getDefaultConfig();
-            Client.getInstance().config.addProperty("profile", "Classic");
+            // Import settings into Classic without mutating the source Jello profile.
+            this.currentConfigs.moduleConfig = selectedConfig;
         }
 
-        Client.getInstance().moduleManager.load(config.moduleConfig);
+        Client.getInstance().moduleManager.load(selectedConfig);
         Client.getInstance().saveClientData();
     }
 

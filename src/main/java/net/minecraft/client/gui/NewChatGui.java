@@ -130,6 +130,9 @@ public class NewChatGui extends AbstractGui {
                                     float[] cornerA = RenderUtil.projectToPixels(-2.0F, (float) (yOffset - lineHeight));
                                     float[] cornerB = RenderUtil.projectToPixels(
                                             (float) (scaledChatWidth + 4), (float) yOffset);
+                                    if (cornerA == null || cornerB == null) {
+                                        continue;
+                                    }
                                     int pixelX = (int) Math.floor(Math.min(cornerA[0], cornerB[0]));
                                     int pixelY = (int) Math.floor(Math.min(cornerA[1], cornerB[1]));
                                     int pixelWidth = Math.max(1, (int) Math.ceil(Math.max(cornerA[0], cornerB[0])) - pixelX);

@@ -1,45 +1,58 @@
+/*
+ * Adapted from LiquidBounce ModuleNoClip, Copyright (c) 2015-2026 CCBlueX.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.mentalfrostbyte.jello.module.impl.movement.phase;
 
-
+import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventBlockCollision;
 import com.mentalfrostbyte.jello.event.impl.game.world.EventPushBlock;
+import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMove;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
-import com.mentalfrostbyte.jello.module.Module;
-import com.mentalfrostbyte.jello.module.data.ModuleCategory;
-import com.mentalfrostbyte.jello.util.game.player.PlayerUtil;
-import com.mentalfrostbyte.jello.util.game.player.MovementUtil;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-public class FullBlockPhase extends Module {
+/** Keeps the existing default FullBlock configuration name with the basic local no-clip controller. */
+public class FullBlockPhase extends NoClipPhase {
     public FullBlockPhase() {
-        super(ModuleCategory.MOVEMENT, "FullBlock", "Basic phase");
+        super("FullBlock", "Basic phase");
+    }
+
+    // The Jello event bus registers declared methods, so forward the inherited controller explicitly.
+    @Override
+    @EventTarget
+    public void EventMove(EventMove event) {
+        super.EventMove(event);
+    }
+
+    @Override
+    @EventTarget
+    public void EventPushBlock(EventPushBlock event) {
+        super.EventPushBlock(event);
+    }
+
+    @Override
+    @EventTarget
+    public void TickEvent(EventUpdate event) {
+        super.TickEvent(event);
+    }
+
+    @Override
+    @EventTarget
+    public void TickEvent(EventBlockCollision event) {
+        super.TickEvent(event);
+    }
+
+    @Override
+    @EventTarget
+    public void onCorrection(EventReceivePacket event) {
+        super.onCorrection(event);
     }
 
     @EventTarget
     public void EventUpdate(EventMotion event) {
-        if (this.isEnabled() && PlayerUtil.isCollidingWithSurroundingBlocks()) {
-            event.setMoving(true);
-        }
-    }
-
-    @EventTarget
-    public void EventMove(EventMove event) {
-        if (this.isEnabled()) {
-            if (!PlayerUtil.isCollidingWithSurroundingBlocks()) {
-                if (mc.player.collidedHorizontally) {
-                    MovementUtil.setMotion(event, 0.0);
-                    MovementUtil.movePlayerInDirection(1.1920931E-8);
-                }
-            } else {
-                MovementUtil.movePlayerInDirection(0.617);
-            }
-        }
-    }
-
-    @EventTarget
-    public void EventPushBlock(EventPushBlock event) {
-        if (this.isEnabled()) {
-            event.cancelled = true;
+        if (this.isEnabled() && mc.player != null && !mc.player.isPassenger()) {
+            event.setOnGround(false);
         }
     }
 }

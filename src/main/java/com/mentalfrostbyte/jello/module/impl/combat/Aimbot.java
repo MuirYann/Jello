@@ -1,71 +1,53 @@
+/*
+ * Adapted from LiquidBounce ModuleAimbot.kt and TargetTracker.kt.
+ * Copyright (c) 2015-2026 CCBlueX. SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.mentalfrostbyte.jello.module.impl.combat;
 
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.data.ModuleWithModuleSettings;
-import com.mentalfrostbyte.jello.module.impl.combat.aimbot.*;
+import com.mentalfrostbyte.jello.module.impl.combat.aimbot.BasicAimbot;
+import com.mentalfrostbyte.jello.module.impl.combat.aimbot.SmoothAimbot;
+import com.mentalfrostbyte.jello.module.impl.combat.support.CombatTargeting;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
-import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
-import com.mentalfrostbyte.jello.util.game.world.EntityUtil;
+import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
+import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.item.ArmorStandEntity;
-import net.minecraft.entity.player.PlayerEntity;
-
-import java.util.List;
 
 public class Aimbot extends ModuleWithModuleSettings {
     public Aimbot() {
-        super(ModuleCategory.COMBAT,
-                "Aimbot",
-                "Automatically aim at players",
-                new BasicAimbot(),
-                new SmoothAimbot());
-        this.registerSetting(new BooleanSetting("Players", "Aim at players", true));
-        this.registerSetting(new BooleanSetting("Animals/Monsters", "Aim at animals and monsters", false));
-        this.registerSetting(new BooleanSetting("Invisible", "Aim at invisible entites", true));
+        super(ModuleCategory.COMBAT, "Aimbot", "Target selection and aim assistance", new BasicAimbot(), new SmoothAimbot());
+        registerSetting(new BooleanSetting("Players", "Aim at players", true));
+        registerSetting(new BooleanSetting("Animals/Monsters", "Aim at other living targets", false));
+        registerSetting(new BooleanSetting("Invisible", "Aim at invisible entities", true));
+        registerSetting(new BooleanSetting("Only On Click", "Aim only while holding attack", false));
+        registerSetting(new BooleanSetting("Horizontal", "Adjust yaw", true));
+        registerSetting(new BooleanSetting("Vertical", "Adjust pitch", true));
+        registerSetting(new NumberSetting<>("FOV", "Maximum crosshair angle", 180F, 1F, 180F, 1F));
+        registerSetting(new NumberSetting<>("Wall Range", "Distance for aiming through a wall", 0F, 0F, 8F, 0.1F));
+    }
+
+    public boolean canAim() {
+        return mc.player != null && mc.world != null && mc.currentScreen == null
+                && mc.player.isAlive() && !mc.player.isSpectator()
+                && (!getBooleanValueFromSettingName("Only On Click") || mc.gameSettings.keyBindAttack.isKeyDown())
+                && KillAura.targetEntity == null;
     }
 
     public Entity getTarget(float maxDistance) {
-        List<Entity> entities = EntityUtil.getEntitesInWorld(__ -> true);
-        Entity target = null;
-
-        for (Entity entity : entities) {
-            if (entity != mc.player) {
-                if (!Client.getInstance().friendManager.isFriendPure(entity)) {
-                    if (entity instanceof LivingEntity) {
-                        if (((LivingEntity) entity).getHealth() != 0.0F) {
-                            if (!(mc.player.getDistance(entity) > maxDistance)) {
-                                if (mc.player.canAttack((LivingEntity) entity)) {
-                                    if (entity instanceof ArmorStandEntity)
-                                        continue;
-                                    if (!this.getBooleanValueFromSettingName("Players") && entity instanceof PlayerEntity) {
-
-                                    } else if (entity instanceof PlayerEntity && Client.getInstance().botManager.isBot(entity)) {
-
-                                    } else if (!this.getBooleanValueFromSettingName("Invisible") && entity.isInvisible()) {
-
-                                    } else if (!this.getBooleanValueFromSettingName("Animals/Monsters") && !(entity instanceof PlayerEntity)) {
-
-                                    } else if (mc.player.getRidingEntity() != null && mc.player.getRidingEntity().equals(entity)) {
-
-                                    } else if (!entity.isInvulnerable()) {
-                                        if (entity instanceof PlayerEntity
-                                                && CombatUtil.arePlayersOnSameTeam((PlayerEntity) entity)
-                                                && Client.getInstance().moduleManager.getModuleByClass(Teams.class).isEnabled()) {
-
-                                        } else if (target == null || mc.player.getDistance(entity) < mc.player.getDistance(target)) {
-                                            target = entity;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        if (!canAim()) return null;
+        Rotation reference = new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
+        for (LivingEntity entity : CombatTargeting.collect(this, maxDistance, "Angle", null)) {
+            if (CombatTargeting.findAim(entity, maxDistance, Math.min(maxDistance, getNumberValueBySettingName("Wall Range")), reference) != null) return entity;
         }
+        return null;
+    }
 
-        return target;
+    public Rotation aim(Entity entity, float range) {
+        if (entity == null || !canAim()) return null;
+        CombatTargeting.Aim aim = CombatTargeting.findAim(entity, range, Math.min(range, getNumberValueBySettingName("Wall Range")),
+                new Rotation(mc.player.rotationYaw, mc.player.rotationPitch));
+        return aim == null ? null : aim.rotation();
     }
 }

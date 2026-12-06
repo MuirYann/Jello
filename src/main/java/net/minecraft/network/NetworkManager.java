@@ -2,10 +2,13 @@ package net.minecraft.network;
 
 import com.google.common.collect.Queues;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
 import com.viaversion.viaversion.api.Via;
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import de.florianmichael.viamcp.fixes.ViaMovementBridge;
 import com.viaversion.viaversion.connection.UserConnectionImpl;
 import com.viaversion.viaversion.protocol.ProtocolPipelineImpl;
 import de.florianmichael.vialoadingbase.ViaLoadingBase;
@@ -45,8 +48,12 @@ import java.util.Queue;
 import javax.annotation.Nullable;
 import javax.crypto.Cipher;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.login.ServerLoginNetHandler;
 import net.minecraft.network.play.ServerPlayNetHandler;
+import net.minecraft.network.play.client.CInputPacket;
+import net.minecraft.network.play.client.CMoveVehiclePacket;
+import net.minecraft.network.play.client.CPlayerPacket;
 import net.minecraft.network.play.server.SDisconnectPacket;
 import net.minecraft.util.LazyValue;
 import net.minecraft.util.math.MathHelper;
@@ -64,6 +71,7 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
     public static final Marker NETWORK_MARKER = MarkerManager.getMarker("NETWORK");
     public static final Marker NETWORK_PACKETS_MARKER = MarkerManager.getMarker("NETWORK_PACKETS", NETWORK_MARKER);
     public static final AttributeKey<ProtocolType> PROTOCOL_ATTRIBUTE_KEY = AttributeKey.valueOf("protocol");
+    public static final AttributeKey<ProtocolVersion> VIA_TARGET_VERSION = AttributeKey.valueOf("via-target-version");
     public static final LazyValue<NioEventLoopGroup> CLIENT_NIO_EVENTLOOP = new LazyValue<>(() ->
     {
         return new NioEventLoopGroup(0, (new ThreadFactoryBuilder()).setNameFormat("Netty Client IO #%d").setDaemon(true).build());
@@ -78,6 +86,9 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
     });
     private final PacketDirection direction;
     private final Queue<NetworkManager.QueuedPacket> outboundPacketsQueue = Queues.newConcurrentLinkedQueue();
+
+    private final MovementPacketStream movementStream = new MovementPacketStream();
+    private ProtocolVersion targetVersion;
 
     /**
      * The active channel
@@ -129,6 +140,7 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
     public void setConnectionState(ProtocolType newState) {
         this.channel.attr(PROTOCOL_ATTRIBUTE_KEY).set(newState);
         this.channel.config().setAutoRead(true);
+        this.resetMovementStreamState();
         LOGGER.debug("Enabled auto read");
     }
 
@@ -293,43 +305,106 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
      * packet, otherwise it will add a task for the channel eventloop thread to do that.
      */
     private void dispatchPacket(IPacket<?> inPacket, @Nullable GenericFutureListener<? extends Future<? super Void>> futureListeners) {
-        ProtocolType protocoltype = ProtocolType.getFromPacket(inPacket);
-        ProtocolType protocoltype1 = this.channel.attr(PROTOCOL_ATTRIBUTE_KEY).get();
-        ++this.field_211395_r;
-
-        if (protocoltype1 != protocoltype) {
-            LOGGER.debug("Disabled auto read");
-            this.channel.config().setAutoRead(false);
+        // Capture mutable native-player state before enqueueing work on Netty.
+        Minecraft minecraft = direction == PacketDirection.CLIENTBOUND ? Minecraft.getInstance() : null;
+        boolean collision = minecraft != null && minecraft.player != null && minecraft.player.collidedHorizontally;
+        if (inPacket instanceof CPlayerPacket movement) {
+            collision = movement.getHorizontalCollision(collision);
         }
-
+        UserConnection user = this.getViaUserConnection();
+        boolean movement = inPacket instanceof CPlayerPacket || inPacket instanceof CInputPacket
+                || inPacket instanceof CMoveVehiclePacket;
+        final boolean passenger = minecraft != null && minecraft.player != null && minecraft.player.isPassenger();
+        if (movement && user != null && !ViaMovementBridge.isPlayState(user)) {
+            if (this.direction == PacketDirection.CLIENTBOUND) {
+                var client = Client.getInstance();
+                if (client != null && client.packetOrderTracker != null) {
+                    client.packetOrderTracker.resetSubmittedMovement(this);
+                }
+            }
+            this.resetMovementStreamState();
+            if (futureListeners != null) this.channel.newSucceededFuture().addListener(futureListeners);
+            return;
+        }
+        // Packet-order consumers run alongside EventSendPacket on the submitting
+        // thread. A delayed Netty callback must not erase later attack/use events.
+        if (this.direction == PacketDirection.CLIENTBOUND) {
+            var client = Client.getInstance();
+            if (client != null && client.packetOrderTracker != null) {
+                if (movement) client.packetOrderTracker.onMovementPacketDispatched();
+                client.packetOrderTracker.onPacketDispatched(this, inPacket, passenger);
+            }
+        }
+        final boolean horizontalCollision = collision;
+        Runnable write = () -> this.writePacket(inPacket, futureListeners, horizontalCollision, passenger);
         if (this.channel.eventLoop().inEventLoop()) {
-            if (protocoltype != protocoltype1) {
-                this.setConnectionState(protocoltype);
-            }
-
-            ChannelFuture channelfuture = this.channel.writeAndFlush(inPacket);
-
-            if (futureListeners != null) {
-                channelfuture.addListener(futureListeners);
-            }
-
-            channelfuture.addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
+            write.run();
         } else {
-            this.channel.eventLoop().execute(() ->
-            {
-                if (protocoltype != protocoltype1) {
-                    this.setConnectionState(protocoltype);
-                }
-
-                ChannelFuture channelfuture1 = this.channel.writeAndFlush(inPacket);
-
-                if (futureListeners != null) {
-                    channelfuture1.addListener(futureListeners);
-                }
-
-                channelfuture1.addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
-            });
+            this.channel.eventLoop().execute(write);
         }
+    }
+
+    private void writePacket(IPacket<?> packet, @Nullable GenericFutureListener<? extends Future<? super Void>> listener,
+                             boolean horizontalCollision, boolean passenger) {
+        UserConnection user = this.getViaUserConnection();
+        boolean movement = packet instanceof CPlayerPacket || packet instanceof CInputPacket
+                || packet instanceof CMoveVehiclePacket;
+        if (movement && user != null && !ViaMovementBridge.isPlayState(user)) {
+            // Native 1.16 has no CONFIGURATION state. Do not queue stale PLAY movement
+            // while Via is configuring a transferred connection.
+            if (listener != null) {
+                this.channel.newSucceededFuture().addListener(listener);
+            }
+            this.movementStream.reset();
+            return;
+        }
+        if (packet instanceof net.minecraft.network.play.client.CConfirmTeleportPacket) {
+            this.movementStream.reset();
+        }
+        ProtocolType protocol = ProtocolType.getFromPacket(packet);
+        if (this.channel.attr(PROTOCOL_ATTRIBUTE_KEY).get() != protocol) {
+            this.setConnectionState(protocol);
+        }
+        if (this.direction == PacketDirection.CLIENTBOUND && packet instanceof CPlayerPacket playerPacket) {
+            packet = this.movementStream.normalize(playerPacket,
+                    this.getTargetProtocolVersion().olderThanOrEqualTo(ProtocolVersion.v1_8), passenger);
+        }
+
+        ++this.field_211395_r;
+        if (packet instanceof CPlayerPacket) {
+            ViaMovementBridge.captureMovement(user, horizontalCollision);
+        }
+        ChannelFuture future;
+        try {
+            future = this.channel.writeAndFlush(packet);
+        } finally {
+            if (packet instanceof CPlayerPacket) ViaMovementBridge.finishMovement(user);
+        }
+        if (listener != null) {
+            future.addListener(listener);
+        }
+        future.addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);
+    }
+
+    public void resetMovementStreamState() {
+        if (this.channel != null && !this.channel.eventLoop().inEventLoop()) {
+            this.channel.eventLoop().execute(this.movementStream::reset);
+        } else {
+            this.movementStream.reset();
+        }
+    }
+
+    @Nullable
+    public UserConnection getViaUserConnection() {
+        // Never borrow the first global connection: it can be a status ping or a
+        // previous server, and must not receive this connection's player packets.
+        MCPVLBPipeline pipeline = this.channel == null ? null : this.channel.pipeline().get(MCPVLBPipeline.class);
+        return pipeline == null ? null : pipeline.getUser();
+    }
+
+    public ProtocolVersion getTargetProtocolVersion() {
+        return this.targetVersion == null
+                ? ProtocolVersion.v1_16_4 : this.targetVersion;
     }
 
     /**
@@ -407,6 +482,7 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
      */
     public static NetworkManager createNetworkManagerAndConnect(InetAddress address, int serverPort, boolean useNativeTransport) {
         final NetworkManager networkmanager = new NetworkManager(PacketDirection.CLIENTBOUND);
+        networkmanager.targetVersion = ViaLoadingBase.getInstance().getTargetVersion();
         Class<? extends SocketChannel> oclass;
         LazyValue<? extends EventLoopGroup> lazyvalue;
 
@@ -426,7 +502,8 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
                 }
 
                 p_initChannel_1_.pipeline().addLast("timeout", new ReadTimeoutHandler(30)).addLast("splitter", new NettyVarint21FrameDecoder()).addLast("decoder", new NettyPacketDecoder(PacketDirection.CLIENTBOUND)).addLast("prepender", new NettyVarint21FrameEncoder()).addLast("encoder", new NettyPacketEncoder(PacketDirection.SERVERBOUND)).addLast("packet_handler", networkmanager);
-                if (p_initChannel_1_ instanceof SocketChannel && ViaLoadingBase.getInstance().getTargetVersion().getVersion() != ViaMCP.NATIVE_VERSION) {
+                p_initChannel_1_.attr(VIA_TARGET_VERSION).set(networkmanager.getTargetProtocolVersion());
+                if (p_initChannel_1_ instanceof SocketChannel && networkmanager.getTargetProtocolVersion().getVersion() != ViaMCP.NATIVE_VERSION) {
                     final UserConnection user = new UserConnectionImpl(p_initChannel_1_, true);
                     new ProtocolPipelineImpl(user);
 

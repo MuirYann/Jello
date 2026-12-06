@@ -1,5 +1,7 @@
 package net.minecraft.client.renderer;
 
+import com.mentalfrostbyte.jello.module.impl.render.RainEffects;
+
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -290,6 +292,9 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
     }
 
     private void renderRainSnow(LightTexture lightmapIn, float partialTicks, double xIn, double yIn, double zIn) {
+        if (RainEffects.isClientRainActive(this.mc.world)) {
+            return;
+        }
         if (Reflector.ForgeDimensionRenderInfo_getWeatherRenderHandler.exists()) {
             IWeatherRenderHandler iweatherrenderhandler = (IWeatherRenderHandler) Reflector.call(this.world.func_239132_a_(), Reflector.ForgeDimensionRenderInfo_getWeatherRenderHandler);
 
@@ -299,7 +304,7 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
             }
         }
 
-        float f5 = this.mc.world.getRainStrength(partialTicks);
+        float f5 = RainEffects.getRenderRainStrength(this.mc.world, this.mc.world.getRainStrength(partialTicks));
 
         if (!(f5 <= 0.0F)) {
             if (Config.isRainOff()) {
@@ -308,6 +313,7 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
 
             lightmapIn.enableLightmap();
             World world = this.mc.world;
+            boolean sceneRain = RainEffects.isRainSceneActive(world);
             int i = MathHelper.floor(xIn);
             int j = MathHelper.floor(yIn);
             int k = MathHelper.floor(zIn);
@@ -339,8 +345,9 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
                     double d1 = (double) this.rainSizeZ[l1] * 0.5D;
                     blockpos$mutable.setPos(k1, 0, j1);
                     Biome biome = world.getBiome(blockpos$mutable);
+                    Biome.RainType precipitation = sceneRain ? Biome.RainType.RAIN : biome.getPrecipitation();
 
-                    if (biome.getPrecipitation() != Biome.RainType.NONE) {
+                    if (precipitation != Biome.RainType.NONE) {
                         int i2 = world.getHeight(Heightmap.Type.MOTION_BLOCKING, blockpos$mutable).getY();
                         int j2 = j - l;
                         int k2 = j + l;
@@ -362,7 +369,7 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
                         if (j2 != k2) {
                             Random random = new Random((long) (k1 * k1 * 3121 + k1 * 45238971 ^ j1 * j1 * 418711 + j1 * 13761));
                             blockpos$mutable.setPos(k1, j2, j1);
-                            float f1 = biome.getTemperature(blockpos$mutable);
+                            float f1 = sceneRain ? 0.15F : biome.getTemperature(blockpos$mutable);
 
                             if (f1 >= 0.15F) {
                                 if (i1 != 0) {
@@ -434,18 +441,23 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
     }
 
     public void addRainParticles(ActiveRenderInfo activeRenderInfoIn) {
-        float f = this.mc.world.getRainStrength(1.0F) / (Minecraft.isFancyGraphicsEnabled() ? 1.0F : 2.0F);
+        float f = RainEffects.getRenderRainStrength(this.mc.world, this.mc.world.getRainStrength(1.0F)) / (Minecraft.isFancyGraphicsEnabled() ? 1.0F : 2.0F);
+        boolean sceneRain = RainEffects.isRainSceneActive(this.mc.world);
 
         if (!Config.isRainFancy()) {
             f /= 2.0F;
         }
 
-        if (!(f <= 0.0F) && Config.isRainSplash()) {
+        boolean clientRainSplashes = RainEffects.isClientRainActive(this.mc.world);
+        if (!(f <= 0.0F) && (Config.isRainSplash() || clientRainSplashes)) {
             Random random = new Random((long) this.ticks * 312987231L);
             IWorldReader iworldreader = this.mc.world;
             BlockPos blockpos = new BlockPos(activeRenderInfoIn.getProjectedView());
             BlockPos blockpos1 = null;
             int i = (int) (100.0F * f * f) / (this.mc.gameSettings.particles == ParticleStatus.DECREASED ? 2 : 1);
+            if (clientRainSplashes) {
+                i = Math.round(i * RainEffects.getClientRainParticleIntensity(this.mc.world));
+            }
 
             for (int j = 0; j < i; ++j) {
                 int k = random.nextInt(21) - 10;
@@ -453,10 +465,11 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
                 BlockPos blockpos2 = iworldreader.getHeight(Heightmap.Type.MOTION_BLOCKING, blockpos.add(k, 0, l)).down();
                 Biome biome = iworldreader.getBiome(blockpos2);
 
-                if (blockpos2.getY() > 0 && blockpos2.getY() <= blockpos.getY() + 10 && blockpos2.getY() >= blockpos.getY() - 10 && biome.getPrecipitation() == Biome.RainType.RAIN && biome.getTemperature(blockpos2) >= 0.15F) {
+                if (blockpos2.getY() > 0 && blockpos2.getY() <= blockpos.getY() + 10 && blockpos2.getY() >= blockpos.getY() - 10
+                        && (sceneRain || biome.getPrecipitation() == Biome.RainType.RAIN && biome.getTemperature(blockpos2) >= 0.15F)) {
                     blockpos1 = blockpos2;
 
-                    if (this.mc.gameSettings.particles == ParticleStatus.MINIMAL) {
+                    if (this.mc.gameSettings.particles == ParticleStatus.MINIMAL && !clientRainSplashes) {
                         break;
                     }
 
@@ -470,6 +483,9 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
                     double d4 = Math.max(d2, d3);
                     IParticleData iparticledata = !fluidstate.isTagged(FluidTags.LAVA) && !blockstate.isIn(Blocks.MAGMA_BLOCK) && !CampfireBlock.isLit(blockstate) ? ParticleTypes.RAIN : ParticleTypes.SMOKE;
                     this.mc.world.addParticle(iparticledata, (double) blockpos2.getX() + d0, (double) blockpos2.getY() + d4, (double) blockpos2.getZ() + d1, 0.0D, 0.0D, 0.0D);
+                    if (this.mc.gameSettings.particles == ParticleStatus.MINIMAL && clientRainSplashes) {
+                        break;
+                    }
                 }
             }
 
@@ -1690,6 +1706,11 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
             this.renderWorldBorder(activeRenderInfoIn);
             RenderState.field_239238_U_.clearRenderState();
             this.field_239227_K_.render(partialTicks);
+            if (RainEffects.shouldPreserveSceneDepth(this.world)) {
+                // The final transparency blit replaces main depth with a fullscreen plane.
+                // Keep world depth available for the late rain/reflection pass.
+                this.mc.getFramebuffer().func_237506_a_(this.field_239222_F_);
+            }
             this.mc.getFramebuffer().bindFramebuffer(false);
         } else {
             RenderSystem.depthMask(false);

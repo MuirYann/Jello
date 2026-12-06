@@ -1,6 +1,9 @@
+/*
+ * Adapted from LiquidBounce ModuleSafeWalk.Safe, Copyright (c) 2015-2026 CCBlueX.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.mentalfrostbyte.jello.module.impl.movement;
 
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventSafeWalk;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -13,13 +16,9 @@ public class SafeWalk extends Module {
 
     @EventTarget
     public void onSafeWalk(EventSafeWalk event) {
-        if (this.isEnabled() && mc != null && mc.player != null) {
-            if (mc.player.isOnGround()) {
-                Module BlockFly = Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
-                if (!BlockFly.isEnabled()) {
-                    event.setSafe(true);
-                }
-            }
+        if (this.isEnabled() && mc.player != null && mc.player.isOnGround()
+                && !mc.player.isPassenger() && !mc.player.abilities.isFlying) {
+            event.setSafe(true);
         }
     }
 }

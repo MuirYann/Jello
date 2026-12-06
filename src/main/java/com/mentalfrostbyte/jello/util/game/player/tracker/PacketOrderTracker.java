@@ -3,11 +3,11 @@ package com.mentalfrostbyte.jello.util.game.player.tracker;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
 import com.mentalfrostbyte.jello.util.game.MinecraftUtil;
 import net.minecraft.network.IPacket;
-import net.minecraft.network.play.client.CInputPacket;
-import net.minecraft.network.play.client.CMoveVehiclePacket;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.play.client.CConfirmTeleportPacket;
 import net.minecraft.network.play.client.CPickItemPacket;
-import net.minecraft.network.play.client.CPlayerDiggingPacket;
 import net.minecraft.network.play.client.CPlayerPacket;
+import net.minecraft.network.play.client.CPlayerDiggingPacket;
 import net.minecraft.network.play.client.CPlayerTryUseItemOnBlockPacket;
 import net.minecraft.network.play.client.CPlayerTryUseItemPacket;
 import net.minecraft.network.play.client.CUseEntityPacket;
@@ -53,7 +53,9 @@ public class PacketOrderTracker implements MinecraftUtil {
 
     private boolean usingItem;
 
+    private volatile long movementGeneration;
     private long lastMovementPacketTime;
+    private final SubmittedMovementAccumulator submittedMovement = new SubmittedMovementAccumulator();
 
     public void init() {
         EventBus.register(this);
@@ -74,14 +76,6 @@ public class PacketOrderTracker implements MinecraftUtil {
 
         IPacket<?> packet = event.packet;
 
-
-        if (packet instanceof CPlayerPacket
-                || packet instanceof CInputPacket
-                || packet instanceof CMoveVehiclePacket) {
-            this.lastMovementPacketTime = System.currentTimeMillis();
-            this.reset();
-            return;
-        }
 
         if (packet instanceof CUseEntityPacket use) {
             if (use.getAction() == CUseEntityPacket.Action.ATTACK) {
@@ -109,6 +103,58 @@ public class PacketOrderTracker implements MinecraftUtil {
         }
     }
 
+    /** Called on the submitting thread after cancellation/PLAY checks, before queueing movement. */
+    public void onMovementPacketDispatched() {
+        this.lastMovementPacketTime = System.nanoTime();
+        this.movementGeneration++;
+        this.reset();
+    }
+
+    public long getMovementGeneration() {
+        return this.movementGeneration;
+    }
+
+    /** Called directly by NetworkManager after final cancellation/PLAY checks. */
+    public void onPacketDispatched(NetworkManager connection, IPacket<?> packet, boolean passenger) {
+        NetworkManager activeConnection = this.activeConnection();
+        if (connection != activeConnection || mc.player == null || mc.world == null) {
+            return;
+        }
+        this.submittedMovement.bind(activeConnection, mc.player);
+        if (packet instanceof CConfirmTeleportPacket) {
+            // ClientPlayNetHandler applies and records the correction before this ACK.
+            this.submittedMovement.seedCorrection(mc.player.lastReportedPosX, mc.player.lastReportedPosY,
+                    mc.player.lastReportedPosZ, mc.player.lastReportedYaw, mc.player.lastReportedPitch);
+        } else if (packet instanceof CPlayerPacket movement) {
+            boolean position = movement instanceof CPlayerPacket.PositionPacket
+                    || movement instanceof CPlayerPacket.PositionRotationPacket;
+            boolean rotation = movement instanceof CPlayerPacket.RotationPacket
+                    || movement instanceof CPlayerPacket.PositionRotationPacket;
+            this.submittedMovement.submit(this.movementGeneration,
+                    position, movement.getX(0.0D), movement.getY(0.0D), movement.getZ(0.0D),
+                    rotation, movement.getYaw(0.0F), movement.getPitch(0.0F), passenger);
+        } else if (passenger) {
+            this.submittedMovement.reset();
+        }
+    }
+
+    /** Invalidate immediately on the submitting thread when PLAY movement is rejected. */
+    public void resetSubmittedMovement(NetworkManager connection) {
+        if (connection == this.activeConnection()) {
+            this.submittedMovement.reset();
+        }
+    }
+
+    public SubmittedMovementAccumulator.Snapshot getSubmittedMovement() {
+        NetworkManager connection = this.activeConnection();
+        this.submittedMovement.bind(connection, mc.world == null ? null : mc.player);
+        return this.submittedMovement.getSnapshot();
+    }
+
+    private NetworkManager activeConnection() {
+        return mc.getConnection() == null ? null : mc.getConnection().getNetworkManager();
+    }
+
     public void resetFromBoundary() {
         this.reset();
     }
@@ -124,7 +170,7 @@ public class PacketOrderTracker implements MinecraftUtil {
     }
 
     public boolean isMovementStalled() {
-        return System.currentTimeMillis() - this.lastMovementPacketTime > 60L;
+        return System.nanoTime() - this.lastMovementPacketTime > 60_000_000L;
     }
 
 

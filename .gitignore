@@ -42,6 +42,7 @@ replay_*.log
 *.jfr
 
 # sigma build output and runtime
+.lwjgl/
 dist/
 sigma5/
 logs/

@@ -16,6 +16,7 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.RayTraceContext;
 import net.minecraft.util.math.shapes.VoxelShape;
 import net.minecraft.util.math.vector.Vector3d;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 
 public interface IBlockReader
 {
@@ -38,7 +39,7 @@ default int getMaxLightLevel()
 
 default int getHeight()
     {
-        return 256;
+        return WorldHeightHelper.getMaxY();
     }
 
 default Stream<BlockState> func_234853_a_(AxisAlignedBB p_234853_1_)

@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl.button;
 
+import com.mentalfrostbyte.jello.gui.base.animations.FrameClock;
 import com.mentalfrostbyte.jello.gui.base.elements.Element;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
@@ -10,6 +11,7 @@ import org.newdawn.slick.TrueTypeFont;
 
 public class Button extends Element {
     public float field20584;
+    private long lastHoverAnimationFrame = Long.MIN_VALUE;
     private int field20585 = 0;
     public int field20586 = 0;
 
@@ -32,8 +34,11 @@ public class Button extends Element {
     @Override
     public void updatePanelDimensions(int newHeight, int newWidth) {
         super.updatePanelDimensions(newHeight, newWidth);
-        this.field20584 = this.field20584 + (!this.method13298() ? -0.1F : 0.1F);
-        this.field20584 = Math.min(Math.max(0.0F, this.field20584), 1.0F);
+        long frameIndex = FrameClock.frameIndex();
+        double deltaSeconds = FrameClock.deltaSecondsSince(this.lastHoverAnimationFrame);
+        this.lastHoverAnimationFrame = frameIndex;
+        this.field20584 = FrameClock.approach(
+                this.field20584, this.method13298() ? 1.0F : 0.0F, 6.0F, deltaSeconds);
     }
 
     @Override

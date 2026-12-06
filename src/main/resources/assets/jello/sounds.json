@@ -1,0 +1,17 @@
+{
+  "rise.click.standard": {
+    "sounds": [
+      "jello:rise/click/standard"
+    ]
+  },
+  "rise.click.double": {
+    "sounds": [
+      "jello:rise/click/double"
+    ]
+  },
+  "rise.click.alan": {
+    "sounds": [
+      "jello:rise/click/alan"
+    ]
+  }
+}

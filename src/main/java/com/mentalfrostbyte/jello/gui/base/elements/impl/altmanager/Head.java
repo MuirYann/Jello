@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl.altmanager;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.combined.AnimatedIconPanel;
 import com.mentalfrostbyte.jello.managers.util.account.microsoft.Account;
@@ -73,10 +74,10 @@ public class Head extends AnimatedIconPanel {
             GL11.glColor3f(1.0F, 1.0F, 1.0F);
             RenderSystem.rotatef(180.0F, 1.0F, 0.0F, 0.0F);
             RenderSystem.rotatef(180.0F, 0.0F, 0.0F, 1.0F);
-            float var4 = (float) (this.mc.getMainWindow().getHeight() - this.getWidthO() - this.mc.getMainWindow().getHeight() / 2);
-            float var5 = (float) (this.mc.getMainWindow().getWidth() - this.getHeightO() - this.mc.getMainWindow().getWidth() / 2);
-            float var6 = (float) Math.atan(var4 / (float) (this.mc.getMainWindow().getHeight() / 2)) * 20.0F;
-            float var7 = (float) Math.atan(var5 / (float) (this.mc.getMainWindow().getWidth() / 2)) * 20.0F;
+            float var4 = (float) (GuiManager.getScreenHeight() - this.getWidthO() - GuiManager.getScreenHeight() / 2);
+            float var5 = (float) (GuiManager.getScreenWidth() - this.getHeightO() - GuiManager.getScreenWidth() / 2);
+            float var6 = (float) Math.atan(var4 / (float) (GuiManager.getScreenHeight() / 2)) * 20.0F;
+            float var7 = (float) Math.atan(var5 / (float) (GuiManager.getScreenWidth() / 2)) * 20.0F;
             RenderSystem.rotatef(-var6, 1.0F, 0.0F, 0.0F);
             RenderSystem.rotatef(-var7, 0.0F, 1.0F, 0.0F);
             UUID uid = UUID.fromString(this.account.getUUID());

@@ -30,7 +30,7 @@ public class Client implements MinecraftUtil {
 
     public static final String RELEASE_TARGET = "5.1.0";
     public static final int BETA_ITERATION = 25;
-    public static final int PRE_RELEASE = 1;
+    public static final int PRE_RELEASE = 6;
     public static final String FULL_VERSION = buildFullVersion();
 
     private static String buildFullVersion() {
@@ -173,12 +173,20 @@ public class Client implements MinecraftUtil {
             notificationManager.clear();
         }
         if (musicManager != null) {
-            musicManager.setPlaying(false);
+            musicManager.stopForModeSwitch();
+        }
+
+        if (this.moduleManager != null) {
+            // Save before reset clears the old modules. The manager retains its owning mode
+            // even after the selection screen changes clientMode to INDETERMINATE.
+            this.moduleManager.method14660(config);
+            guiManager.getUIConfig(config);
+            this.saveClientData();
+            this.moduleManager.reset();
         }
 
         clientMode = mode;
         moduleManager = new ModuleManager();
-        moduleManager.reset();
 
         if (mode == ClientMode.CLASSIC) {
             guiManager.useClassic();

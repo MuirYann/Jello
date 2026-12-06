@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -76,12 +77,34 @@ public class Surround extends Module {
 
     @Override
     public void onDisable() {
+        resetState();
+    }
+
+    @EventTarget
+    public void onWorldChange(EventLoadWorld event) {
+        resetState();
+    }
+
+    private void resetState() {
         initialized = false;
+        progress = 0;
+        candidates.clear();
+        bodies.clear();
+        threats.clear();
+        crystals.clear();
+        timer.reset();
     }
 
     @EventTarget
     public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) {
+            return;
+        }
         if (mc.player == null || mc.world == null) {
+            resetState();
+            return;
+        }
+        if (mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator() || mc.player.isCreative()) {
             return;
         }
         if (!initialized) {
@@ -89,6 +112,14 @@ public class Surround extends Module {
             startY = mc.player.getPosY();
             startZ = mc.player.getPosZ();
             initialized = true;
+        }
+        if (moveDisable.getCurrentValue() && mc.player.getDistanceSq(startX, startY, startZ) > 1.0D) {
+            this.setEnabled(false);
+            return;
+        }
+        if (jumpDisable.getCurrentValue() && Math.abs(startY - mc.player.getPosY()) > 0.5D) {
+            this.setEnabled(false);
+            return;
         }
         if (!timer.hasPassed((long) (float) placeDelay.getCurrentValue())) {
             return;
@@ -99,16 +130,6 @@ public class Surround extends Module {
         if (!inAir.getCurrentValue() && !mc.player.isOnGround()) {
             return;
         }
-        if (moveDisable.getCurrentValue() && mc.player.getDistanceSq(startX, startY, startZ) > 1.0D) {
-            this.setEnabled(false);
-            return;
-        }
-        if (jumpDisable.getCurrentValue() && Math.abs(startY - mc.player.getPosY()) > 0.5D) {
-            this.setEnabled(false);
-            return;
-        }
-
-        timer.reset();
 
         int slot = findBlockSlot();
         if (slot == -1) {
@@ -123,24 +144,42 @@ public class Surround extends Module {
         }
 
         int limit = Math.max(1, (int) (float) blocksPer.getCurrentValue());
-        int old = mc.player.inventory.currentItem;
-        boolean swapped = slot != old;
-        if (swapped) {
-            InventorySwitch.switchToSlot(slot);
-        }
-
         progress = 0;
-        for (BlockPos pos : candidates) {
-            if (progress >= limit) {
-                break;
+        int old = mc.player.inventory.currentItem;
+        boolean hotbarSwap = slot >= 0 && slot < 9 && slot != old;
+        boolean containerSwap = false;
+        if (hotbarSwap) {
+            InventorySwitch.switchToSlot(slot);
+        } else if (slot >= 9) {
+            if (!InventorySwitch.canSwapInventory() || InventorySwitch.isSwapPending()) {
+                return;
             }
-            if (placeAt(pos)) {
-                progress++;
+            net.minecraft.item.Item expectedItem = mc.player.inventory.getStackInSlot(slot >= 36 ? slot - 36 : slot).getItem();
+            InventorySwitch.silentSwap(slot, old);
+            if (!InventorySwitch.isHolding(expectedItem)) {
+                if (InventorySwitch.isSwapPending()) {
+                    InventorySwitch.swapBack();
+                }
+                return;
             }
+            containerSwap = InventorySwitch.isSwapPending();
         }
 
-        if (swapped) {
-            InventorySwitch.switchToSlot(old);
+        try {
+            for (BlockPos pos : candidates) {
+                if (progress >= limit) {
+                    break;
+                }
+                if (placeAt(pos)) {
+                    progress++;
+                }
+            }
+        } finally {
+            if (hotbarSwap) {
+                InventorySwitch.switchToSlot(old);
+            } else if (containerSwap) {
+                InventorySwitch.swapBack();
+            }
         }
     }
 
@@ -153,7 +192,7 @@ public class Surround extends Module {
         bodies.add(mc.player.getBoundingBox());
         if (!onlySelf.getCurrentValue()) {
             for (PlayerEntity player : mc.world.getPlayers()) {
-                if (player != mc.player && player.getDistanceSq(mc.player) < 36.0D) {
+                if (CombatUtil.isValid(player, 6.0D)) {
                     bodies.add(player.getBoundingBox());
                 }
             }
@@ -164,7 +203,7 @@ public class Surround extends Module {
         }
 
         for (PlayerEntity player : mc.world.getPlayers()) {
-            if (player != mc.player && player.getDistanceSq(mc.player) < 64.0D) {
+            if (CombatUtil.isValid(player, 8.0D)) {
                 threats.add(player);
             }
         }
@@ -175,7 +214,17 @@ public class Surround extends Module {
             BlockPos base = feet.offset(direction);
             candidates.add(base);
             if (extend.getCurrentValue() && intersectsBody(base)) {
-                candidates.add(base.up());
+                BlockPos outer = base.offset(direction);
+                if (!candidates.contains(outer)) {
+                    candidates.add(outer);
+                }
+                BlockPos upper = base.up();
+                if (intersectsBody(upper)) {
+                    BlockPos upperOuter = upper.offset(direction);
+                    if (!candidates.contains(upperOuter)) {
+                        candidates.add(upperOuter);
+                    }
+                }
             }
         }
         candidates.add(feet.down());
@@ -207,19 +256,24 @@ public class Surround extends Module {
             return false;
         }
 
-        if (!crystals.isEmpty()) {
-            for (EnderCrystalEntity crystal : crystals) {
-                if (crystal.getBoundingBox().intersects(new AxisAlignedBB(pos))) {
+        if (breakCrystal.getCurrentValue()) {
+            for (EnderCrystalEntity crystal : BlockPlace.getCrystals(pos)) {
+                if (crystal.isAlive()) {
                     CombatUtil.attackCrystal(crystal, false, eatPause.getCurrentValue());
-                    break;
                 }
+            }
+            if (!BlockPlace.getCrystals(pos).isEmpty()) {
+                return false;
             }
         }
 
         if (rotate.getCurrentValue()) {
             Rotations.look(pos.offset(side), side.getOpposite(), visual.getCurrentValue());
         }
-        BlockPlace.clickBlock(pos.offset(side), side.getOpposite(), false, Hand.MAIN_HAND);
+        if (!BlockPlace.tryPlace(pos, false, 6.0D, false)) {
+            return false;
+        }
+        timer.reset();
         return true;
     }
 
@@ -229,9 +283,16 @@ public class Surround extends Module {
             return obsidian;
         }
         if (enderChest.getCurrentValue()) {
-            return InventorySwitch.findBlock(Blocks.ENDER_CHEST);
+            int ender = InventorySwitch.findBlock(Blocks.ENDER_CHEST);
+            if (ender != -1) {
+                return ender;
+            }
         }
-        return -1;
+        int container = InventorySwitch.findBlockContainerSlot(Blocks.OBSIDIAN);
+        if (container != -1) {
+            return container;
+        }
+        return enderChest.getCurrentValue() ? InventorySwitch.findBlockContainerSlot(Blocks.ENDER_CHEST) : -1;
     }
 
     private boolean intersectsBody(BlockPos pos) {

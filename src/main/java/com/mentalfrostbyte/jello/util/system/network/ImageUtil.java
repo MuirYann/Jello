@@ -166,11 +166,11 @@ public class ImageUtil {
 
     public static BufferedImage method35036(int var0, int var1, int var2, int var3, int var4, int var5, int var6, boolean var7) {
         int var10 = 4;
-        var1 = (int) ((float) var1 * GuiManager.scaleFactor);
-        var0 = (int) ((float) var0 * GuiManager.scaleFactor);
-        var2 = (int) ((float) var2 * GuiManager.scaleFactor);
-        var3 = (int) ((float) var3 * GuiManager.scaleFactor);
-        var4 = (int) ((float) var4 * GuiManager.scaleFactor);
+        var1 = (int) ((float) var1 * GuiManager.getRenderScaleFactor());
+        var0 = (int) ((float) var0 * GuiManager.getRenderScaleFactor());
+        var2 = (int) ((float) var2 * GuiManager.getRenderScaleFactor());
+        var3 = (int) ((float) var3 * GuiManager.getRenderScaleFactor());
+        var4 = (int) ((float) var4 * GuiManager.getRenderScaleFactor());
         var1 = Minecraft.getInstance().getMainWindow().getFramebufferHeight() - var1 - var3;
         if (var4 <= 0) {
             var4 = 1;

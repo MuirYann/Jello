@@ -9,6 +9,7 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import net.minecraft.client.Minecraft;
@@ -125,6 +126,9 @@ public class KeyStrokes extends Module {
                                 10.0F,
                                 0.75F * bottomRightOpacityMul
                         );
+                        HudWetness.draw((float) (this.xBase + topLeftKey.x),
+                                (float) (this.yBase + topLeftKey.y), (float) bottomRightKey.x,
+                                (float) bottomRightKey.y, 10.0F, 0x4B3A + keystroke.ordinal(), bottomRightOpacityMul);
                         RenderUtil.drawString(
                                 ResourceRegistry.JelloLightFont18,
                                 (float) (this.xBase + topLeftKey.x + (bottomRightKey.x - ResourceRegistry.JelloLightFont18.getWidth(keyName)) / 2),

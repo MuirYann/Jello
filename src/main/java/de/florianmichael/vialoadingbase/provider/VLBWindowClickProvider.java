@@ -32,11 +32,10 @@ public class VLBWindowClickProvider implements Provider {
     /**
      * DISABLED ON PURPOSE.
      *
-     * <p>A 1.16 (and 1.8) server validates a window click with
-     * {@code ItemStack.areItemStacksEqual(packet.getClickedItem(), slotClick(...))}, i.e. against the
-     * item the player is carrying <b>after</b> the click. Sending the pre-click slot stack makes that
-     * comparison fail on every click, so the server answers with {@code SConfirmTransactionPacket(false)}
-     * plus a full container resync - which is exactly the "item snaps back" behaviour.</p>
+     * <p>The server reruns {@code Container.slotClick(...)} and compares the packet stack with that
+     * method's returned result. This is not necessarily the cursor stack: e.g. {@code THROW} returns
+     * {@code ItemStack.EMPTY}. Sending a different stack causes {@code SConfirmTransactionPacket(false)}
+     * plus a full container resync.</p>
      */
     public boolean shouldUsePreClickStack() {
         return false;

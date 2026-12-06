@@ -1,9 +1,12 @@
 package com.mentalfrostbyte.jello.module.impl.item;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
+import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -16,17 +19,18 @@ import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.player.InvManagerUtil;
 import com.mentalfrostbyte.jello.util.game.player.combat.RotationUtil;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.world.blocks.BlockUtil;
 import com.mentalfrostbyte.jello.util.system.math.counter.TimerUtil;
 import net.minecraft.client.gui.screen.inventory.ChestScreen;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.container.ChestContainer;
 import net.minecraft.inventory.container.ClickType;
 import net.minecraft.inventory.container.Container;
 import net.minecraft.inventory.container.Slot;
-import net.minecraft.inventory.IInventory;
-import net.minecraft.item.*;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.CAnimateHandPacket;
 import net.minecraft.network.play.client.CPlayerTryUseItemOnBlockPacket;
 import net.minecraft.tileentity.ChestTileEntity;
@@ -36,61 +40,35 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.util.text.TranslationTextComponent;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/** Southside's ranked, re-planned chest looting with the existing Jello chest HUD. */
 public class ChestStealer extends Module {
-    private static final Set<Item> JUNK_ITEMS = new HashSet<>(Arrays.asList(
-            Items.COMPASS, Items.FEATHER, Items.FLINT, Items.EGG, Items.STRING, Items.STICK,
-            Items.TNT, Items.BUCKET, Items.LAVA_BUCKET, Items.WATER_BUCKET, Items.SNOW,
-            Items.ENCHANTED_BOOK, Items.EXPERIENCE_BOTTLE, Items.SHEARS, Items.ANVIL,
-            Items.TORCH, Items.BEETROOT_SEEDS, Items.MELON_SEEDS, Items.PUMPKIN_SEEDS,
-            Items.WHEAT_SEEDS, Items.LEATHER, Items.GLASS_BOTTLE, Items.PISTON,
-            Items.SNOWBALL, Items.FISHING_ROD
-    ));
-
-    private static final double FITTS_A = 0.05D;
-    private static final double FITTS_B = 0.08D;
-    private static final double FITTS_W = 32.0D;
-
     private final Map<BlockPos, Long> lootedChests = new HashMap<>();
-
-
-
-
-    public boolean field23621;
-    private final TimerUtil clickTimer = new TimerUtil();
     private final TimerUtil openTimer = new TimerUtil();
     private final TimerUtil scanTimer = new TimerUtil();
-    private final TimerUtil firstItemTimer = new TimerUtil();
+    private final ChestStealState session = new ChestStealState();
     private final Random random = new Random();
-
+    /** Compatibility flag: this module currently owns an accepted chest session. */
+    public boolean field23621;
     private ChestTileEntity targetChest;
     private boolean wandering;
-    private double lastClickX = -1.0D;
-    private double lastClickY = -1.0D;
-    private double lastDelay;
-    private int clickCount;
+    private Container lootingContainer;
+    private boolean acceptedScreen;
+    private BlockPos sessionChest;
+    private int returnSlot = -1;
+    private ItemStack returnStack = ItemStack.EMPTY;
 
     private static final int UI_WIDTH = 230;
     private static final int UI_HEADER = 30;
@@ -100,185 +78,165 @@ public class ChestStealer extends Module {
     private int uiHeight;
     private float uiScale = 1.0F;
     private boolean uiVisible;
-
-
-
-
+    private int hudNextSlot = -1;
 
     public static boolean shouldSilenceChestScreen() {
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        if (!(mc.currentScreen instanceof ChestScreen)) {
-            return false;
-        }
-
+        net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
+        if (!(minecraft.currentScreen instanceof ChestScreen screen)
+                || Client.getInstance().moduleManager == null) return false;
         Module module = Client.getInstance().moduleManager.getModuleByClass(ChestStealer.class);
-        return module instanceof ChestStealer
-                && module.isEnabled()
-                && (((ChestStealer) module).getBooleanValueFromSettingName("Full Silent")
-                || ((ChestStealer) module).getBooleanValueFromSettingName("AntiGUI"));
+        return module instanceof ChestStealer stealer && stealer.isEnabled()
+                && stealer.acceptsTitle(screen.getTitle().getString())
+                && (stealer.getBooleanValueFromSettingName("Full Silent")
+                || stealer.getBooleanValueFromSettingName("AntiGUI"));
     }
 
     public ChestStealer() {
-        super(ModuleCategory.ITEM, "ChestStealer", "Steals items from chests");
-
-        ModeSetting modeSetting = new ModeSetting("Mode", "Stealer mode", 0, "Normal", "Smart");
-        this.registerSetting(modeSetting);
-        this.registerSetting(new BooleanSetting("Aura", "Automatically open chests near you.", false));
-        this.registerSetting(new BooleanSetting("Ignore Junk", "Ignores useless items.", true));
-        this.registerSetting(new BooleanSetting("Close", "Automatically closes the chest when done", true));
+        super(ModuleCategory.ITEM, "ChestStealer", "Takes useful upgrades and resources from chests");
+        this.registerSetting(new ModeSetting("Mode", "Smart limits instant looting to one move per delay", 0, "Normal", "Smart"));
+        this.registerSetting(new BooleanSetting("Instant", "Take multiple stacks per tick after the start delay", false));
+        this.registerSetting(new BooleanSetting("Use Swap", "Move unstackable items directly into an empty hotbar slot", false));
+        this.registerSetting(new BooleanSetting("InvManage", "Organize hotbar items while looting and store excess items in the chest when full", false));
+        this.registerSetting(new BooleanSetting("InvManager Boost", "Take items directly into the configured InvManager hotbar slots", false));
+        this.registerSetting(new BooleanSetting("Aura", "Automatically open chests near you", false));
+        this.registerSetting(new BooleanSetting("Ignore Junk", "Take only useful items, upgrades and resources within their limits", true));
+        this.registerSetting(new BooleanSetting("Name Check", "Only loot standard chest titles; disable for custom named chests", true));
+        this.registerSetting(new BooleanSetting("Ender Chest", "Also loot ender chests", false));
+        this.registerSetting(new BooleanSetting("Auto Disable", "Disable on death or respawn", false));
+        this.registerSetting(new BooleanSetting("Close", "Close the chest after looting finishes", true));
         this.registerSetting(new BooleanSetting("HUD", "Show the Jello chest panel above the open chest", true));
-        this.registerSetting(new BooleanSetting("Full Silent", "Hide the chest page but keep looting and auto-closing normally", false));
-        this.registerSetting(new BooleanSetting("AntiGUI", "Keep the chest container open but leave the GUI locally, so looting does not lock the camera", false));
-        this.registerSetting(new BooleanSetting("Sort", "Take weapons/armour before blocks", true));
-
-        NumberSetting<Float> delaySetting = new NumberSetting<Float>(
-                "Delay", "Click delay (0 = burst)", 0.2F, 0.0F, 1.0F, 0.01F
-        ) {
-            @Override
-            public boolean isHidden() {
-                return modeSetting.getCurrentValue().equals("Smart");
-            }
-        };
-        NumberSetting<Integer> maxClicksSetting = new NumberSetting<Integer>(
-                "Max Clicks", "Slots taken per tick when Delay = 0", 4, 1, 12, 1
-        );
-        NumberSetting<Float> firstItemSetting = new NumberSetting<Float>(
-                "First Item", "Tick delay before grabbing the first item", 0.2F, 0.0F, 1.0F, 0.01F
-        ) {
-            @Override
-            public boolean isHidden() {
-                return modeSetting.getCurrentValue().equals("Smart");
-            }
-        };
-        NumberSetting<Float> rangeSetting = new NumberSetting<Float>(
-                "Range", "Aura reach", 5.0F, 2.0F, 8.0F, 0.1F
-        );
-        NumberSetting<Float> closeDelaySetting = new NumberSetting<Float>(
-                "Close Delay", "Seconds to wait after the last click before closing", 0.15F, 0.0F, 1.0F, 0.05F
-        );
-
-        this.registerSetting(delaySetting);
-        this.registerSetting(maxClicksSetting);
-        this.registerSetting(firstItemSetting);
-        this.registerSetting(rangeSetting);
-        this.registerSetting(closeDelaySetting);
-
-        modeSetting.addObserver(setting -> {
-            delaySetting.notifyObservers();
-            firstItemSetting.notifyObservers();
+        this.registerSetting(new BooleanSetting("Full Silent", "Hide the chest page while retaining the Jello panel", false));
+        this.registerSetting(new BooleanSetting("AntiGUI", "Loot with the chest GUI detached so the camera stays unlocked", false));
+        this.registerSetting(new BooleanSetting("Sort", "Take equipment before supplies and blocks", true));
+        this.registerSetting(new BooleanSetting("Fix ViaVersion", "Use compatible window-click stacks on older protocols", true));
+        this.registerSetting(new NumberSetting<Float>("Start Delay", "Seconds before the first move in a newly opened chest", 0.35F, 0F, 1F, 0.01F));
+        this.registerSetting(new NumberSetting<Float>("Min Delay", "Minimum seconds between moves", 0.08F, 0F, 1F, 0.01F));
+        this.registerSetting(new NumberSetting<Float>("Max Delay", "Maximum seconds between moves", 0.10F, 0F, 1F, 0.01F));
+        this.registerSetting(new NumberSetting<Float>("Close Delay", "Seconds with no available moves before closing", 0.35F, 0F, 1F, 0.01F));
+        this.registerSetting(new NumberSetting<Integer>("Max Clicks", "Maximum clicks per tick when instant looting", 4, 1, 12, 1));
+        this.registerSetting(new NumberSetting<Float>("Range", "Aura reach", 5F, 2F, 8F, 0.1F));
+        // Keep legacy profile keys and migrate them into the ranged delay settings on load.
+        this.registerSetting(new NumberSetting<Float>("Delay", "Legacy fixed click delay", 0.2F, 0F, 1F, 0.01F) {
+            @Override public boolean isHidden() { return true; }
+        });
+        this.registerSetting(new NumberSetting<Float>("First Item", "Legacy first-item delay", 0.2F, 0F, 1F, 0.01F) {
+            @Override public boolean isHidden() { return true; }
         });
     }
 
     @Override
+    public JsonObject initialize(JsonObject config) {
+        JsonObject migrated = config.deepCopy();
+        JsonArray options = migrated.getAsJsonArray("options");
+        if (options != null) {
+            if (!hasOption(options, "Start Delay")) copyOption(options, "First Item", "Start Delay");
+            if (!hasOption(options, "Min Delay")) copyOption(options, "Delay", "Min Delay");
+            if (!hasOption(options, "Max Delay")) copyOption(options, "Delay", "Max Delay");
+        }
+        super.initialize(migrated);
+        return config;
+    }
+
+    private static boolean hasOption(JsonArray options, String name) {
+        for (int i = 0; i < options.size(); i++) {
+            JsonObject option = options.get(i).getAsJsonObject();
+            if (name.equals(option.get("name").getAsString())) return true;
+        }
+        return false;
+    }
+
+    private static void copyOption(JsonArray options, String source, String target) {
+        for (int i = 0; i < options.size(); i++) {
+            JsonObject option = options.get(i).getAsJsonObject();
+            if (!source.equals(option.get("name").getAsString())) continue;
+            JsonObject copy = option.deepCopy();
+            copy.addProperty("name", target);
+            options.add(copy);
+            return;
+        }
+    }
+
+    @Override
     public void onEnable() {
+        this.resetSession();
         this.targetChest = null;
         this.wandering = false;
-        this.clickCount = 0;
-        this.lastDelay = 0.0D;
-        this.lastClickX = -1.0D;
-        this.lastClickY = -1.0D;
         this.lootedChests.clear();
-        this.clickTimer.start();
+        this.openTimer.start();
         this.scanTimer.start();
-        this.firstItemTimer.stop();
-        this.firstItemTimer.reset();
+    }
+
+    @Override
+    public void onDisable() {
+        if (this.acceptedScreen && mc.player != null && mc.getConnection() != null
+                && mc.player.openContainer == this.lootingContainer && this.lootingContainer instanceof ChestContainer container
+                && this.returnSlot >= 0 && this.returnSlot < chestSize(container)
+                && mc.player.inventory.getItemStack().isEmpty() && container.getCanCraft(mc.player)
+                && ItemStack.areItemStacksEqual(this.returnStack, container.getSlot(this.returnSlot).getStack())
+                && capacityFor(container, this.returnStack, -1) > 0) {
+            this.click(container, new Move(this.returnSlot, 0, ClickType.QUICK_MOVE));
+        }
+        // A detached GUI must be closed while its actual container is still current.
+        if (this.acceptedScreen && mc.player != null && mc.getConnection() != null
+                && mc.player.openContainer == this.lootingContainer && mc.currentScreen == null) {
+            this.closeContainer();
+        }
+        this.resetSession();
+        this.targetChest = null;
+        this.wandering = false;
     }
 
     @EventTarget
     public void onWorldLoad(EventLoadWorld event) {
+        this.resetSession();
         this.lootedChests.clear();
         this.targetChest = null;
         this.wandering = false;
     }
 
-
-
+    private void resetSession() {
+        this.session.reset();
+        this.lootingContainer = null;
+        this.acceptedScreen = false;
+        this.sessionChest = null;
+        this.returnSlot = -1;
+        this.returnStack = ItemStack.EMPTY;
+        this.field23621 = false;
+        this.uiVisible = false;
+        this.hudNextSlot = -1;
+    }
 
     @EventTarget
     public void onMotion(EventMotion event) {
-        if (!this.isEnabled() || !event.isPre()) {
-            return;
-        }
-
-        if (!this.getBooleanValueFromSettingName("Aura")) {
-            return;
-        }
-
-        if (mc.player == null || mc.world == null) {
-            return;
-        }
-
-        if (!this.scanTimer.isEnabled()) {
-            this.scanTimer.start();
-        }
-
+        if (!this.isEnabled() || !event.isPre() || !this.getBooleanValueFromSettingName("Aura")
+                || mc.player == null || mc.world == null || mc.getConnection() == null
+                || !mc.player.isAlive() || mc.player.isSpectator()) return;
+        if (!this.openTimer.isEnabled()) this.openTimer.start();
+        if (!this.scanTimer.isEnabled()) this.scanTimer.start();
         if (this.scanTimer.getElapsedTime() > 250L) {
             this.scanTimer.reset();
             this.pruneLootedChests();
         }
-
-        if (this.wandering && this.openTimer.getElapsedTime() > 3000L) {
-            this.wandering = false;
-            this.openTimer.reset();
-        }
-
-
-
-        if (mc.currentScreen != null || mc.player.openContainer instanceof ChestContainer) {
-            return;
-        }
-
+        if (this.wandering && this.openTimer.getElapsedTime() > 3000L) this.wandering = false;
+        if (this.wandering || mc.currentScreen != null || mc.player.openContainer != mc.player.container) return;
         float range = this.getNumberValueBySettingName("Range");
-        double best = Double.MAX_VALUE;
-
-        if (this.targetChest != null) {
-            if (this.isStillValidTarget(this.targetChest, range)) {
-                best = mc.player.getDistanceSq(
-                        this.targetChest.getPos().getX() + 0.5D,
-                        this.targetChest.getPos().getY() + 0.5D,
-                        this.targetChest.getPos().getZ() + 0.5D
-                );
-            } else {
-                this.targetChest = null;
-            }
-        }
-
+        if (!this.isStillValidTarget(this.targetChest, range) || this.isLooted(this.targetChest.getPos())) this.targetChest = null;
+        double best = this.targetChest == null ? Double.MAX_VALUE : distanceToChest(this.targetChest.getPos());
         for (TileEntity tileEntity : this.getChestsInRange(range)) {
-            ChestTileEntity chest = (ChestTileEntity) tileEntity;
-            double distance = mc.player.getDistanceSq(
-                    chest.getPos().getX() + 0.5D,
-                    chest.getPos().getY() + 0.5D,
-                    chest.getPos().getZ() + 0.5D
-            );
-
-            if (distance < best && !this.isLooted(chest.getPos())) {
+            double distance = distanceToChest(tileEntity.getPos());
+            if (distance < best && !this.isLooted(tileEntity.getPos())) {
                 best = distance;
-                this.targetChest = chest;
+                this.targetChest = (ChestTileEntity) tileEntity;
             }
         }
-
-        if (this.targetChest == null) {
-            return;
-        }
-
-        BlockRayTraceResult trace = (BlockRayTraceResult) BlockUtil.method34570(this.targetChest.getPos());
-        if (trace == null || !trace.getPos().equals(this.targetChest.getPos())) {
-            return;
-        }
-
-        float[] rotations = RotationUtil.rotationToPos(
-                this.targetChest.getPos().getX() + 0.5D,
-                this.targetChest.getPos().getZ() + 0.5D,
-                this.targetChest.getPos().getY() + 0.35D
-        );
+        if (this.targetChest == null) return;
+        RayTraceResult result = BlockUtil.method34570(this.targetChest.getPos());
+        if (!(result instanceof BlockRayTraceResult trace) || trace.getType() != RayTraceResult.Type.BLOCK
+                || !trace.getPos().equals(this.targetChest.getPos())) return;
+        float[] rotations = RotationUtil.rotationToPos(trace.getHitVec().x, trace.getHitVec().z, trace.getHitVec().y);
         event.setYaw(rotations[0]);
         event.setPitch(rotations[1]);
-
-        if (!this.openTimer.isEnabled()) {
-            this.openTimer.start();
-        }
-
-        if (this.openTimer.getElapsedTime() > 600L) {
+        if (this.openTimer.getElapsedTime() >= 600L) {
             this.wandering = true;
             this.openTimer.reset();
             mc.getConnection().sendPacket(new CPlayerTryUseItemOnBlockPacket(Hand.MAIN_HAND, trace));
@@ -286,147 +244,145 @@ public class ChestStealer extends Module {
         }
     }
 
+    private static double distanceToChest(BlockPos pos) {
+        return mc.player.getDistanceSq(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
+    }
+
+    /** Public compatibility hook. All clicks run on game ticks, never render frames. */
+    public void onRender2D(EventRender2DOffset event) { }
+
     @EventTarget
-    public void onRender2D(EventRender2DOffset event) {
-        if (!this.isEnabled()) {
+    public void onTick(EventUpdate event) {
+        if (!this.isEnabled()) return;
+        if (mc.player == null || mc.world == null || mc.getConnection() == null) {
+            this.resetSession();
             return;
         }
-
-        Container container = mc.player.openContainer;
-        if (!(container instanceof ChestContainer)) {
-            this.field23621 = false;
-            if (this.clickTimer.isEnabled()) {
-                this.clickTimer.reset();
-            }
-
-            this.clickCount = 0;
-            this.lastClickX = -1.0D;
-            this.lastClickY = -1.0D;
+        if (!mc.player.isAlive() || mc.player.isSpectator()) {
+            this.resetSession();
+            if (this.getBooleanValueFromSettingName("Auto Disable")) this.setState(false);
             return;
         }
-
-
-
-
-        if (this.getBooleanValueFromSettingName("AntiGUI") && mc.currentScreen instanceof ChestScreen) {
-            mc.currentScreen = null;
-            mc.mouseHelper.grabMouse();
-            mc.getSoundHandler().resume();
-        }
-
-
-
-        ChestScreen chestScreen = mc.currentScreen instanceof ChestScreen ? (ChestScreen) mc.currentScreen : null;
-
-
-        int chestSlots = Math.max(0, container.inventorySlots.size() - 36);
-
-        if (InvManagerUtil.hasAllSlotsFilled()) {
-            this.closeChest();
+        if (this.getBooleanValueFromSettingName("Auto Disable") && mc.player.ticksExisted <= 1) {
+            this.setState(false);
             return;
         }
-
-        List<Slot> stealable = new ArrayList<>();
-        for (Slot slot : container.inventorySlots) {
-            if (slot.slotNumber < chestSlots && slot.getHasStack() && !this.isJunk(slot.getStack())) {
-                stealable.add(slot);
-            }
-        }
-
-        if (stealable.isEmpty()) {
-            this.closeChest();
+        if (!(mc.player.openContainer instanceof ChestContainer container)) {
+            this.resetSession();
+            this.wandering = false;
             return;
         }
-
-
-
-
-        if (!container.getCanCraft(mc.player)) {
-            this.clickTimer.reset();
+        if (!this.session.isFor(container)) {
+            this.resetSession();
+            // Cache validation before AntiGUI detaches the screen.
+            if (!(mc.currentScreen instanceof ChestScreen screen) || screen.getContainer() != container
+                    || !this.acceptsTitle(screen.getTitle().getString())) return;
+            this.acceptedScreen = true;
+            this.lootingContainer = container;
+            this.session.open(container, this.clockMillis());
+            this.sessionChest = this.targetChest != null ? this.targetChest.getPos() : this.findUiChest();
+            this.wandering = false;
+        }
+        this.field23621 = this.acceptedScreen;
+        if (!this.acceptedScreen || mc.currentScreen != null
+                && (!(mc.currentScreen instanceof ChestScreen screen) || screen.getContainer() != container)) {
+            this.session.hasWork();
             return;
         }
-
-        if (!this.firstItemTimer.isEnabled()) {
-            this.firstItemTimer.start();
+        if (this.getBooleanValueFromSettingName("AntiGUI") && mc.currentScreen instanceof ChestScreen screen
+                && screen.getContainer() == container) {
+            this.detachChestScreen(screen);
         }
-
-        boolean smart = this.getStringSettingValueByName("Mode").equals("Smart");
-        if (!smart && (float) this.firstItemTimer.getElapsedTime() < this.getNumberValueBySettingName("First Item") * 1000.0F) {
+        if (!mc.player.inventory.getItemStack().isEmpty() || !container.getCanCraft(mc.player)) {
+            this.session.hasWork();
             return;
         }
-
-        if (!this.clickTimer.isEnabled()) {
-            this.clickTimer.start();
+        if (this.returnSlot >= 0 && (this.returnSlot >= chestSize(container)
+                || !ItemStack.areItemStacksEqual(this.returnStack, container.getSlot(this.returnSlot).getStack()))) {
+            this.returnSlot = -1;
+            this.returnStack = ItemStack.EMPTY;
         }
-
-        long elapsed = this.clickTimer.getElapsedTime();
-        int budget;
-
-        if (smart) {
-            if (this.lastClickX < 0.0D) {
-                this.lastClickX = this.getMouseX();
-                this.lastClickY = this.getMouseY();
-            }
-
-            Slot first = stealable.get(0);
-            int guiLeft = chestScreen != null ? chestScreen.getGuiLeft() : (mc.getMainWindow().getWidth() - 176) / 2;
-            int guiTop = chestScreen != null ? chestScreen.getGuiTop() : (mc.getMainWindow().getHeight() - 166) / 2;
-            double targetX = guiLeft + first.xPos + 8;
-            double targetY = guiTop + first.yPos + 8;
-            double distance = Math.sqrt(Math.pow(targetX - this.lastClickX, 2.0D) + Math.pow(targetY - this.lastClickY, 2.0D));
-
-            if (elapsed < this.getSmartDelay(distance) * 1000.0D) {
+        Move firstMove = this.nextMove(container);
+        this.hudNextSlot = firstMove != null && firstMove.slot() < chestSize(container) ? firstMove.slot() : -1;
+        long now = this.clockMillis();
+        long startDelay = seconds("Start Delay");
+        if (!this.session.ready(now, startDelay)) return;
+        boolean instant = this.getBooleanValueFromSettingName("Instant")
+                || seconds("Min Delay") == 0L && seconds("Max Delay") == 0L;
+        boolean smart = "Smart".equals(this.getStringSettingValueByName("Mode"));
+        int limit = instant && !smart ? Math.max(1, Math.min(12, Math.round(this.getNumberValueBySettingName("Max Clicks")))) : 1;
+        int budget = this.session.remainingBudget(mc.player.ticksExisted, limit);
+        Set<Integer> attempted = new HashSet<>();
+        for (int moved = 0; moved < budget && mc.player.openContainer == container; moved++) {
+            Move move = moved == 0 ? firstMove : this.nextMove(container);
+            this.hudNextSlot = move != null && move.slot() < chestSize(container) ? move.slot() : -1;
+            if (move == null) {
+                this.finishIfIdle(container, this.clockMillis());
                 return;
             }
-
-            this.lastClickX = targetX;
-            this.lastClickY = targetY;
-            budget = 1;
-        } else {
-            float delay = this.getNumberValueBySettingName("Delay");
-            if (delay > 0.0F) {
-                if (elapsed < delay * 1000.0F) {
-                    return;
-                }
-
-                budget = 1;
-            } else {
-                budget = this.parseSettingValueToIntBySettingName("Max Clicks");
+            this.session.hasWork();
+            if (!attempted.add(move.slot())) break;
+            Slot source = container.getSlot(move.slot());
+            ItemStack before = source.getStack().copy();
+            ItemStack displaced = move.type() == ClickType.SWAP
+                    ? mc.player.inventory.getStackInSlot(move.button()).copy() : ItemStack.EMPTY;
+            this.click(container, move);
+            this.session.onAction(mc.player.ticksExisted, this.clockMillis(), this.nextClickDelay());
+            if (mc.player.openContainer != container || ItemStack.areItemStacksEqual(before, source.getStack())) break;
+            if (move.slot() == this.returnSlot) {
+                this.returnSlot = -1;
+                this.returnStack = ItemStack.EMPTY;
             }
-        }
-
-        if (this.getBooleanValueFromSettingName("Sort")) {
-            stealable.sort(Comparator.comparingInt(this::score).reversed());
-        }
-
-        int clicked = 0;
-        for (Slot slot : stealable) {
-            if (clicked >= budget) {
-                break;
+            if (move.slot() < chestSize(container) && !displaced.isEmpty()) {
+                this.returnSlot = move.slot();
+                this.returnStack = displaced;
             }
-
-            if (mc.player.openContainer != container) {
-                break;
-            }
-
-            InvManagerUtil.clickSlot(container.windowId, slot.slotNumber, 0, ClickType.QUICK_MOVE, mc.player);
-            clicked++;
-            this.clickCount++;
+            if (!instant || smart) break;
         }
-
-        this.clickTimer.reset();
-        this.firstItemTimer.reset();
-
-        if (clicked > 0 && this.getNumberValueBySettingName("Close Delay") <= 0.0F
-                && this.remainingStealable(container, chestSlots) == 0) {
-            this.closeChest();
+        if (mc.player.openContainer == container) {
+            Move next = this.nextMove(container);
+            this.hudNextSlot = next != null && next.slot() < chestSize(container) ? next.slot() : -1;
+            if (next == null) this.finishIfIdle(container, this.clockMillis());
         }
+    }
+
+    protected void detachChestScreen(ChestScreen screen) {
+        if (mc.currentScreen != screen) return;
+        // Clear first: displayGuiScreen(null) would otherwise call ContainerScreen.onClose()
+        // and locally close the active container before the mouse is grabbed.
+        mc.currentScreen = null;
+        mc.displayGuiScreen(null);
+    }
+
+    private boolean acceptsTitle(String title) {
+        if (!this.getBooleanValueFromSettingName("Name Check")) return true;
+        return "Chest".equals(title) || title.equals(new TranslationTextComponent("container.chest").getString())
+                || title.equals(new TranslationTextComponent("container.chestDouble").getString())
+                || this.getBooleanValueFromSettingName("Ender Chest")
+                && title.equals(new TranslationTextComponent("container.enderchest").getString());
+    }
+
+    private long seconds(String setting) {
+        float value = this.getNumberValueBySettingName(setting);
+        return Float.isFinite(value) ? Math.max(0L, Math.min(1000L, Math.round(value * 1000F))) : 0L;
+    }
+
+    protected long clockMillis() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
+    private long nextClickDelay() {
+        long a = seconds("Min Delay");
+        long b = seconds("Max Delay");
+        long min = Math.min(a, b);
+        long max = Math.max(a, b);
+        return min + (max > min ? this.random.nextInt((int) (max - min + 1L)) : 0L);
     }
 
     @EventTarget
     public void onRender3D(EventRender3D event) {
         this.uiVisible = false;
-        if (!this.isEnabled() || !this.getBooleanValueFromSettingName("HUD") || mc.player == null || mc.world == null
+        if (!this.isEnabled() || !this.acceptedScreen || !this.getBooleanValueFromSettingName("HUD") || mc.player == null || mc.world == null
                 || !(mc.player.openContainer instanceof ChestContainer)) {
             return;
         }
@@ -479,7 +435,7 @@ public class ChestStealer extends Module {
             return;
         }
 
-        if (!(mc.player.openContainer instanceof ChestContainer)) {
+        if (mc.player == null || !this.acceptedScreen || !(mc.player.openContainer instanceof ChestContainer)) {
             this.uiVisible = false;
             return;
         }
@@ -493,19 +449,7 @@ public class ChestStealer extends Module {
             }
         }
 
-        int highlightSlot = -1;
-        List<Slot> stealable = new ArrayList<>();
-        for (Slot slot : rows) {
-            if (!this.isJunk(slot.getStack())) {
-                stealable.add(slot);
-            }
-        }
-        if (this.getBooleanValueFromSettingName("Sort")) {
-            stealable.sort(Comparator.comparingInt(this::score).reversed());
-        }
-        if (!stealable.isEmpty()) {
-            highlightSlot = stealable.get(0).slotNumber;
-        }
+        int highlightSlot = this.hudNextSlot;
 
         int scaledWidth = (int) (UI_WIDTH * this.uiScale);
         int scaledHeight = (int) (this.uiHeight * this.uiScale);
@@ -520,6 +464,7 @@ public class ChestStealer extends Module {
 
         RenderUtil.drawRect2(0.0F, 0.0F, (float) UI_WIDTH, (float) this.uiHeight,
                 RenderUtil2.applyAlpha(0xF214141F, blur ? 0.72F : 0.94F));
+        HudWetness.draw(0.0F, 0.0F, (float) UI_WIDTH, (float) this.uiHeight, 9.0F, 0x435354, 1.0F);
         RenderUtil.drawString(ResourceRegistry.JelloLightFont20, 8.0F, 5.0F, "Stealing",
                 RenderUtil2.applyAlpha(0xFFFEFEFE, 0.92F));
 
@@ -599,6 +544,7 @@ public class ChestStealer extends Module {
     }
 
     private BlockPos findUiChest() {
+        if (this.sessionChest != null) return this.sessionChest;
 
 
         if (mc.player.openContainer instanceof ChestContainer) {
@@ -678,36 +624,144 @@ public class ChestStealer extends Module {
         return mc.world.getTileEntity(pos) instanceof ChestTileEntity ? pos : null;
     }
 
-    private int remainingStealable(Container container, int chestSlots) {
-        for (Slot slot : container.inventorySlots) {
-            if (slot.slotNumber < chestSlots && slot.getHasStack() && !this.isJunk(slot.getStack())) {
-                return 1;
+    private static int chestSize(ChestContainer container) {
+        return container.getNumRows() * 9;
+    }
+
+    private InvManager manager() {
+        return Client.getInstance().moduleManager == null ? null
+                : (InvManager) Client.getInstance().moduleManager.getModuleByClass(InvManager.class);
+    }
+
+    private InventoryPolicy policy(ChestContainer container) {
+        InvManager manager = this.manager();
+        InventoryPolicy.Options options = manager == null ? new InventoryPolicy.Options() : manager.getPolicyOptions();
+        options.ignoreJunk = this.getBooleanValueFromSettingName("Ignore Junk");
+        List<Slot> owned = new ArrayList<>(container.inventorySlots.subList(chestSize(container), container.inventorySlots.size()));
+        for (int slot = 5; slot <= 8; slot++) owned.add(mc.player.container.getSlot(slot));
+        owned.add(mc.player.container.getSlot(45));
+        return new InventoryPolicy(options, InventoryPolicy.Snapshot.of(owned));
+    }
+
+    /** Rebuild the plan after every click: a quick-move can fill or merge several destination slots. */
+    Move nextMove(ChestContainer container) {
+        int chestSlots = chestSize(container);
+        if (this.returnSlot >= 0 && this.returnSlot < chestSlots
+                && ItemStack.areItemStacksEqual(this.returnStack, container.getSlot(this.returnSlot).getStack())
+                && capacityFor(container, this.returnStack, -1) > 0) {
+            return new Move(this.returnSlot, 0, ClickType.QUICK_MOVE);
+        }
+        InventoryPolicy policy = this.policy(container);
+        InvManager manager = this.manager();
+        List<Slot> chest = container.inventorySlots.subList(0, chestSlots);
+        List<Slot> candidates = new ArrayList<>();
+        for (Slot slot : chest) {
+            if (slot.getHasStack() && slot.canTakeStack(mc.player)
+                    && policy.worthTaking(slot.getStack(), slot.slotNumber, chest)) candidates.add(slot);
+        }
+        if (this.getBooleanValueFromSettingName("Sort")) {
+            candidates.sort(Comparator.<Slot>comparingInt(slot -> policy.priority(slot.getStack()))
+                    .thenComparingInt(slot -> slot.slotNumber));
+        }
+        if (manager != null && this.getBooleanValueFromSettingName("InvManage")) {
+            Move sort = this.nextInventoryMove(container, policy);
+            if (sort != null) return sort;
+        }
+        for (Slot source : candidates) {
+            ItemStack stack = source.getStack();
+            if (manager != null && this.getBooleanValueFromSettingName("InvManager Boost")) {
+                int hotbar = manager.preferredHotbarSlot(stack);
+                if (hotbar >= 0 && hotbar < 9) {
+                    int targetId = container.inventorySlots.size() - 9 + hotbar;
+                    ItemStack target = container.getSlot(targetId).getStack();
+                    // Never strand an owned item in the chest when using a direct hotbar swap.
+                    if (policy.compareToHotbar(stack, target, hotbar) > 0
+                            && (target.isEmpty() || capacityFor(container, target, targetId) >= target.getCount())) {
+                        return new Move(source.slotNumber, hotbar, ClickType.SWAP);
+                    }
+                }
+            }
+            if (capacityFor(container, stack, -1) <= 0) continue;
+            if (this.getBooleanValueFromSettingName("Use Swap") && stack.getMaxStackSize() == 1) {
+                for (int hotbar = 0; hotbar < 9; hotbar++) {
+                    if (mc.player.inventory.getStackInSlot(hotbar).isEmpty()) return new Move(source.slotNumber, hotbar, ClickType.SWAP);
+                }
+            }
+            return new Move(source.slotNumber, 0, ClickType.QUICK_MOVE);
+        }
+        if (!candidates.isEmpty() && this.getBooleanValueFromSettingName("InvManage")
+                && this.getBooleanValueFromSettingName("Ignore Junk")) {
+            for (int index = chestSlots; index < container.inventorySlots.size(); index++) {
+                Slot slot = container.getSlot(index);
+                if (slot.getHasStack() && slot.canTakeStack(mc.player) && !policy.shouldKeep(slot)
+                        && chestCapacityFor(container, slot.getStack()) >= slot.getStack().getCount()) {
+                    return new Move(slot.slotNumber, 0, ClickType.QUICK_MOVE);
+                }
             }
         }
-
-        return 0;
+        return null;
     }
 
-    private void closeChest() {
-        if (!this.getBooleanValueFromSettingName("Close")) {
-            return;
+    private Move nextInventoryMove(ChestContainer container, InventoryPolicy policy) {
+        for (Map.Entry<Integer, Integer> entry : policy.hotbarPlan().entrySet()) {
+            int target = entry.getKey();
+            int sourceId = entry.getValue();
+            int targetId = container.inventorySlots.size() - 9 + target;
+            if (sourceId < chestSize(container) || sourceId >= container.inventorySlots.size() || sourceId == targetId) continue;
+            Slot source = container.getSlot(sourceId);
+            if (source.getHasStack() && source.canTakeStack(mc.player)) return new Move(sourceId, target, ClickType.SWAP);
         }
+        return null;
+    }
 
-        if (this.targetChest != null) {
-            this.lootedChests.put(this.targetChest.getPos(), System.currentTimeMillis());
-            this.targetChest = null;
+    static int capacityFor(ChestContainer container, ItemStack source, int excludedSlot) {
+        return capacityFor(container, source, chestSize(container), container.inventorySlots.size(), excludedSlot);
+    }
+
+    private static int chestCapacityFor(ChestContainer container, ItemStack source) {
+        return capacityFor(container, source, 0, chestSize(container), -1);
+    }
+
+    private static int capacityFor(ChestContainer container, ItemStack source, int from, int to, int excludedSlot) {
+        int capacity = 0;
+        for (int index = from; index < to; index++) {
+            Slot slot = container.getSlot(index);
+            if (index == excludedSlot || !slot.isItemValid(source)) continue;
+            ItemStack target = slot.getStack();
+            int maximum = Math.min(source.getMaxStackSize(), slot.getItemStackLimit(source));
+            if (target.isEmpty()) capacity += maximum;
+            else if (source.isStackable() && ItemStack.areItemsEqual(source, target)
+                    && ItemStack.areItemStackTagsEqual(source, target)) {
+                capacity += Math.max(0, maximum - target.getCount());
+            }
+            if (capacity >= source.getCount()) return capacity;
         }
+        return capacity;
+    }
 
+    protected void click(ChestContainer container, Move move) {
+        InvManagerUtil.clickSlot(container.windowId, move.slot(), move.button(), move.type(), mc.player,
+                this.getBooleanValueFromSettingName("Fix ViaVersion"));
+    }
+
+    private void finishIfIdle(ChestContainer container, long now) {
+        if (!this.getBooleanValueFromSettingName("Close") || mc.player.openContainer != container
+                || this.returnSlot >= 0
+                || !this.session.mayClose(now, seconds("Close Delay"))) return;
+        BlockPos looted = this.sessionChest;
+        if (looted != null) this.lootedChests.put(looted, System.currentTimeMillis());
+        this.targetChest = null;
         this.openTimer.reset();
+        this.closeContainer();
+        this.resetSession();
+    }
 
-        float closeDelay = this.getNumberValueBySettingName("Close Delay");
-        if (closeDelay > 0.0F && this.clickTimer.isEnabled()
-                && (float) this.clickTimer.getElapsedTime() < closeDelay * 1000.0F) {
-            return;
-        }
-
+    protected void closeContainer() {
+        InvManagerUtil.flushQueuedWindowClicks();
         mc.player.closeScreen();
     }
+
+    record Move(int slot, int button, ClickType type) { }
 
     private List<TileEntity> getChestsInRange(float range) {
         List<TileEntity> result = new ArrayList<>();
@@ -747,124 +801,4 @@ public class ChestStealer extends Module {
         this.lootedChests.entrySet().removeIf(entry -> System.currentTimeMillis() - entry.getValue() > 5000L);
     }
 
-    private double getSmartDelay(double distance) {
-        double indexOfDifficulty = Math.log(1.0D + (2.0D * distance / FITTS_W)) / Math.log(2.0D);
-        double fitts = FITTS_A + FITTS_B * indexOfDifficulty;
-        double noise = this.random.nextGaussian() * 0.025D;
-        double hesitation = this.random.nextDouble() < 0.08D ? this.random.nextDouble() * 0.09D : 0.0D;
-        double fatigue = Math.min(this.clickCount * 0.003D, 0.06D);
-
-        double raw = Math.max(0.09D, fitts + noise + hesitation + fatigue);
-        this.lastDelay = this.lastDelay == 0.0D ? raw : this.lastDelay * 0.35D + raw * 0.65D;
-        return this.lastDelay;
-    }
-
-    private double getMouseX() {
-        return mc.mouseHelper.getMouseX() * (double) mc.getMainWindow().getScaledWidth()
-                / (double) mc.getMainWindow().getWidth();
-    }
-
-    private double getMouseY() {
-        return mc.mouseHelper.getMouseY() * (double) mc.getMainWindow().getScaledHeight()
-                / (double) mc.getMainWindow().getHeight();
-    }
-
-
-
-
-
-    private int score(Slot slot) {
-        ItemStack stack = slot.getStack();
-        Item item = stack.getItem();
-        int score = 0;
-
-        if (stack.hasEffect()) {
-            score += 200;
-        }
-        if (item instanceof SwordItem) {
-            score += 120;
-        } else if (item instanceof AxeItem) {
-            score += 100;
-        } else if (item instanceof PickaxeItem || item instanceof ShovelItem) {
-            score += 80;
-        } else if (item instanceof ArmorItem) {
-            score += 90;
-        } else if (item instanceof BowItem || item instanceof CrossbowItem) {
-            score += 70;
-        } else if (item instanceof PotionItem || item instanceof SplashPotionItem
-                || item instanceof LingeringPotionItem) {
-            score += 60;
-        } else if (item instanceof BlockItem) {
-            score += 10;
-        }
-
-        score += stack.getCount();
-        return score;
-    }
-
-    private boolean isJunk(ItemStack stack) {
-        if (!this.getBooleanValueFromSettingName("Ignore Junk")) {
-            return false;
-        }
-
-        Item item = stack.getItem();
-
-        if (item instanceof SwordItem) {
-            return !isGoodSword(stack);
-        }
-
-        if (item instanceof PickaxeItem) {
-            return !isToolWorthKeeping(item, stack);
-        }
-
-        if (item instanceof AxeItem) {
-            return !isToolWorthKeeping(item, stack);
-        }
-
-        if (item instanceof HoeItem) {
-            return !isToolWorthKeeping(item, stack);
-        }
-
-        if (item instanceof PotionItem) {
-            return InvManagerUtil.hasNegativePotionEffects(stack);
-        }
-
-        if (item instanceof BlockItem) {
-            return !InvManagerUtil.shouldPlaceItem(item);
-        }
-
-        if (item instanceof ArrowItem) {
-            return false;
-        }
-
-        if (item instanceof BowItem) {
-            InvManager manager = (InvManager) Client.getInstance().moduleManager.getModuleByClass(InvManager.class);
-            return manager == null || !manager.getBooleanValueFromSettingName("Archery");
-        }
-
-        if (item == Items.WATER_BUCKET) {
-            AutoMLG autoMLG = (AutoMLG) Client.getInstance().moduleManager.getModuleByClass(AutoMLG.class);
-            if (autoMLG != null && autoMLG.isEnabled()) {
-                return false;
-            }
-        }
-
-        String path = Objects.toString(item.getTranslationKey(), "").toLowerCase(Locale.ROOT);
-        return JUNK_ITEMS.contains(item)
-                || path.contains("seed")
-                || path.contains("sapling")
-                || path.contains("flower");
-    }
-
-    private boolean isGoodSword(ItemStack stack) {
-        if (stack.isEnchanted()) {
-            return true;
-        }
-
-        return stack.getItem() instanceof SwordItem sword && sword.getAttackDamage() >= 4.0F;
-    }
-
-    private boolean isToolWorthKeeping(Item item, ItemStack stack) {
-        return stack.isEnchanted() || stack.getMaxDamage() - stack.getDamage() > 40;
-    }
 }

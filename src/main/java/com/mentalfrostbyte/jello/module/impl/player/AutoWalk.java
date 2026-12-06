@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.module.impl.player;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.action.EventKeyPress;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveInput;
@@ -10,45 +11,32 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.movement.BlockFly;
 import com.mentalfrostbyte.jello.module.impl.movement.ElytraFly;
 import com.mentalfrostbyte.jello.module.impl.render.Breadcrumbs;
-import com.mentalfrostbyte.jello.util.game.world.pathing.ToGoBlockController;
-import com.mentalfrostbyte.jello.util.game.world.pathing.ToGoGoal;
-import com.mentalfrostbyte.jello.util.game.world.pathing.ToGoLog;
-import com.mentalfrostbyte.jello.util.game.world.pathing.ToGoObstacleClassifier;
-import com.mentalfrostbyte.jello.util.game.world.pathing.ToGoPath;
+import com.mentalfrostbyte.jello.util.game.world.pathing.*;
 import com.mentalfrostbyte.jello.util.game.player.rotation.RotationCore;
 import com.mentalfrostbyte.jello.util.game.player.InvManagerUtil;
-import net.minecraft.block.BlockState;
+import net.minecraft.item.ElytraItem;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.inventory.EquipmentSlotType;
+import net.minecraft.network.play.client.CEntityActionPacket;
 import net.minecraft.network.play.client.CHeldItemChangePacket;
 import net.minecraft.network.play.client.CPlayerTryUseItemPacket;
 import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.vector.Vector3d;
 import org.lwjgl.glfw.GLFW;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-
-
-
-
-
-
-
-
 public class AutoWalk extends Module {
-    public enum Mode {
-        WALK,
-        BRIDGE,
-        BLOCKFLY,
-        ELYTRA
-    }
+    public enum Mode { WALK, BRIDGE, BLOCKFLY, ELYTRA }
 
     private static ToGoPath route;
+    private static ToGoRouteTracker tracker;
+    private static Object routeWorld;
     private static Mode mode = Mode.WALK;
     private static boolean walking;
-    private static int nearestTick;
-    private static int progressIndex;
-    private static int actionCooldown;
-    private static float inputForward = 1.0F;
+    private static float inputForward;
+    private static boolean jumpInput;
     private static boolean usingBlockFly;
     private static boolean usingElytra;
     private static boolean autoMine = true;
@@ -57,10 +45,17 @@ public class AutoWalk extends Module {
     private static int elytraBoostCooldown;
     private static int cancelKey = 2;
     private static boolean cancelKeyDown;
-    private static int localDetourTicks;
-    private static int localDetourSign = 1;
-    private static Runnable noBlocksHandler;
-    private static Runnable detourHandler;
+    private static int actionCooldown;
+    private static int replanCooldown;
+    private static int failedReplans;
+    private static int stuckTicks;
+    private static BlockPos miningTarget;
+    private static int miningTicks;
+    private static int takeoffTicks;
+    private static float flightYaw;
+    private static double lastX;
+    private static double lastY;
+    private static double lastZ;
 
     public AutoWalk() {
         super(ModuleCategory.PLAYER, "AutoWalk", "Follows a ToGo route");
@@ -72,79 +67,110 @@ public class AutoWalk extends Module {
     }
 
     public static void startRoute(ToGoPath path, Mode newMode) {
-        if (path == null || path.isEmpty()) {
-            ToGoLog.warn("AutoWalk start ignored: empty route");
+        if (path == null || path.isEmpty() || mc.player == null || mc.world == null
+                || !path.belongsTo(mc.world)) {
+            stopRoute();
+            ToGoLog.warn("AutoWalk start rejected: empty or stale world route");
             return;
         }
-
+        Mode requested = newMode == null ? Mode.WALK : newMode;
+        // A caller cannot reuse a flight/bridge cache after switching to ordinary walking.
+        if (requested == Mode.WALK && path.getTravel() != ToGoSearch.Travel.WALK) {
+            path = ToGoPathfinder.planSolid(mc.player.getPosition(), path.getGoal());
+            if (path.isEmpty()) {
+                stopRoute();
+                ToGoLog.warn("No supported walking route");
+                return;
+            }
+        }
+        stopMining();
         stopAuxiliaryModules();
         route = path;
-        mode = newMode == null ? Mode.WALK : newMode;
+        tracker = path.newTracker();
+        routeWorld = mc.world;
+        mode = requested;
         walking = true;
-        nearestTick = 0;
-        progressIndex = 0;
         actionCooldown = 0;
+        replanCooldown = 0;
+        failedReplans = 0;
+        stuckTicks = 0;
+        lastX = mc.player.getPosX();
+        lastY = mc.player.getPosY();
+        lastZ = mc.player.getPosZ();
         elytraBoostCooldown = 0;
-        inputForward = 1.0F;
-        cancelKeyDown = false;
-        localDetourTicks = 0;
-        localDetourSign = 1;
-
+        takeoffTicks = 0;
+        flightYaw = mc.player.rotationYaw;
+        inputForward = 0.0F;
+        jumpInput = false;
+        cancelKeyDown = cancelKey >= 0 && mc.getMainWindow() != null
+                && GLFW.glfwGetMouseButton(mc.getMainWindow().getHandle(), cancelKey) == GLFW.GLFW_PRESS;
         if (mode == Mode.BLOCKFLY) {
             BlockFly blockFly = (BlockFly) Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
-            if (blockFly != null) {
-                blockFly.setSetting("Type", "Smooth");
+            if (blockFly != null && !blockFly.isEnabled()) {
                 blockFly.setEnabled(true);
                 usingBlockFly = true;
-                ToGoLog.info("BlockFly enabled for ToGo");
             }
-        } else if (mode == Mode.ELYTRA) {
-            if (elytraLegit) {
-                ToGoLog.info("Elytra legit mode (vanilla + fireworks)");
-            } else {
-                ElytraFly elytraFly = (ElytraFly) Client.getInstance().moduleManager.getModuleByClass(ElytraFly.class);
-                if (elytraFly != null) {
-                    elytraFly.setEnabled(true);
-                    usingElytra = true;
-                    ToGoLog.info("ElytraFly enabled for ToGo");
-                }
+        } else if (mode == Mode.ELYTRA && !elytraLegit) {
+            ElytraFly elytraFly = (ElytraFly) Client.getInstance().moduleManager.getModuleByClass(ElytraFly.class);
+            if (elytraFly != null && !elytraFly.isEnabled()) {
+                elytraFly.setEnabled(true);
+                usingElytra = true;
             }
         }
-
+        if (mode == Mode.ELYTRA && !elytraLegit && elytraModule() != null) {
+            elytraModule().setToGoControl(flightYaw, 0.0D, 0.0D);
+        }
         Module module = Client.getInstance().moduleManager.getModuleByClass(AutoWalk.class);
-        if (module != null) {
-            module.setEnabled(true);
-        } else {
+        if (module == null) {
+            stopRoute();
             ToGoLog.warn("AutoWalk module is not registered");
+            return;
         }
+        module.setEnabled(true);
+        showBreadcrumbs();
         ToGoLog.info("AutoWalk started (" + mode + ", " + path.size() + " points)");
     }
 
     public static void stopRoute() {
-        if (walking) {
-            ToGoLog.info("AutoWalk stopped");
-        }
         walking = false;
         route = null;
-        nearestTick = 0;
-        progressIndex = 0;
-        actionCooldown = 0;
+        tracker = null;
+        routeWorld = null;
         inputForward = 0.0F;
-        cancelKeyDown = false;
-        localDetourTicks = 0;
+        jumpInput = false;
+        stuckTicks = 0;
         releaseKeys();
+        stopMining();
         stopAuxiliaryModules();
-        clearBreadcrumbs();
-    }
-
-    private static void clearBreadcrumbs() {
         Module module = Client.getInstance().moduleManager.getModuleByClass(Breadcrumbs.class);
         if (module instanceof Breadcrumbs) {
             ((Breadcrumbs) module).clearToGoRoute();
         }
+        ToGoNetherPathfinder.reset();
+    }
+
+    private static void showBreadcrumbs() {
+        Module module = Client.getInstance().moduleManager.getModuleByClass(Breadcrumbs.class);
+        if (module instanceof Breadcrumbs) {
+            ((Breadcrumbs) module).setToGoRoute(route);
+        }
+    }
+
+    private static ElytraFly elytraModule() {
+        return (ElytraFly) Client.getInstance().moduleManager.getModuleByClass(ElytraFly.class);
+    }
+
+    private static void stopMining() {
+        if (miningTarget != null && mc.playerController != null && mc.player != null && mc.world != null) {
+            mc.playerController.resetBlockRemoving();
+        }
+        miningTarget = null;
+        miningTicks = 0;
     }
 
     private static void stopAuxiliaryModules() {
+        ElytraFly flight = elytraModule();
+        if (flight != null) flight.clearToGoControl();
         if (usingBlockFly) {
             BlockFly blockFly = (BlockFly) Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
             if (blockFly != null) {
@@ -161,396 +187,390 @@ public class AutoWalk extends Module {
         }
     }
 
-    public static void setNoBlocksHandler(Runnable handler) {
-        noBlocksHandler = handler;
-    }
-
-    public static void setDetourHandler(Runnable handler) {
-        detourHandler = handler;
-    }
-
-    public static void setAutoMine(boolean value) {
-        autoMine = value;
-    }
-
-    public static void setElytraMode(boolean legit, boolean silent) {
-        elytraLegit = legit;
-        elytraSilent = silent;
-    }
-
-    public static void setCancelKey(int key) {
-        cancelKey = key;
-    }
-
-    public static int getCancelKey() {
-        return cancelKey;
-    }
-
-    public static boolean isWalking() {
-        return walking;
-    }
+    public static void setAutoMine(boolean value) { autoMine = value; }
+    public static void setElytraMode(boolean legit, boolean silent) { elytraLegit = legit; elytraSilent = silent; }
+    public static void setCancelKey(int key) { cancelKey = key; }
+    public static int getCancelKey() { return cancelKey; }
+    public static boolean isWalking() { return walking; }
 
     public static void beginLocalDetour(BlockPos obstacle) {
-        if (obstacle == null || mc.player == null) {
-            return;
-        }
-        localDetourTicks = 24;
-        double dx = obstacle.getX() + 0.5D - mc.player.getPosX();
-        double dz = obstacle.getZ() + 0.5D - mc.player.getPosZ();
-        float yaw = (float) Math.toRadians(mc.player.rotationYaw);
-        float rightX = (float) -Math.cos(yaw);
-        float rightZ = (float) -Math.sin(yaw);
-        localDetourSign = dx * rightX + dz * rightZ > 0.0D ? -1 : 1;
-        ToGoLog.info("local sidestep sign " + localDetourSign + " around " + obstacle);
+        replan("obstacle", false);
     }
 
     private static void releaseKeys() {
-        if (mc != null && mc.gameSettings != null) {
+        if (mc.gameSettings != null) {
             mc.gameSettings.keyBindForward.setPressed(false);
             mc.gameSettings.keyBindJump.setPressed(false);
             mc.gameSettings.keyBindSneak.setPressed(false);
         }
     }
 
+    private static void pauseMovement() {
+        inputForward = 0.0F;
+        jumpInput = false;
+        releaseKeys();
+        if (walking && mode == Mode.ELYTRA && !elytraLegit) {
+            ElytraFly flight = elytraModule();
+            if (flight != null) flight.setToGoControl(flightYaw, 0.0D, 0.0D);
+        }
+    }
+
     @Override
     public void onDisable() {
-        walking = false;
-        route = null;
-        nearestTick = 0;
-        progressIndex = 0;
-        actionCooldown = 0;
-        inputForward = 0.0F;
-        cancelKeyDown = false;
-        localDetourTicks = 0;
-        releaseKeys();
-        stopAuxiliaryModules();
-        clearBreadcrumbs();
+        stopRoute();
+    }
+
+    @EventTarget
+    public void onWorldLoad(EventLoadWorld event) {
+        stopRoute();
     }
 
     @EventTarget
     public void onKeyPress(EventKeyPress event) {
-        if (!walking || cancelKey < 0) {
-            return;
-        }
-        if (event.getKey() == cancelKey) {
+        if (walking && cancelKey >= 0 && event.getKey() == cancelKey) {
             stopRoute();
             ToGoLog.info("ToGo cancelled by bind " + cancelKey);
             event.cancelled = true;
         }
     }
 
-    @EventTarget
-    public void onMoveInput(EventMoveInput event) {
-        if (!this.isEnabled() || !walking || route == null || mc.player == null) {
-            return;
-        }
-        event.forward = inputForward;
-        event.strafe = 0.0F;
-        event.sneaking = false;
-        if (localDetourTicks > 0 && mode != Mode.ELYTRA) {
-            event.forward = 1.0F;
-            event.strafe = (float) localDetourSign * 0.85F;
-        }
-        if (mode == Mode.ELYTRA && elytraLegit) {
-            event.jumping = !mc.player.isOnGround() && !mc.player.isElytraFlying();
-        }
-    }
-
-    @EventTarget
-    public void onMotion(EventMotion event) {
-        if (!this.isEnabled() || !walking || route == null || mc.player == null || !event.pre) {
-            return;
-        }
-
-        BlockPos playerPos = mc.player.getPosition();
-        int index = route.getNearest();
-        if (nearestTick++ % 5 == 0) {
-            index = route.updateNearest(playerPos);
-        }
-        progressIndex = Math.max(progressIndex, index);
-        if (index < progressIndex - 2) {
-            index = progressIndex;
-        }
-
-        if (mode == Mode.ELYTRA) {
-            BlockPos goal = route.getLast();
-            if (goal != null) {
-                double dx = goal.getX() + 0.5D - mc.player.getPosX();
-                double dy = goal.getY() - mc.player.getPosY();
-                double dz = goal.getZ() + 0.5D - mc.player.getPosZ();
-                double horizontal = Math.sqrt(dx * dx + dz * dz);
-                float targetYaw = event.getYaw();
-                if (horizontal > 0.5D) {
-                    targetYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-                }
-                float targetPitch = (float) Math.max(-60.0D, Math.min(60.0D,
-                        -Math.toDegrees(Math.atan2(dy, Math.max(horizontal, 1.0D)))));
-                event.setYaw(targetYaw);
-                event.setPitch(targetPitch);
-                RotationCore.currentYaw = targetYaw;
-                RotationCore.currentPitch = targetPitch;
-                if (!elytraSilent) {
-                    mc.player.rotationYaw = targetYaw;
-                    mc.player.rotationPitch = targetPitch;
-                }
-            }
-            return;
-        }
-
-        BlockPos next = route.get(Math.min(index + 1, route.size() - 1));
-        ToGoObstacleClassifier.Result obstacle = inspectForWalk(next);
-        BlockPos aim = obstacle.decision == ToGoObstacleClassifier.Decision.CLEAR ? next : obstacle.block;
-        if (aim != null) {
-            aimAt(aim, obstacle.decision == ToGoObstacleClassifier.Decision.MINE);
-            event.setYaw(mc.player.rotationYaw);
-            event.setPitch(mc.player.rotationPitch);
-        }
-
-        BlockPos finalPoint = route.getLast();
-        if (finalPoint != null && ToGoGoal.reached(playerPos, finalPoint)) {
-            ToGoLog.info("AutoWalk arrived at " + finalPoint.getX() + " " + finalPoint.getY() + " " + finalPoint.getZ());
-            stopRoute();
-        }
-    }
-
-    @EventTarget
-    public void TickEvent(EventUpdate event) {
-        if (!this.isEnabled() || !walking || route == null || mc.player == null) {
-            return;
-        }
-
-        if (cancelKey >= 0 && mc.getMainWindow() != null) {
-            boolean down = GLFW.glfwGetMouseButton(mc.getMainWindow().getHandle(), cancelKey) == GLFW.GLFW_PRESS;
-            if (down && !cancelKeyDown) {
-                cancelKeyDown = true;
-                stopRoute();
-                ToGoLog.info("ToGo cancelled by polled bind " + cancelKey);
-                return;
-            }
-            if (!down) {
-                cancelKeyDown = false;
-            }
-        }
-
-        BlockPos playerPos = mc.player.getPosition();
-        BlockPos finalPoint = route.getLast();
-        boolean arrived = finalPoint != null && (mode == Mode.ELYTRA
-                ? ToGoGoal.reachedHorizontal(playerPos, finalPoint)
-                : ToGoGoal.reached(playerPos, finalPoint));
-        if (arrived) {
-            stopRoute();
-            return;
-        }
-
-        if (localDetourTicks > 0) {
-            localDetourTicks--;
-            inputForward = 1.0F;
-            mc.gameSettings.keyBindForward.setPressed(true);
-            return;
-        }
-
-        if (mode == Mode.ELYTRA) {
-            inputForward = 1.0F;
-            BlockPos goal = route.getLast();
-            if (elytraSilent) {
-                aimSilent(goal);
-            } else {
-                aimAt(goal, false);
-            }
-            tickElytra();
-            return;
-        }
-
-        int index = route.getNearest();
-        BlockPos next = route.get(Math.min(index + 1, route.size() - 1));
-        ToGoObstacleClassifier.Result obstacle = inspectForWalk(next);
-        BlockPos obstruction = obstacle.decision == ToGoObstacleClassifier.Decision.CLEAR
-                ? null
-                : obstacle.block;
-        aimAt(obstruction != null ? obstruction : next, obstruction != null);
-        inputForward = 1.0F;
-        if (obstacle.decision == ToGoObstacleClassifier.Decision.DETOUR) {
-            inputForward = 0.0F;
-            mc.gameSettings.keyBindForward.setPressed(false);
-            ToGoLog.warn("ToGo detour: " + obstacle.reason + " at "
-                    + (obstacle.block == null ? next : obstacle.block));
-            ToGoPath beforeRoute = route;
-            Runnable handler = detourHandler;
-            if (handler != null) {
-                handler.run();
-            }
-            if (walking && route == beforeRoute) {
-                beginLocalDetour(obstacle.block == null ? next : obstacle.block);
-            }
-            return;
-        }
-        if (obstacle.decision == ToGoObstacleClassifier.Decision.MINE) {
-            inputForward = 0.0F;
-            mc.gameSettings.keyBindForward.setPressed(false);
-            if (!ToGoBlockController.mine(obstacle.block)) {
-                beginLocalDetour(obstacle.block == null ? next : obstacle.block);
-            }
-            return;
-        }
-
-        if (mode == Mode.BRIDGE) {
-            if (!tickBridge(playerPos, next)) {
-                inputForward = 0.0F;
-                return;
-            }
-        }
-
-        double dx = next.getX() + 0.5D - mc.player.getPosX();
-        double dz = next.getZ() + 0.5D - mc.player.getPosZ();
-        double horizontal = Math.sqrt(dx * dx + dz * dz);
-
-        mc.gameSettings.keyBindForward.setPressed(horizontal > 0.35D);
-        boolean needJump = next.getY() > playerPos.getY() && mc.player.isOnGround();
-        if (mc.player.collidedHorizontally && mc.player.isOnGround()) {
-            needJump = true;
-        }
-        if (needJump) {
-            mc.player.jump();
-        }
-        mc.gameSettings.keyBindJump.setPressed(needJump);
-    }
-
-    private static ToGoObstacleClassifier.Result inspectForWalk(BlockPos next) {
-        ToGoObstacleClassifier.Result result = ToGoObstacleClassifier.inspectAhead(next);
-        if (!autoMine && result.decision == ToGoObstacleClassifier.Decision.MINE) {
-            return ToGoObstacleClassifier.Result.detour(result.block, result.hardness, "auto mine disabled");
-        }
-        return result;
-    }
-
-    private static void aimAt(BlockPos target, boolean includePitch) {
-        if (target == null || mc.player == null) {
-            return;
-        }
-        double dx = target.getX() + 0.5D - mc.player.getPosX();
-        double dy = target.getY() + 0.5D - (mc.player.getPosY() + mc.player.getEyeHeight());
-        double dz = target.getZ() + 0.5D - mc.player.getPosZ();
-        double horizontal = Math.sqrt(dx * dx + dz * dz);
-        if (horizontal > 0.01D) {
-            mc.player.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-            mc.player.prevRotationYaw = mc.player.rotationYaw;
-            RotationCore.currentYaw = mc.player.rotationYaw;
-        }
-        if (includePitch) {
-            mc.player.rotationPitch = (float) Math.max(-80.0D, Math.min(80.0D,
-                    -Math.toDegrees(Math.atan2(dy, Math.max(horizontal, 1.0D)))));
-            mc.player.prevRotationPitch = mc.player.rotationPitch;
-            RotationCore.currentPitch = mc.player.rotationPitch;
-        }
-    }
-
-    private static void aimSilent(BlockPos target) {
-        if (target == null || mc.player == null) {
-            return;
-        }
-        double dx = target.getX() + 0.5D - mc.player.getPosX();
-        double dy = target.getY() + 0.5D - (mc.player.getPosY() + mc.player.getEyeHeight());
-        double dz = target.getZ() + 0.5D - mc.player.getPosZ();
-        double horizontal = Math.sqrt(dx * dx + dz * dz);
-        if (horizontal > 0.01D) {
-            RotationCore.currentYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        }
-        RotationCore.currentPitch = (float) Math.max(-45.0D, Math.min(45.0D,
-                -Math.toDegrees(Math.atan2(dy, Math.max(horizontal, 1.0D)))));
-    }
-
-    private static boolean tickBridge(BlockPos playerPos, BlockPos next) {
-        boolean belowAir = isGap(playerPos.down());
-        boolean aheadAir = mode == Mode.BRIDGE && next.getY() <= playerPos.getY() && isGap(next.down());
-        if (!belowAir && !aheadAir) {
-            return true;
-        }
-
-        mc.gameSettings.keyBindForward.setPressed(false);
-        if (!ToGoBlockController.canPlace()) {
-            ToGoLog.warn("no blocks for bridge");
-            Runnable handler = noBlocksHandler;
-            if (handler != null) {
-                handler.run();
-            } else {
-                stopRoute();
-            }
+    private static boolean validSession() {
+        if (!walking || route == null || tracker == null) {
             return false;
         }
-
-        if (actionCooldown++ % 3 != 0) {
-            return false;
-        }
-
-        float yaw = mc.player.rotationYaw;
-        float pitch = mc.player.rotationPitch;
-        boolean placed = belowAir
-                ? ToGoBlockController.placeBelow(playerPos, yaw, pitch)
-                : ToGoBlockController.placeAhead(next, mc.player.getPosY(), yaw, pitch);
-        if (!placed) {
-            ToGoLog.warn("bridge placement failed");
+        if (mc.player == null || mc.world == null || mc.world != routeWorld || !route.belongsTo(mc.world)
+                || !mc.player.isAlive() || mc.player.isPassenger()) {
+            stopRoute();
             return false;
         }
         return true;
     }
 
-    private static boolean isGap(BlockPos pos) {
-        if (mc.world == null) {
-            return false;
+    @EventTarget
+    public void onMoveInput(EventMoveInput event) {
+        if (!this.isEnabled() || !validSession()) {
+            return;
         }
-        BlockState state = mc.world.getBlockState(pos);
-        return state.getMaterial().isReplaceable() && !state.getMaterial().isLiquid();
+        event.forward = mc.currentScreen == null ? inputForward : 0.0F;
+        event.strafe = 0.0F;
+        event.jumping = mc.currentScreen == null && jumpInput;
+        event.sneaking = false;
     }
 
-    private static void tickElytra() {
+    @EventTarget
+    public void onMotion(EventMotion event) {
+        if (!this.isEnabled() || !event.pre || !validSession() || mc.currentScreen != null) {
+            return;
+        }
+        BlockPos next = target();
+        if (next == null) {
+            return;
+        }
+        if (mode == Mode.ELYTRA) {
+            aimFlight(next, elytraSilent && !elytraLegit);
+            event.setYaw(RotationCore.currentYaw);
+            event.setPitch(RotationCore.currentPitch);
+        } else {
+            aimAt(miningTarget == null ? next : miningTarget, miningTarget != null);
+            event.setYaw(mc.player.rotationYaw);
+            event.setPitch(mc.player.rotationPitch);
+        }
+    }
+
+    private static BlockPos target() {
+        if (tracker == null || route == null || mc.player == null) {
+            return null;
+        }
+        int index = tracker.update(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ(), mode == Mode.ELYTRA);
+        return tracker.finished() ? null : route.get(index);
+    }
+
+    @EventTarget
+    public void TickEvent(EventUpdate event) {
+        if (!this.isEnabled() || !validSession()) {
+            return;
+        }
+        if (cancelKey >= 0 && mc.getMainWindow() != null) {
+            boolean down = GLFW.glfwGetMouseButton(mc.getMainWindow().getHandle(), cancelKey) == GLFW.GLFW_PRESS;
+            if (down && !cancelKeyDown) {
+                stopRoute();
+                return;
+            }
+            cancelKeyDown = down;
+        }
+        if (mc.currentScreen != null) {
+            pauseMovement();
+            stopMining();
+            return;
+        }
+        if (replanCooldown > 0) {
+            replanCooldown--;
+        }
+        BlockPos next = target();
+        if (next == null) {
+            pauseMovement();
+            if (route.isComplete()) {
+                ToGoLog.info("AutoWalk arrived at " + route.getGoal());
+                stopRoute();
+            } else {
+                replan("continue partial route", false);
+            }
+            return;
+        }
+        if (!ToGoPathfinder.isLoaded(next) || !ToGoPathfinder.isLoaded(mc.player.getPosition())) {
+            pauseMovement();
+            replan("waiting for loaded terrain", false);
+            return;
+        }
+        if (mode == Mode.ELYTRA) {
+            if (!ToGoPathfinder.canTraverse(mc.player.getPosition(), next, false)) {
+                pauseMovement();
+                replan("flight corridor changed", false);
+                return;
+            }
+            inputForward = 1.0F;
+            aimFlight(next, elytraSilent && !elytraLegit);
+            tickElytra(next);
+            if (walking) updateProgress();
+            return;
+        }
+        aimAt(next, false);
+        ToGoObstacleClassifier.Result obstacle = ToGoObstacleClassifier.inspectAhead(next);
+        if (obstacle.decision != ToGoObstacleClassifier.Decision.CLEAR) {
+            pauseMovement();
+            if (autoMine && obstacle.decision == ToGoObstacleClassifier.Decision.MINE) {
+                if (!obstacle.block.equals(miningTarget)) {
+                    stopMining();
+                    miningTarget = obstacle.block.toImmutable();
+                }
+                if (++miningTicks > 200 || !ToGoBlockController.mine(obstacle.block)) {
+                    stopMining();
+                    replan("mining made no progress", false);
+                }
+            } else {
+                stopMining();
+                replan(obstacle.reason, false);
+            }
+            return;
+        }
+        stopMining();
+        if (mode == Mode.BRIDGE || mode == Mode.BLOCKFLY) {
+            if (!tickBridge(next)) {
+                pauseMovement();
+                return;
+            }
+        } else if (!safeToAdvance(next)) {
+            pauseMovement();
+            replan("unsafe ledge or changed ground", false);
+            return;
+        }
+        double dx = next.getX() + 0.5D - mc.player.getPosX();
+        double dz = next.getZ() + 0.5D - mc.player.getPosZ();
+        double distance = Math.sqrt(dx * dx + dz * dz);
+        inputForward = distance > 0.12D ? (distance < 0.8D ? 0.55F : 1.0F) : 0.0F;
+        mc.gameSettings.keyBindForward.setPressed(inputForward > 0.0F);
+        jumpInput = next.getY() > mc.player.getPosY() + 0.5D && mc.player.isOnGround();
+        if (jumpInput) {
+            mc.player.jump();
+        }
+        mc.gameSettings.keyBindJump.setPressed(jumpInput);
+        updateProgress();
+    }
+
+    private static void updateProgress() {
+        double dx = mc.player.getPosX() - lastX;
+        double dy = mc.player.getPosY() - lastY;
+        double dz = mc.player.getPosZ() - lastZ;
+        if (dx * dx + dy * dy + dz * dz > 0.04D) {
+            lastX = mc.player.getPosX();
+            lastY = mc.player.getPosY();
+            lastZ = mc.player.getPosZ();
+            stuckTicks = 0;
+            failedReplans = 0;
+        } else if (inputForward > 0.0F && ++stuckTicks >= 40) {
+            pauseMovement();
+            replan("no walking progress", false);
+            stuckTicks = 0;
+        }
+    }
+
+    private static void replan(String reason, boolean supportedOnly) {
+        pauseMovement();
+        stopMining();
+        if (!validSession() || replanCooldown > 0) {
+            return;
+        }
+        replanCooldown = 20;
+        if (++failedReplans > 3) {
+            ToGoLog.warn("ToGo stopped after repeated replans: " + reason);
+            stopRoute();
+            return;
+        }
+        ToGoSearch.Travel travel = supportedOnly || mode == Mode.WALK ? ToGoSearch.Travel.WALK
+                : mode == Mode.ELYTRA ? ToGoSearch.Travel.FLY : ToGoSearch.Travel.BRIDGE;
+        ToGoPath replacement = ToGoPathfinder.plan(mc.player.getPosition(), route.getGoal(), travel);
+        if (replacement.isEmpty()) {
+            ToGoLog.warn("ToGo paused: " + reason);
+            return;
+        }
+        if (supportedOnly) {
+            stopAuxiliaryModules();
+            mode = Mode.WALK;
+        }
+        route = replacement;
+        tracker = replacement.newTracker();
+        showBreadcrumbs();
+        ToGoLog.info("ToGo replanned: " + reason + " (" + replacement.size() + " points)");
+    }
+
+    /** Probe the player's footprint ahead, not just the possibly distant waypoint. */
+    private static boolean safeToAdvance(BlockPos next) {
+        return firstUnsafeFooting(next) == null;
+    }
+
+    private static BlockPos firstUnsafeFooting(BlockPos next) {
+        double dx = next.getX() + 0.5D - mc.player.getPosX();
+        double dz = next.getZ() + 0.5D - mc.player.getPosZ();
+        double length = Math.sqrt(dx * dx + dz * dz);
+        if (length < 0.01D) {
+            return ToGoPathfinder.isSafeFooting(mc.player.getPosition()) ? null : mc.player.getPosition();
+        }
+        Vector3d motion = mc.player.getMotion();
+        double lookAhead = Math.min(length, Math.max(0.65D, Math.hypot(motion.x, motion.z) * 3.0D + 0.3D));
+        int samples = Math.max(1, (int) Math.ceil(lookAhead / 0.2D));
+        int feetY = (int) Math.floor(mc.player.getPosY() + 0.001D);
+        for (int sample = 0; sample <= samples; sample++) {
+            double distance = lookAhead * sample / samples;
+            double x = mc.player.getPosX() + dx / length * distance;
+            double z = mc.player.getPosZ() + dz / length * distance;
+            for (double ox : new double[]{-0.29D, 0.29D}) {
+                for (double oz : new double[]{-0.29D, 0.29D}) {
+                    boolean support = false;
+                    for (int dy = 1; dy >= -3; dy--) {
+                        BlockPos feet = new BlockPos(x + ox, feetY + dy, z + oz);
+                        if (ToGoPathfinder.isSafeFooting(feet)) { support = true; break; }
+                    }
+                    if (!support) return new BlockPos(x + ox, feetY, z + oz);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean tickBridge(BlockPos next) {
+        BlockPos placement = firstUnsafeFooting(next);
+        if (placement == null) return true;
+        if (!ToGoPathfinder.isLoaded(placement)) {
+            replan("bridge chunk unloaded", false);
+            return false;
+        }
+        if (!ToGoBlockController.canPlace()) {
+            replan("no blocks, looking for supported ground", true);
+            return false;
+        }
+        if (actionCooldown++ % 3 == 0) {
+            ToGoBlockController.placeBelow(placement, mc.player.rotationYaw, mc.player.rotationPitch);
+        }
+        if (++stuckTicks >= 60) {
+            stuckTicks = 0;
+            replan("bridge placement made no progress", false);
+        }
+        return false;
+    }
+
+    private static void aimAt(BlockPos target, boolean pitch) {
+        if (target == null || mc.player == null) {
+            return;
+        }
+        double dx = target.getX() + 0.5D - mc.player.getPosX();
+        double dz = target.getZ() + 0.5D - mc.player.getPosZ();
+        if (dx * dx + dz * dz > 0.0001D) {
+            mc.player.rotationYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+            mc.player.prevRotationYaw = mc.player.rotationYaw;
+            RotationCore.currentYaw = mc.player.rotationYaw;
+        }
+        if (pitch) {
+            double dy = target.getY() + 0.5D - mc.player.getPosY() - mc.player.getEyeHeight();
+            mc.player.rotationPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.max(0.0001D, Math.hypot(dx, dz))));
+            RotationCore.currentPitch = mc.player.rotationPitch;
+        }
+    }
+
+    private static void aimFlight(BlockPos target, boolean silent) {
+        double dx = target.getX() + 0.5D - mc.player.getPosX();
+        double dy = target.getY() - mc.player.getPosY();
+        double dz = target.getZ() + 0.5D - mc.player.getPosZ();
+        float yaw = dx * dx + dz * dz < 0.0001D ? mc.player.rotationYaw
+                : (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.max(-60.0D, Math.min(60.0D,
+                -Math.toDegrees(Math.atan2(dy, Math.max(0.25D, Math.hypot(dx, dz))))));
+        flightYaw = yaw;
+        RotationCore.currentYaw = yaw;
+        RotationCore.currentPitch = pitch;
+        if (!silent) {
+            mc.player.rotationYaw = yaw;
+            mc.player.rotationPitch = pitch;
+            mc.player.prevRotationYaw = yaw;
+            mc.player.prevRotationPitch = pitch;
+        }
+    }
+
+    private static void tickElytra(BlockPos next) {
         mc.gameSettings.keyBindForward.setPressed(true);
         mc.gameSettings.keyBindSneak.setPressed(false);
         mc.gameSettings.keyBindJump.setPressed(false);
-
-        if (mc.player.isOnGround()) {
-            mc.player.jump();
+        ItemStack chest = mc.player.getItemStackFromSlot(EquipmentSlotType.CHEST);
+        if (chest.getItem() != Items.ELYTRA || !ElytraItem.isUsable(chest)) {
+            ToGoLog.warn("ToGo needs a usable equipped elytra");
+            stopRoute();
             return;
         }
-
-        BlockPos goal = route.getLast();
-        if (goal == null) {
+        if (mc.player.isInWater() || mc.player.isInLava() || mc.player.abilities.isFlying
+                || mc.player.isPotionActive(net.minecraft.potion.Effects.LEVITATION)) {
+            ToGoLog.warn("ToGo cannot start elytra flight in the current state");
+            stopRoute();
             return;
         }
-        double dx = goal.getX() + 0.5D - mc.player.getPosX();
-        double dy = goal.getY() + 0.5D - (mc.player.getPosY() + mc.player.getEyeHeight());
-        double dz = goal.getZ() + 0.5D - mc.player.getPosZ();
-        double horizontal = Math.sqrt(dx * dx + dz * dz);
-        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-        float pitch = (float) Math.max(-45.0D, Math.min(45.0D,
-                -Math.toDegrees(Math.atan2(dy, Math.max(horizontal, 1.0D)))));
-
-        if (elytraLegit) {
-
-
-            mc.player.rotationYaw = yaw;
-            mc.player.rotationPitch = pitch;
-            mc.player.prevRotationYaw = yaw;
-            mc.player.prevRotationPitch = pitch;
-            RotationCore.currentYaw = yaw;
-            RotationCore.currentPitch = pitch;
-
-            if (!mc.player.isElytraFlying()) {
+        ElytraFly flight = elytraModule();
+        if (!elytraLegit && (flight == null || !flight.isEnabled())) {
+            ToGoLog.warn("ToGo ElytraFly helper was disabled");
+            stopRoute();
+            return;
+        }
+        if (!mc.player.isElytraFlying()) {
+            pauseMovement();
+            if (++takeoffTicks > 80) {
+                ToGoLog.warn("ToGo stopped: elytra takeoff timed out");
+                stopRoute();
                 return;
             }
-            if (++elytraBoostCooldown % 40 == 20 && horizontal > 30.0D) {
-                useFirework();
+            if (mc.player.isOnGround()) {
+                mc.player.jump();
+            } else if (mc.player.getMotion().y < 0.0D && mc.getConnection() != null
+                    && mc.player.tryToStartFallFlying()) {
+                mc.getConnection().sendPacket(new CEntityActionPacket(mc.player,
+                        CEntityActionPacket.Action.START_FALL_FLYING));
             }
-        } else if (!elytraSilent) {
-            mc.player.rotationYaw = yaw;
-            mc.player.rotationPitch = pitch;
-            mc.player.prevRotationYaw = yaw;
-            mc.player.prevRotationPitch = pitch;
+            return;
+        }
+        takeoffTicks = 0;
+        if (!elytraLegit) {
+            flight.setToGoControl(flightYaw,
+                    Math.hypot(next.getX() + 0.5D - mc.player.getPosX(), next.getZ() + 0.5D - mc.player.getPosZ()),
+                    next.getY() - mc.player.getPosY());
+            return;
+        }
+        if (++elytraBoostCooldown % 40 == 20 && route.getGoal().distanceSq(mc.player.getPosition()) > 900.0D) {
+            useFirework();
         }
     }
 
     private static void useFirework() {
+        if (mc.player == null || mc.getConnection() == null) {
+            return;
+        }
         int slot = InvManagerUtil.getSlotWithMaxItemCount(Items.FIREWORK_ROCKET);
-        if (slot < 0 || mc.player == null) {
+        if (slot < 0 || slot > 8) {
             return;
         }
         int current = mc.player.inventory.currentItem;
@@ -563,4 +583,3 @@ public class AutoWalk extends Module {
         }
     }
 }
-

@@ -476,8 +476,8 @@ public class PlayerController
      */
     public ItemStack windowClick(int windowId, int slotId, int mouseButton, ClickType type, PlayerEntity player)
     {
-        // Vanilla semantics: the packet carries the carried stack *after* the click, which is what
-        // the server compares against (areItemStacksEqual). Anything else gets rolled back.
+        // The server reruns Container.slotClick and validates this returned result stack.
+        // This is not necessarily the cursor stack (for example, THROW returns EMPTY).
         short short1 = player.openContainer.getNextTransactionID(player.inventory);
         ItemStack itemstack = player.openContainer.slotClick(slotId, mouseButton, type, player);
         this.connection.sendPacket(new CClickWindowPacket(windowId, slotId, mouseButton, type, itemstack, short1));

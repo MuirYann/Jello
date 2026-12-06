@@ -6,6 +6,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.gui.base.JelloPortal;
 import com.mentalfrostbyte.jello.event.impl.player.LivingDeathEvent;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventJump;
 import com.mentalfrostbyte.jello.module.impl.player.AutoSprint;
@@ -25,7 +26,6 @@ import java.util.function.Predicate;
 import javax.annotation.Nullable;
 
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import de.florianmichael.vialoadingbase.ViaLoadingBase;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.block.BedBlock;
 import net.minecraft.block.Block;
@@ -1471,7 +1471,8 @@ public abstract class LivingEntity extends Entity {
             if (block.isIn(BlockTags.CLIMBABLE)) {
                 this.field_233624_bE_ = Optional.of(blockpos);
                 return true;
-            } else if (block instanceof TrapDoorBlock && this.canGoThroughtTrapDoorOnLadder(blockpos, blockstate)) {
+            } else if (JelloPortal.getVersion().newerThan(ProtocolVersion.v1_8)
+                    && block instanceof TrapDoorBlock && this.canGoThroughtTrapDoorOnLadder(blockpos, blockstate)) {
                 this.field_233624_bE_ = Optional.of(blockpos);
                 return true;
             } else {
@@ -2068,12 +2069,9 @@ public abstract class LivingEntity extends Entity {
      */
     protected void jump()
     {
-        final EventJump jumpEvent = new EventJump(this.getMotion(), this.rotationYaw);
-        EventBus.call(jumpEvent);
-
         float f = this.getJumpUpwardsMotion();
 
-        boolean v1205 = ViaLoadingBase.getInstance().getTargetVersion().newerThanOrEqualTo(ProtocolVersion.v1_20_5);
+        boolean v1205 = JelloPortal.getVersion().newerThanOrEqualTo(ProtocolVersion.v1_20_5);
 
         if(v1205){
             if(f <= 1.0E-5f){
@@ -2086,8 +2084,14 @@ public abstract class LivingEntity extends Entity {
             f += 0.1F * (float)(this.getActivePotionEffect(Effects.JUMP_BOOST).getAmplifier() + 1);
         }
 
-        Vector3d vector3d = jumpEvent.vector;
-        this.setMotion(vector3d.x, (double)f, vector3d.z);
+        Vector3d motion = this.getMotion();
+        final EventJump jumpEvent = new EventJump(new Vector3d(motion.x, (double) f, motion.z), this.rotationYaw);
+        // Movement modules control the local player only; preserve vanilla jumps for other entities.
+        if (this instanceof net.minecraft.client.entity.player.ClientPlayerEntity) {
+            EventBus.call(jumpEvent);
+            if (jumpEvent.cancelled) return;
+        }
+        this.setMotion(jumpEvent.vector);
 
         if (this.isSprinting())
         {
@@ -2131,9 +2135,8 @@ public abstract class LivingEntity extends Entity {
 
             FluidState fluidstate = this.world.getFluidState(this.getPosition());
             boolean legacy18Movement = this.usesLegacy18Movement();
-            boolean legacy18InWater = legacy18Movement && this.isLegacy18InWater();
 
-            if ((legacy18Movement ? legacy18InWater : this.isInWater()) && this.isUnableToFly() && !this.isFluidLava(fluidstate.getFluid())) {
+            if (this.isInWater() && this.isUnableToFly() && !this.isFluidLava(fluidstate.getFluid())) {
                 double posY = this.getPosY();
                 float waterSlowdown = legacy18Movement ? 0.8F : this.isSprinting() ? 0.9F : this.getWaterSlowDown();
                 float f6 = 0.02F;
@@ -2159,14 +2162,14 @@ public abstract class LivingEntity extends Entity {
                 if (legacy18Movement) {
                     this.moveRelative(f6, travelVector);
                     this.move(MoverType.SELF, this.getMotion());
-                    Vector3d motion = this.getMotion().mul((double) waterSlowdown, 0.8D, (double) waterSlowdown);
+                    Vector3d motion = this.getMotion().mul((double) waterSlowdown, (double) 0.8F, (double) waterSlowdown);
 
                     if (!this.hasNoGravity()) {
                         motion = motion.add(0.0D, -0.02D, 0.0D);
                     }
 
-                    if (this.collidedHorizontally && this.isLegacy18OffsetInLiquid(motion.x, motion.y + 0.6D - this.getPosY() + posY, motion.z)) {
-                        motion = new Vector3d(motion.x, 0.3D, motion.z);
+                    if (this.collidedHorizontally && this.isLegacy18OffsetInLiquid(motion.x, motion.y + (double) 0.6F - this.getPosY() + posY, motion.z)) {
+                        motion = new Vector3d(motion.x, (double) 0.3F, motion.z);
                     }
 
                     this.setMotion(motion);
@@ -2299,48 +2302,16 @@ public abstract class LivingEntity extends Entity {
     }
 
     private boolean usesLegacy18Movement() {
-        return this instanceof ClientPlayerEntity
-                && ViaLoadingBase.getInstance().getTargetVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
-    }
-
-    private boolean isLegacy18InWater() {
-        AxisAlignedBB boundingBox = this.getBoundingBox().expand(0.0D, -0.4000000059604645D, 0.0D).contract(0.001D, 0.001D, 0.001D);
-        int i = MathHelper.floor(boundingBox.minX);
-        int j = MathHelper.floor(boundingBox.maxX + 1.0D);
-        int k = MathHelper.floor(boundingBox.minY);
-        int l = MathHelper.floor(boundingBox.maxY + 1.0D);
-        int i1 = MathHelper.floor(boundingBox.minZ);
-        int j1 = MathHelper.floor(boundingBox.maxZ + 1.0D);
-
-        if (!this.world.isAreaLoaded(i, k, i1, j, l, j1)) {
-            return false;
-        }
-
-        for (int x = i; x < j; ++x) {
-            for (int y = k; y < l; ++y) {
-                for (int z = i1; z < j1; ++z) {
-                    BlockPos pos = new BlockPos(x, y, z);
-                    FluidState fluidstate = this.world.getFluidState(pos);
-                    if (fluidstate.isTagged(FluidTags.WATER)) {
-                        float f = (float) ((fluidstate.getLevel() & 7) + 1) / 9.0F;
-                        double d0 = (double) ((float) (y + 1) - f);
-                        if ((double) l >= d0) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-
-        return false;
+        return this instanceof ClientPlayerEntity player
+                && player.connection.getNetworkManager().getTargetProtocolVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
     }
 
     private boolean isLegacy18OffsetInLiquid(double x, double y, double z) {
         AxisAlignedBB axisalignedbb = this.getBoundingBox().offset(x, y, z);
-        return this.world.hasNoCollisions(this, axisalignedbb) && !this.isLegacy18ContainsWater(axisalignedbb);
+        return this.world.hasNoCollisions(this, axisalignedbb) && !this.isLegacy18ContainsLiquid(axisalignedbb);
     }
 
-    private boolean isLegacy18ContainsWater(AxisAlignedBB bb) {
+    private boolean isLegacy18ContainsLiquid(AxisAlignedBB bb) {
         int i = MathHelper.floor(bb.minX);
         int j = MathHelper.floor(bb.maxX + 1.0D);
         int k = MathHelper.floor(bb.minY);
@@ -2357,12 +2328,8 @@ public abstract class LivingEntity extends Entity {
             for (int l1 = k; l1 < l; ++l1) {
                 for (int i2 = i1; i2 < j1; ++i2) {
                     FluidState fluidstate = this.world.getFluidState(blockpos$mutable.setPos(k1, l1, i2));
-                    if (fluidstate.isTagged(FluidTags.WATER)) {
-                        float f = (float) ((fluidstate.getLevel() & 7) + 1) / 9.0F;
-                        double d0 = (double) ((float) (l1 + 1) - f);
-                        if ((double) l >= d0) {
-                            return true;
-                        }
+                    if (fluidstate.isTagged(FluidTags.WATER) || fluidstate.isTagged(FluidTags.LAVA)) {
+                        return true;
                     }
                 }
             }
@@ -2376,9 +2343,8 @@ public abstract class LivingEntity extends Entity {
         if (this.getRidingEntity() instanceof net.minecraft.entity.item.BoatEntity) {
             this.inWater = false;
         } else {
-            boolean flag = this.handleFluidAcceleration(FluidTags.WATER, 0.014D);
-            boolean legacy18InWater = this.usesLegacy18Movement() && this.isLegacy18InWater();
-            if (flag || legacy18InWater) {
+            // The same tick snapshot drives fluid jumping, travel and item/sprint state.
+            if (this.handleFluidAcceleration(FluidTags.WATER, 0.014D)) {
                 if (!this.inWater && !this.firstUpdate) {
                     this.doWaterSplashEffect();
                 }
@@ -2436,7 +2402,7 @@ public abstract class LivingEntity extends Entity {
             this.fallDistance = 0.0F;
             double d0 = MathHelper.clamp(motionVector.x, (double) -0.15F, (double) 0.15F);
             double d1 = MathHelper.clamp(motionVector.z, (double) -0.15F, (double) 0.15F);
-            double d2 = Math.max(motionVector.y, (double) -0.15F);
+            double d2 = Math.max(motionVector.y, legacy18Movement ? -0.15D : (double) -0.15F);
 
             if (legacy18Movement && d2 < 0.0D && this.isSneaking() && this instanceof PlayerEntity) {
                 d2 = 0.0D;
@@ -2451,7 +2417,7 @@ public abstract class LivingEntity extends Entity {
     }
 
     private float getRelevantMoveFactor(float f) {
-        boolean v1194 = ViaLoadingBase.getInstance().getTargetVersion().newerThanOrEqualTo(ProtocolVersion.v1_19_4);
+        boolean v1194 = JelloPortal.getVersion().newerThanOrEqualTo(ProtocolVersion.v1_19_4);
 
         return this.onGround ? this.getAIMoveSpeed() * (0.21600002F / (f * f * f)) : v1194 ? (this.isSprinting() ? 0.025999999F : 0.02F) : this.jumpMovementFactor;
     }
@@ -2776,29 +2742,7 @@ public abstract class LivingEntity extends Entity {
         }
 
         Vector3d vector3d = this.getMotion();
-        double d1 = vector3d.x;
-        double d3 = vector3d.y;
-        double d5 = vector3d.z;
-
-        final var targetVersion = ViaLoadingBase.getInstance().getTargetVersion();
-
-        var minimumMotion = targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_9)
-                ? 0.003D
-                : 0.005D;
-
-        if (Math.abs(vector3d.x) < minimumMotion) {
-            d1 = 0.0D;
-        }
-
-        if (Math.abs(vector3d.y) < minimumMotion) {
-            d3 = 0.0D;
-        }
-
-        if (Math.abs(vector3d.z) < minimumMotion) {
-            d5 = 0.0D;
-        }
-
-        this.setMotion(d1, d3, d5);
+        this.setMotion(ModernMovementPhysics.applyMovementThreshold(vector3d, this instanceof PlayerEntity));
         this.world.getProfiler().startSection("ai");
 
         if (this.isMovementBlocked()) {
@@ -2817,10 +2761,19 @@ public abstract class LivingEntity extends Entity {
         if (this.isJumping && this.isUnableToFly()) {
             boolean legacy18Movement = this.usesLegacy18Movement();
 
-            if (legacy18Movement && this.isLegacy18InWater()) {
-                this.handleFluidJump(FluidTags.WATER);
-            } else if (legacy18Movement && this.isInLava()) {
-                this.handleFluidJump(FluidTags.LAVA);
+            if (legacy18Movement) {
+                if (this.isInWater()) {
+                    this.handleFluidJump(FluidTags.WATER);
+                } else if (this.isInLava()) {
+                    this.handleFluidJump(FluidTags.LAVA);
+                } else if (this.onGround && this.jumpTicks == 0) {
+                    this.jump();
+                    this.jumpTicks = 10;
+                    if (Client.getInstance().moduleManager.getModuleByClass(AutoSprint.class).enabled
+                            && Client.getInstance().moduleManager.getModuleByClass(AutoSprint.class).getBooleanValueFromSettingName("NoJumpDelay")) {
+                        this.jumpTicks = 0;
+                    }
+                }
             } else {
                 double d7;
 
@@ -2857,8 +2810,7 @@ public abstract class LivingEntity extends Entity {
 
         this.world.getProfiler().endSection();
         this.world.getProfiler().startSection("travel");
-        this.moveStrafing *= 0.98F;
-        this.moveForward *= 0.98F;
+        ModernMovementPhysics.applyTravelInputFactors(this);
         this.updateElytra();
         AxisAlignedBB axisalignedbb = this.getBoundingBox();
         this.travel(new Vector3d((double) this.moveStrafing, (double) this.moveVertical, (double) this.moveForward));

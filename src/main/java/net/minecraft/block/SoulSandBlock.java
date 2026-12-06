@@ -36,6 +36,14 @@ public class SoulSandBlock extends Block
         return VoxelShapes.fullCube();
     }
 
+    @Override
+    public void onEntityCollision(BlockState state, World world, BlockPos pos, net.minecraft.entity.Entity entity) {
+        if (net.minecraft.entity.Legacy18Movement.appliesTo(entity)) {
+            entity.setMotion(net.minecraft.entity.Legacy18Movement.soulSandMotion(entity.getMotion()));
+        }
+        super.onEntityCollision(state, world, pos, entity);
+    }
+
     public void tick(BlockState state, ServerWorld worldIn, BlockPos pos, Random rand)
     {
         BubbleColumnBlock.placeBubbleColumn(worldIn, pos.up(), false);

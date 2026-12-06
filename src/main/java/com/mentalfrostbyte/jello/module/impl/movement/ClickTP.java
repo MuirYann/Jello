@@ -27,27 +27,44 @@ public class ClickTP extends ModuleWithModuleSettings {
     }
 
     public BlockPos getRotationHit() {
-        BlockRayTraceResult trace = BlockUtil.rayTrace(
-                mc.player.rotationYaw, mc.player.rotationPitch,
-                this.maxRange.currentValue);
+        if (mc.player == null || mc.world == null) {
+            return null;
+        }
+        BlockRayTraceResult trace = BlockUtil.rayTrace(mc.player.rotationYaw, mc.player.rotationPitch, this.maxRange.currentValue);
+        return trace != null && trace.getType() == net.minecraft.util.math.RayTraceResult.Type.BLOCK ? trace.getPos() : null;
+    }
 
-		return trace.getPos();
+    public net.minecraft.util.math.vector.Vector3d getTeleportDestination() {
+        BlockPos hit = this.getRotationHit();
+        if (hit == null || mc.player.isPassenger()) {
+            return null;
+        }
+        var shape = mc.world.getBlockState(hit).getCollisionShape(mc.world, hit);
+        if (shape.isEmpty()) {
+            return null;
+        }
+        double x = hit.getX() + 0.5;
+        double y = hit.getY() + shape.getBoundingBox().maxY;
+        double z = hit.getZ() + 0.5;
+        if (!mc.world.hasNoCollisions(mc.player, mc.player.getBoundingBox().offset(
+                x - mc.player.getPosX(), y - mc.player.getPosY(), z - mc.player.getPosZ()))) {
+            return null;
+        }
+        return new net.minecraft.util.math.vector.Vector3d(x, y, z);
     }
 
     @EventTarget
     public void method16752(EventRender3D var1) {
-        if (this.isEnabled() && (mc.player.isSneaking() || !this.getBooleanValueFromSettingName("Sneak"))) {
-            BlockRayTraceResult var4 = BlockUtil.rayTrace(mc.player.rotationYaw, mc.player.rotationPitch, this.getNumberValueBySettingName("Maximum range"));
-            BlockPos var5 = null;
-            if (var4 != null) {
-                var5 = var4.getPos();
+        if (this.isEnabled() && mc.player != null && (mc.player.isSneaking() || !this.getBooleanValueFromSettingName("Sneak"))) {
+            var destination = this.getTeleportDestination();
+            if (destination == null) {
+                return;
             }
-
             this.method16754(
                     this.method16753(),
-                    (double) var5.getX() + 0.5 - Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getPos().getX(),
-                    (double) (var5.getY() + 1) - Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getPos().getY(),
-                    (double) var5.getZ() + 0.5 - Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getPos().getZ()
+                    destination.x - Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getPos().getX(),
+                    destination.y - Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getPos().getY(),
+                    destination.z - Minecraft.getInstance().gameRenderer.getActiveRenderInfo().getPos().getZ()
             );
         }
     }

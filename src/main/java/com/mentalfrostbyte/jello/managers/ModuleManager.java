@@ -19,7 +19,7 @@ import com.mentalfrostbyte.jello.module.impl.render.*;
 
 import com.mentalfrostbyte.jello.module.impl.world.*;
 import com.mentalfrostbyte.jello.util.game.TickCounter;
-import com.mentalfrostbyte.jello.util.system.other.GsonUtil;
+import com.mentalfrostbyte.jello.util.client.ClientModeConfig;
 import team.sdhq.eventBus.EventBus;
 
 import java.io.IOException;
@@ -34,6 +34,8 @@ public class ModuleManager {
     private final Map<Class<? extends Module>, Module> moduleMap = new LinkedHashMap<>();
     private ProfileManager profile;
     private KeyManager keyManager;
+    // The switch screen temporarily changes Client.clientMode before this manager is saved.
+    private ClientMode mode = ClientMode.INDETERMINATE;
     private List<Module> modules = new ArrayList<>();
 
 
@@ -45,8 +47,26 @@ public class ModuleManager {
     }
 
     public void reset() {
-        modules.forEach(EventBus::unregister);
+        for (Module module : new ArrayList<>(this.modules)) {
+            if (module.enabled) {
+                module.setState(false);
+            }
+            EventBus.unregister(module);
+            if (module instanceof ModuleWithModuleSettings parent) {
+                for (Module child : parent.moduleArray) {
+                    if (child.enabled) {
+                        child.setState(false);
+                    }
+                    // Child modes subscribe when constructed, even when not selected.
+                    EventBus.unregister(child);
+                }
+            }
+        }
         EventBus.unregister(ROTATION_TICKER);
+        if (this.keyManager != null) {
+            EventBus.unregister(this.keyManager);
+        }
+        this.moduleMap.clear();
         this.modules.clear();
     }
 
@@ -63,7 +83,7 @@ public class ModuleManager {
     }
 
     public void register(ClientMode clientMode) {
-
+        this.mode = clientMode;
         if (clientMode == ClientMode.JELLO) {
             this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.ActiveMods());
         this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.Notifications());
@@ -130,6 +150,8 @@ public class ModuleManager {
         this.register(new MitigationDetector());
 
         this.register(new AntiBlind());
+        this.register(new ClickSounds());
+        this.register(new RainEffects());
         this.register(new DVDSimulator());
         this.register(new FPSBooster());
         this.register(new Fullbright());
@@ -317,19 +339,9 @@ public class ModuleManager {
     }
 
     public void loadProfileFromJSON(JsonObject json) {
-        String profileName = null;
-
-        try {
-            profileName = GsonUtil.getStringOrDefault(json, "profile", "Default");
-        } catch (JsonParseException ignored) {
-        }
-
-        if (Client.getInstance().clientMode == ClientMode.CLASSIC) {
-            profileName = "Classic";
-        }
-
+        String profileName = ClientModeConfig.profileName(json, this.mode);
         this.profile = new ProfileManager();
-        this.keyManager = new KeyManager();
+        this.keyManager = new KeyManager(this.mode);
 
         try {
             this.profile.loadProfile(profileName);
@@ -351,7 +363,10 @@ public class ModuleManager {
     }
 
     public void method14660(JsonObject var1) {
-        var1.addProperty("profile", this.profile.getCurrentConfig().profileName);
+        if (!ClientModeConfig.hasModules(this.mode) || this.profile == null || this.profile.getCurrentConfig() == null) {
+            return;
+        }
+        ClientModeConfig.saveProfile(var1, this.mode, this.profile.getCurrentConfig().profileName);
         this.profile.getCurrentConfig().moduleConfig = this.loadCurrentConfig(new JsonObject());
 
         try {
@@ -366,7 +381,7 @@ public class ModuleManager {
         ArrayList<Module> moduleList = new ArrayList<>();
 
         for (Module moduleFromMap : this.moduleMap.values()) {
-            if (moduleFromMap.getCategoryBasedOnMode().equals(category)) {
+            if (moduleFromMap.isAvailableInCurrentMode() && moduleFromMap.getCategoryBasedOnMode().equals(category)) {
                 moduleList.add(moduleFromMap);
             }
         }

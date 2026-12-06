@@ -46,7 +46,7 @@ public final class ExplosionDamage {
 
 
     public static float crystal(BlockPos crystalPos, LivingEntity entity, boolean ignoreTerrain) {
-        return crystal(center(crystalPos), entity, ignoreTerrain);
+        return crystal(new Vector3d(crystalPos.getX() + 0.5D, crystalPos.getY(), crystalPos.getZ() + 0.5D), entity, ignoreTerrain);
     }
 
     public static float crystal(Vector3d crystalPos, LivingEntity entity, boolean ignoreTerrain) {
@@ -71,6 +71,7 @@ public final class ExplosionDamage {
 
 
     public static float calculate(Vector3d source, LivingEntity entity, float power, boolean ignoreTerrain, boolean fast) {
+        if (entity == null || mc.world == null) return 0.0F;
         return calculate(source, entity, power, ignoreTerrain, fast, entity.getBoundingBox(), entity.getPositionVec());
     }
 
@@ -108,6 +109,14 @@ public final class ExplosionDamage {
 
         float raw = (float) ((int) ((density * density + density) / 2.0D * 7.0D * range + 1.0D));
 
+        if (entity instanceof PlayerEntity && mc.world != null) {
+            switch (mc.world.getDifficulty()) {
+                case PEACEFUL: return 0.0F;
+                case EASY: raw = Math.min(raw, raw * 0.5F + 1.0F); break;
+                case HARD: raw *= 1.5F; break;
+                default: break;
+            }
+        }
         return reduce(entity, raw);
     }
 
@@ -221,10 +230,11 @@ public final class ExplosionDamage {
         Vector3d direction = delta.scale(1.0D / length);
 
         BlockPos previous = null;
+        BlockPos explodingCell = new BlockPos(end);
         for (double travelled = 0.0D; travelled <= length; travelled += 0.2D) {
             Vector3d point = start.add(direction.scale(travelled));
             BlockPos pos = new BlockPos(point.x, point.y, point.z);
-            if (pos.equals(previous)) {
+            if (pos.equals(previous) || pos.equals(explodingCell)) {
                 continue;
             }
             previous = pos;

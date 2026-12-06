@@ -1,7 +1,9 @@
 package com.mentalfrostbyte.jello.util.game.player;
 
+import com.mentalfrostbyte.jello.gui.base.JelloPortal;
 import com.mentalfrostbyte.jello.util.game.world.blocks.BlockUtil;
 import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import de.florianmichael.vialoadingbase.provider.VLBWindowClickProvider;
 import com.google.common.collect.Multimap;
 import net.minecraft.block.*;
@@ -17,6 +19,7 @@ import net.minecraft.inventory.container.ClickType;
 import net.minecraft.inventory.container.Slot;
 import net.minecraft.item.*;
 import net.minecraft.network.play.client.CClickWindowPacket;
+import net.minecraft.network.play.client.CClientStatusPacket;
 import net.minecraft.potion.EffectInstance;
 import net.minecraft.potion.Effects;
 import net.minecraft.potion.PotionUtils;
@@ -347,21 +350,30 @@ public class InvManagerUtil {
 
     public static ItemStack clickSlot(int windowId, int slotId, int usedButton, ClickType mode, PlayerEntity entity, boolean fixed) {
         short actionNumber = entity.openContainer.getNextTransactionID(mc.player.inventory);
-        ItemStack item = entity.openContainer.slotClick(slotId, usedButton, mode, entity);
+        ItemStack clickResult = entity.openContainer.slotClick(slotId, usedButton, mode, entity);
         if (mode == null) {
-            return item;
+            return clickResult;
         }
 
-
-
-
-        ItemStack clickedItem = item;
-        mc.getConnection().sendPacket(new CClickWindowPacket(windowId, slotId, usedButton, mode, clickedItem, actionNumber));
-        return item;
+        // The server reruns slotClick and compares its returned stack with this field.
+        // In particular, THROW returns EMPTY even though the dropped slot was non-empty.
+        mc.getConnection().sendPacket(new CClickWindowPacket(windowId, slotId, usedButton, mode, clickResult, actionNumber));
+        return clickResult;
     }
 
     public static void clickSlot(int slot, int mouseButton) {
         clickSlot(mc.player.container.windowId, slot, mouseButton, ClickType.SWAP, mc.player, true);
+    }
+
+    /** OPEN_INVENTORY was removed from Client Status after 1.11.2. */
+    public static boolean supportsInventoryOpenStatus() {
+        return JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_11_1);
+    }
+
+    public static void sendInventoryOpenStatus() {
+        if (supportsInventoryOpenStatus()) {
+            mc.getConnection().sendPacket(new CClientStatusPacket(CClientStatusPacket.State.OPEN_INVENTORY));
+        }
     }
 
     public static void flushQueuedWindowClicks() {

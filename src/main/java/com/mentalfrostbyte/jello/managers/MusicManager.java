@@ -190,9 +190,15 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
     public ArrayList<Double> amplitudes = new ArrayList<Double>();
 
-    public SourceDataLine sourceDataLine;
+    public volatile SourceDataLine sourceDataLine;
 
-    private boolean playing = false;
+    private volatile boolean playing = false;
+    private final Object playbackLock = new Object();
+    private volatile boolean modeSwitchStopped = true;
+    private InputStream audioInput;
+    private HttpURLConnection audioConnection;
+    private volatile Thread coverThread;
+    private volatile Thread lyricsThread;
 
     private Thumbnails videoManager;
 
@@ -234,10 +240,10 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
     private double field32170 = 0.0;
 
-    private List<LrcParser.LyricLine> currentLyrics = new ArrayList<>();
+    private volatile List<LrcParser.LyricLine> currentLyrics = new ArrayList<>();
 
                                               
-    private List<YrcParser.YrcLine> currentYrcLyrics = null;
+    private volatile List<YrcParser.YrcLine> currentYrcLyrics = null;
 
                                           
                                  
@@ -510,9 +516,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
                     RenderUtil.configureStencilTest();
                     if (this.hasReadySongArtwork()) {
                         RenderUtil.drawImage(0.0F, 0.0F, (float) mc.getMainWindow().getWidth(), (float) mc.getMainWindow().getHeight(), this.songThumbnail, 0.4F);
-                        GL11.glDisable(GL11.GL_TEXTURE_2D);
-                        GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-                        GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+                        RenderSystem.bindTexture(0);
                         RenderSystem.color4f(1.0f, 1.0f, 1.0f, 1.0f);
                     }
 
@@ -533,13 +537,9 @@ public class MusicManager extends Manager implements MinecraftUtil {
                     RenderUtil.drawRoundedRect(10.0F, (float) (mc.getMainWindow().getHeight() - 110), 100.0F, 100.0F, 14.0F, 0.3F);
                     GL11.glPopMatrix();
 
-                    GL11.glDisable(GL11.GL_TEXTURE_2D);
-
-                    GL11.glBindTexture(GL11.GL_TEXTURE_2D, 0);
-
-                    GL11.glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-
+                    RenderSystem.bindTexture(0);
                     RenderSystem.color4f(1.0f, 1.0f, 1.0f, 1.0f);
+                    RenderSystem.enableTexture();
 
 
 
@@ -1008,6 +1008,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
     @EventTarget
 
     public void onTick(EventUpdate event) {
+        if (!this.isMusicMode()) return;
 
         if (!this.playing) {
 
@@ -1136,6 +1137,10 @@ public class MusicManager extends Manager implements MinecraftUtil {
     }
 
     private void finishCoverUpload(PendingCoverUpload upload) {
+        if (!this.isCurrentCoverResult(upload.result)) {
+            this.releaseActiveCoverUpload();
+            return;
+        }
         Texture oldSongThumbnail = this.songThumbnail;
         Texture oldNotificationImage = this.notificationImage;
 
@@ -1188,10 +1193,13 @@ public class MusicManager extends Manager implements MinecraftUtil {
             return false;
         }
 
-        String expectedKey = this.requestedCoverKey;
-        return expectedKey != null
-                && expectedKey.equals(result.coverKey)
-                && result.generation == this.requestedCoverGeneration;
+        return this.isCurrentCoverRequest(result.coverKey, result.generation);
+    }
+
+    private boolean isCurrentCoverRequest(String coverKey, int generation) {
+        return this.isMusicMode() && !Thread.currentThread().isInterrupted()
+                && coverKey != null && coverKey.equals(this.requestedCoverKey)
+                && generation == this.requestedCoverGeneration;
     }
 
 
@@ -1394,12 +1402,13 @@ public class MusicManager extends Manager implements MinecraftUtil {
     private boolean awaitArtworkReady(YoutubeVideoData videoData, int playbackGeneration) {
         long deadline = System.currentTimeMillis() + 5000L;
         while (System.currentTimeMillis() < deadline) {
-            if (playbackGeneration != this.playbackGeneration || !this.playing) {
-                return false;
+            if (!this.isCurrentPlayback(playbackGeneration)) return false;
+            if (!this.playing) {
+                long pauseStart = System.currentTimeMillis();
+                if (!this.awaitPlayback(playbackGeneration)) return false;
+                deadline += System.currentTimeMillis() - pauseStart;
             }
-            if (this.isArtworkReadyFor(videoData)) {
-                return true;
-            }
+            if (this.isArtworkReadyFor(videoData)) return true;
             try {
                 Thread.sleep(20L);
             } catch (InterruptedException e) {
@@ -1407,7 +1416,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
                 return false;
             }
         }
-        return this.isArtworkReadyFor(videoData);
+        return this.isCurrentPlayback(playbackGeneration) && this.isArtworkReadyFor(videoData);
     }
 
     public int getDynamicCoverColor() {
@@ -1613,23 +1622,26 @@ public class MusicManager extends Manager implements MinecraftUtil {
     }
 
     private void startProcessingVideoThumbnail(YoutubeVideoData videoData) {
-        if (videoData != null) {
+        synchronized (this.playbackLock) {
+            if (videoData == null || !this.isMusicMode()) return;
             String coverKey = buildCoverKey(videoData);
+            if (this.processing && coverKey.equals(this.requestedCoverKey)) return;
+            if (this.coverThread != null) this.coverThread.interrupt();
             int generation = this.coverGeneration.incrementAndGet();
             this.requestedCoverKey = coverKey;
             this.requestedCoverGeneration = generation;
-            this.visualizerData.clear();
-
-            if (this.processing) {
-                return;
-            }
-
-                                                                                                     
             this.processing = true;
-            Thread worker = new Thread(
-                    () -> this.processVideoThumbnail(videoData, coverKey, generation),
-                    "MusicCoverProcessor");
+            Thread worker = new Thread(() -> {
+                try {
+                    this.processVideoThumbnail(videoData, coverKey, generation);
+                } finally {
+                    synchronized (this.playbackLock) {
+                        if (this.coverThread == Thread.currentThread()) this.coverThread = null;
+                    }
+                }
+            }, "MusicCoverProcessor");
             worker.setDaemon(true);
+            this.coverThread = worker;
             worker.start();
         }
     }
@@ -1639,49 +1651,31 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
         this.visualizerData.clear();
 
-        if (this.videoManager != null) {
+        if (this.videoManager != null && this.isMusicMode()) {
 
-                                       
-            final int myGeneration = ++this.playbackGeneration;
+            final int myGeneration = this.cancelAudioPlayback();
+            final Thumbnails playbackPlaylist = this.videoManager;
 
-                                               
-                                                
-            Thread old = this.audioThread;
-            if (old != null && old.isAlive()) {
-                old.interrupt();
-                try {
-                    old.join(2000L);
-                } catch (InterruptedException ignored) {
-                    Thread.currentThread().interrupt();
-                }
-            }
-
-            this.audioThread = new Thread(
+            Thread worker = new Thread(
 
                     () -> {
-
+                        SourceDataLine playbackLine = null;
+                        InputStream playbackInput = null;
+                        try {
                         byte[] pcmBufferData;
 
-                        if (this.currentVideoIndex < 0
-
-                                || this.currentVideoIndex >= this.videoManager.videoList.size()) {
-
-                            this.currentVideoIndex = 0;
-
-                        }
-
-
-
-                        for (int index = this.currentVideoIndex; index < this.videoManager.videoList.size(); index++) {
+                        int initialIndex = Math.max(0, this.currentVideoIndex);
+                        if (initialIndex >= playbackPlaylist.videoList.size()) initialIndex = 0;
+                        for (int index = initialIndex; index < playbackPlaylist.videoList.size(); index++) {
 
                                                          
-                            if (myGeneration != this.playbackGeneration) {
+                            if (!this.isCurrentPlayback(myGeneration)) {
                                 return;
                             }
 
                             URL songUrl;
 
-                            YoutubeVideoData videoData = this.videoManager.videoList.get(index);
+                            YoutubeVideoData videoData = playbackPlaylist.videoList.get(index);
 
 
 
@@ -1711,7 +1705,10 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                       
 
-                                    videoData.videoId = realUrl;
+                                    synchronized (this.playbackLock) {
+                                        if (!this.isCurrentPlayback(myGeneration)) return;
+                                        videoData.videoId = realUrl;
+                                    }
 
                                 } catch (NumberFormatException e) {
 
@@ -1741,27 +1738,25 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                            this.currentVideoIndex2 = index;
-
-                                                           
-                                                                                
-                                                            
-                            this.currentVideoIndex = index;
-
-                            this.currentVideo = this.videoManager.videoList.get(index);
-
-                            this.visualizerData.clear();
+                            synchronized (this.playbackLock) {
+                                if (!this.isCurrentPlayback(myGeneration)) return;
+                                this.currentVideoIndex2 = index;
+                                this.currentVideoIndex = index;
+                                this.currentVideo = videoData;
+                                this.visualizerData.clear();
+                            }
 
 
 
-                            while (!this.playing) {
+                            while (!this.playing && this.isCurrentPlayback(myGeneration)) {
 
                                 try {
 
                                     Thread.sleep(300L);
 
-                                } catch (final InterruptedException ignored) {
-
+                                } catch (final InterruptedException interrupted) {
+                                    Thread.currentThread().interrupt();
+                                    return;
                                 }
 
 
@@ -1770,11 +1765,11 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                 this.visualizerData.clear();
 
-                                if (Thread.interrupted()) {
+                                if (!this.isCurrentPlayback(myGeneration)) {
 
-                                    if (this.sourceDataLine != null) {
+                                    if (playbackLine != null) {
 
-                                        this.sourceDataLine.close();
+                                        closeAudioLine(playbackLine);
 
                                     }
 
@@ -1789,7 +1784,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
                             try {
-
+                                if (!this.awaitPlayback(myGeneration)) return;
                                 URL url = this.resolveAudioStream(songUrl);
 
                                 if (url != null) {
@@ -1806,7 +1801,10 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                         try {
 
-                                            InputStream fileStream = url.openStream();
+                                            closeAudioInput(playbackInput);
+                                            InputStream fileStream = this.openAudioInput(url, myGeneration);
+                                            playbackInput = fileStream;
+                                            if (fileStream == null) return;
 
                                             javazoom.jl.decoder.Bitstream bitstream = new javazoom.jl.decoder.Bitstream(
 
@@ -1816,113 +1814,18 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                            this.songTitle = videoData.title;
-
-                                            this.startProcessingVideoThumbnail(videoData);
-
-                                            this.sendNowPlayingNotification(videoData);
+                                            synchronized (this.playbackLock) {
+                                                if (!this.isCurrentPlayback(myGeneration)) return;
+                                                this.songTitle = videoData.title;
+                                                this.startProcessingVideoThumbnail(videoData);
+                                                this.sendNowPlayingNotification(videoData);
+                                            }
 
 
 
                                                                           
 
-                                            if (url.getProtocol().equals("file")) {
-
-                                                try {
-
-                                                    File audioFile = new File(url.toURI());
-
-                                                    String name = audioFile.getName();
-
-                                                    String lrcName = name.substring(0, name.lastIndexOf('.')) + ".lrc";
-
-                                                    File lrcFile = new File(audioFile.getParent(), lrcName);
-
-                                                    if (lrcFile.exists()) {
-
-                                                        this.currentLyrics = LrcParser.parse(lrcFile);
-                                                        this.currentYrcLyrics = null;
-
-                                                    } else {
-
-                                                        this.currentLyrics = null;
-                                                        this.currentYrcLyrics = null;
-
-                                                    }
-
-                                                } catch (Exception e) {
-
-                                                    e.printStackTrace();
-
-                                                    this.currentLyrics = null;
-                                                    this.currentYrcLyrics = null;
-
-                                                }
-
-                                            } else {
-
-                                                                                                         
-
-                                                if (videoData.isNeteaseTrack()) {
-
-                                                                                    
-                                                    this.lyricsGeneration.incrementAndGet();
-
-                                                    try {
-
-                                                        String lrcText = NeteaseApiSearch.getLyrics(videoData.neteaseSongId);
-
-                                                        if (lrcText != null && !lrcText.isEmpty()) {
-
-                                                                               
-                                                            if (YrcParser.isYrc(lrcText)) {
-                                                                              
-                                                                this.currentYrcLyrics = YrcParser.parse(lrcText);
-                                                                                                     
-                                                                this.currentLyrics = new ArrayList<>();
-                                                                if (this.currentYrcLyrics != null) {
-                                                                    for (YrcParser.YrcLine yl : this.currentYrcLyrics) {
-                                                                        this.currentLyrics.add(new LrcParser.LyricLine(yl.startTime, yl.content));
-                                                                    }
-                                                                }
-                                                            } else {
-                                                                                         
-                                                                                                        
-                                                                this.currentLyrics = LrcParser.parseString(lrcText);
-                                                                this.currentYrcLyrics = null;
-                                                                this.fetchQqQrcAsync(videoData);
-                                                            }
-
-                                                        } else {
-
-                                                            this.currentLyrics = null;
-                                                            this.currentYrcLyrics = null;
-                                                                                    
-                                                            this.fetchQqQrcAsync(videoData);
-
-                                                        }
-
-                                                    } catch (Exception e) {
-
-                                                        System.err.println("[MusicManager] Failed to load Netease lyrics: " + e.getMessage());
-
-                                                        this.currentLyrics = null;
-                                                        this.currentYrcLyrics = null;
-
-                                                    }
-
-                                                } else {
-
-                                                    this.currentLyrics = null;
-                                                    this.currentYrcLyrics = null;
-
-                                                }
-
-                                            }
-
-
-
-                                                                
+                                            if (!this.loadTrackLyrics(videoData, url, myGeneration)) return;
 
                                             if (url.getProtocol().equals("file")) {
 
@@ -1975,7 +1878,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
                                                     .mode() == javazoom.jl.decoder.Header.SINGLE_CHANNEL) ? 1 : 2;
 
                                             if (!this.awaitArtworkReady(videoData, myGeneration)) {
-                                                this.playing = false;
+                                                if (!this.isCurrentPlayback(myGeneration)) return;
+                                                this.stopPlaybackIfCurrent(myGeneration);
                                                 Client.getInstance().notificationManager.send(
                                                         new Notification("Music", "封面加载失败，已停止播放"));
                                                 return;
@@ -1985,19 +1889,18 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                     false);
 
-                                            this.sourceDataLine = AudioSystem.getSourceDataLine(mp3Format);
+                                            playbackLine = AudioSystem.getSourceDataLine(mp3Format);
 
-                                            this.sourceDataLine.open(mp3Format);
+                                            playbackLine.open(mp3Format);
 
-                                            this.sourceDataLine.start();
+                                            if (!this.attachAudioLine(myGeneration, playbackLine)) return;
+                                            playbackLine.start();
 
 
 
                                                                    
 
-                                            this.playing = true;
-
-
+                                            // Playback state belongs to the user's play/pause action.
 
                                             javazoom.jl.decoder.Header frameHeader = firstHeader;
 
@@ -2037,7 +1940,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                     this.mp3SeekTargetSec = -1;
 
-                                                    this.sourceDataLine.close();
+                                                    closeAudioLine(playbackLine);
 
                                                     bitstream.close();
 
@@ -2063,7 +1966,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                 if (this.currentVideoIndex2 != this.currentVideoIndex) {
 
-                                                    this.sourceDataLine.close();
+                                                    closeAudioLine(playbackLine);
 
                                                     bitstream.close();
 
@@ -2073,7 +1976,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                                if (this.sourceDataLine == null) {
+                                                if (playbackLine == null) {
 
                                                     AudioFormat audioFormat = new AudioFormat(
 
@@ -2087,11 +1990,12 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                             false);
 
-                                                    this.sourceDataLine = AudioSystem.getSourceDataLine(audioFormat);
+                                                    playbackLine = AudioSystem.getSourceDataLine(audioFormat);
 
-                                                    this.sourceDataLine.open(audioFormat);
+                                                    playbackLine.open(audioFormat);
 
-                                                    this.sourceDataLine.start();
+                                                    if (!this.attachAudioLine(myGeneration, playbackLine)) return;
+                                            playbackLine.start();
 
                                                 }
 
@@ -2099,19 +2003,19 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                                   
 
-                                                while (!this.playing) {
+                                                while (!this.playing && this.isCurrentPlayback(myGeneration)) {
 
                                                     Thread.sleep(300L);
 
                                                     this.visualizerData.clear();
 
-                                                    if (Thread.interrupted()) {
+                                                    if (!this.isCurrentPlayback(myGeneration)) {
 
-                                                        this.sourceDataLine.close();
+                                                        closeAudioLine(playbackLine);
 
                                                         bitstream.close();
 
-                                                        this.playing = false;                                    
+                                                        this.stopPlaybackIfCurrent(myGeneration);
 
                                                         return;
 
@@ -2163,7 +2067,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                                this.sourceDataLine.write(pcmBytes, 0, pcmBytes.length);
+                                                if (!this.awaitPlayback(myGeneration)) return;
+                                                playbackLine.write(pcmBytes, 0, pcmBytes.length);
 
 
 
@@ -2239,22 +2144,22 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                                  
 
-                                                this.adjustAudioVolume(this.sourceDataLine, this.volume);
+                                                this.adjustAudioVolume(playbackLine, this.volume);
 
 
 
                                                                                  
 
-                                                if (Thread.interrupted() || myGeneration != this.playbackGeneration) {
+                                                if (!this.isCurrentPlayback(myGeneration)) {
 
-                                                    this.sourceDataLine.close();
+                                                    closeAudioLine(playbackLine);
 
                                                     bitstream.close();
 
                                                                               
                                                                       
                                                     if (myGeneration == this.playbackGeneration) {
-                                                        this.playing = false;
+                                                        this.stopPlaybackIfCurrent(myGeneration);
                                                     }
 
                                                     return;
@@ -2269,9 +2174,9 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                            this.sourceDataLine.drain();
+                                            playbackLine.drain();
 
-                                            this.sourceDataLine.close();
+                                            closeAudioLine(playbackLine);
 
                                             bitstream.close();
 
@@ -2283,17 +2188,20 @@ public class MusicManager extends Manager implements MinecraftUtil {
                                             if (this.repeat == AudioRepeatMode.LOOP_CURRENT) {
                                                 index--;              
                                             } else if (this.repeat == AudioRepeatMode.REPEAT
-                                                    && index == this.videoManager.videoList.size() - 1) {
+                                                    && index == playbackPlaylist.videoList.size() - 1) {
                                                 index = -1;                   
                                             } else if (this.repeat == AudioRepeatMode.NO_REPEAT
-                                                    && index == this.videoManager.videoList.size() - 1) {
-                                                this.playing = false;                
+                                                    && index == playbackPlaylist.videoList.size() - 1) {
+                                                this.stopPlaybackIfCurrent(myGeneration);
                                             }
                                                                                         
 
+                                        } catch (InterruptedException e) {
+                                            Thread.currentThread().interrupt();
+                                            return;
                                         } catch (Exception e) {
-
-                                            this.playing = false;                                    
+                                            if (!this.isCurrentPlayback(myGeneration)) return;
+                                            this.stopPlaybackIfCurrent(myGeneration);
 
                                             e.printStackTrace();
 
@@ -2327,7 +2235,10 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                    InputStream iS = connection.getInputStream();
+                                    closeAudioInput(playbackInput);
+                                    InputStream iS = this.openAudioInput(url, myGeneration);
+                                    playbackInput = iS;
+                                    if (iS == null) return;
 
                                     MusicStream mS = new MusicStream(iS, new BasicAudioProcessor());
 
@@ -2347,11 +2258,12 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                             var13.getSampleSize(), var13.getChannelCount(), true, true);
 
-                                    this.sourceDataLine = AudioSystem.getSourceDataLine(var14);
+                                    playbackLine = AudioSystem.getSourceDataLine(var14);
 
-                                    this.sourceDataLine.open();
+                                    playbackLine.open();
 
-                                    this.sourceDataLine.start();
+                                    if (!this.attachAudioLine(myGeneration, playbackLine)) return;
+                                            playbackLine.start();
 
                                     this.duration = (long) movie.getDuration();
 
@@ -2377,15 +2289,15 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                     while (var13.hasMoreFrames()) {
 
-                                        while (!this.playing) {
+                                        while (!this.playing && this.isCurrentPlayback(myGeneration)) {
 
                                             Thread.sleep(300L);
 
                                             this.visualizerData.clear();
 
-                                            if (Thread.interrupted()) {
+                                            if (!this.isCurrentPlayback(myGeneration)) {
 
-                                                this.sourceDataLine.close();
+                                                closeAudioLine(playbackLine);
 
                                                 return;
 
@@ -2403,7 +2315,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                        this.sourceDataLine.write(pcmBufferData, 0, pcmBufferData.length);
+                                        if (!this.awaitPlayback(myGeneration)) return;
+                                                playbackLine.write(pcmBufferData, 0, pcmBufferData.length);
 
                                         float[] var29 = MathHelper.convertToPCMFloatArray(var16.getData(), var14);
 
@@ -2431,9 +2344,9 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                        this.adjustAudioVolume(this.sourceDataLine, this.volume);
+                                        this.adjustAudioVolume(playbackLine, this.volume);
 
-                                        if (!Thread.interrupted()) {
+                                        if (this.isCurrentPlayback(myGeneration)) {
 
                                             this.totalDuration = Math.round(var13.getNextTimeStamp());
 
@@ -2459,7 +2372,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                         || this.repeat == AudioRepeatMode.REPEAT
 
-                                                                && this.videoManager.videoList.size() == 1)) {
+                                                                && playbackPlaylist.videoList.size() == 1)) {
 
                                             var13.seek(0.0);
 
@@ -2469,9 +2382,9 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                        if (Thread.interrupted()) {
+                                        if (!this.isCurrentPlayback(myGeneration)) {
 
-                                            this.sourceDataLine.close();
+                                            closeAudioLine(playbackLine);
 
                                             return;
 
@@ -2481,7 +2394,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                                    this.sourceDataLine.close();
+                                    closeAudioLine(playbackLine);
 
                                     mS.close();
 
@@ -2492,12 +2405,17 @@ public class MusicManager extends Manager implements MinecraftUtil {
                                 }
 
                             } catch (IOException exc) {
+                                if (!this.isCurrentPlayback(myGeneration)) return;
 
                                 System.err.println("[MusicManager] IO error: " + exc.getMessage());
 
                                 exc.printStackTrace();
 
-                            } catch (LineUnavailableException | InterruptedException exc) {
+                            } catch (InterruptedException exc) {
+                                Thread.currentThread().interrupt();
+                                return;
+                            } catch (LineUnavailableException exc) {
+                                if (!this.isCurrentPlayback(myGeneration)) return;
 
                                 throw new RuntimeException(exc);
 
@@ -2511,7 +2429,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                             } else if (this.repeat == AudioRepeatMode.REPEAT
 
-                                    && index == this.videoManager.videoList.size() - 1) {
+                                    && index == playbackPlaylist.videoList.size() - 1) {
 
                                 index = -1;
 
@@ -2523,7 +2441,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
 
-                            if (index >= this.videoManager.videoList.size()) {
+                            if (index >= playbackPlaylist.videoList.size()) {
 
                                 index = 0;
 
@@ -2531,9 +2449,27 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                         }
 
-                    });
-
-            this.audioThread.start();
+                        } finally {
+                            closeAudioLine(playbackLine);
+                            closeAudioInput(playbackInput);
+                            synchronized (this.playbackLock) {
+                                if (myGeneration == this.playbackGeneration) {
+                                    this.stopPlaybackIfCurrent(myGeneration);
+                                    this.audioThread = null;
+                                    this.sourceDataLine = null;
+                                    this.audioInput = null;
+                                    if (this.audioConnection != null) this.audioConnection.disconnect();
+                                    this.audioConnection = null;
+                                }
+                            }
+                        }
+                    }, "JelloMusicPlayback");
+            worker.setDaemon(true);
+            synchronized (this.playbackLock) {
+                if (!this.isCurrentPlayback(myGeneration)) return;
+                this.audioThread = worker;
+                worker.start();
+            }
 
         }
 
@@ -2560,24 +2496,18 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
     public void processVideoThumbnail(YoutubeVideoData videoData) {
-        String coverKey = buildCoverKey(videoData);
-        int generation = this.coverGeneration.incrementAndGet();
-        this.requestedCoverKey = coverKey;
-        this.requestedCoverGeneration = generation;
-        this.processVideoThumbnail(videoData, coverKey, generation);
+        this.startProcessingVideoThumbnail(videoData);
     }
 
     private void processVideoThumbnail(YoutubeVideoData videoData, String coverKey, int generation) {
         try {
-            if (videoData == null) {
-                this.processing = false;
-                return;
-            }
+            if (videoData == null || !this.isCurrentCoverRequest(coverKey, generation)) return;
 
             String title = videoData.title;
             ProcessedCoverImages images = processedCoverCacheGet(coverKey);
             if (images == null) {
                 BufferedImage buffImage = readCoverImage(videoData.fullUrl);
+                if (!this.isCurrentCoverRequest(coverKey, generation)) return;
                 if (buffImage == null) {
                     buffImage = createDefaultCoverImage();
                 }
@@ -2610,33 +2540,155 @@ public class MusicManager extends Manager implements MinecraftUtil {
             }
 
                                                                                                   
-            if (!coverKey.equals(this.requestedCoverKey) || generation != this.requestedCoverGeneration) {
-                this.processing = false;
-                return;
+            synchronized (this.playbackLock) {
+                if (!this.isCurrentCoverRequest(coverKey, generation)) return;
+                this.pendingProcessedCover = new ProcessedCoverResult(title, coverKey, generation, images);
             }
-
-                                                                                 
-            this.pendingProcessedCover = new ProcessedCoverResult(title, coverKey, generation, images);
         } catch (Exception var5) {
+            synchronized (this.playbackLock) {
+                if (!this.isCurrentCoverRequest(coverKey, generation)) return;
+                this.processing = false;
+            }
             var5.printStackTrace();
-            this.processing = false;
         }
     }
 
 
 
-    public void setPlaying(boolean playing) {
-
-        if (!playing && this.sourceDataLine != null) {
-
-            this.sourceDataLine.flush();
-
+    /** Cancels mode-owned work; call on the client thread before selecting another mode. */
+    public void stopForModeSwitch() {
+        Thread oldCover;
+        Thread oldLyrics;
+        synchronized (this.playbackLock) {
+            this.modeSwitchStopped = true;
+            this.playing = false;
+            this.requestedCoverGeneration = this.coverGeneration.incrementAndGet();
+            this.requestedCoverKey = null;
+            this.lyricsGeneration.incrementAndGet();
+            this.pendingProcessedCover = null;
+            this.currentVideo = null;
+            this.currentLyrics = new ArrayList<>();
+            this.currentYrcLyrics = null;
+            this.processing = false;
+            oldCover = this.coverThread;
+            oldLyrics = this.lyricsThread;
+            this.coverThread = null;
+            this.lyricsThread = null;
+            this.cachedSpectrumFont = null;
+            this.spectrumFontLookupInit = false;
         }
+        this.cancelAudioPlayback();
+        if (oldCover != null) oldCover.interrupt();
+        if (oldLyrics != null) oldLyrics.interrupt();
+        this.releaseActiveCoverUpload();
+        this.visualizerData.clear();
+        this.amplitudes.clear();
+    }
 
+    private boolean isMusicMode() {
+        return !this.modeSwitchStopped && Client.getInstance().clientMode == ClientMode.JELLO;
+    }
 
+    private boolean isCurrentPlayback(int generation) {
+        return generation == this.playbackGeneration && this.isMusicMode()
+                && !Thread.currentThread().isInterrupted();
+    }
 
-        this.playing = playing;
+    private boolean awaitPlayback(int generation) {
+        while (this.isCurrentPlayback(generation)) {
+            if (this.playing) return true;
+            try {
+                Thread.sleep(50L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return false;
+    }
 
+    private void stopPlaybackIfCurrent(int generation) {
+        synchronized (this.playbackLock) {
+            if (generation == this.playbackGeneration) this.playing = false;
+        }
+    }
+
+    private int cancelAudioPlayback() {
+        Thread old;
+        SourceDataLine line;
+        InputStream input;
+        HttpURLConnection connection;
+        int generation;
+        synchronized (this.playbackLock) {
+            generation = ++this.playbackGeneration;
+            old = this.audioThread;
+            line = this.sourceDataLine;
+            input = this.audioInput;
+            connection = this.audioConnection;
+            this.audioThread = null;
+            this.sourceDataLine = null;
+            this.audioInput = null;
+            this.audioConnection = null;
+        }
+        if (old != null) old.interrupt();
+        closeAudioLine(line);
+        if (connection != null) connection.disconnect();
+        closeAudioInput(input);
+        return generation;
+    }
+
+    private static void closeAudioLine(SourceDataLine line) {
+        if (line == null) return;
+        try { line.stop(); } catch (Exception ignored) {}
+        try { line.flush(); } catch (Exception ignored) {}
+        try { line.close(); } catch (Exception ignored) {}
+    }
+
+    private static void closeAudioInput(InputStream input) {
+        if (input != null) {
+            try { input.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private boolean attachAudioLine(int generation, SourceDataLine line) {
+        synchronized (this.playbackLock) {
+            if (!this.isCurrentPlayback(generation)) return false;
+            this.sourceDataLine = line;
+            return true;
+        }
+    }
+
+    private InputStream openAudioInput(URL url, int generation) throws IOException {
+        URLConnection connection = url.openConnection();
+        connection.setConnectTimeout(14000);
+        connection.setReadTimeout(14000);
+        HttpURLConnection http = connection instanceof HttpURLConnection value ? value : null;
+        synchronized (this.playbackLock) {
+            if (!this.isCurrentPlayback(generation)) return null;
+            this.audioConnection = http;
+        }
+        InputStream input = connection.getInputStream();
+        synchronized (this.playbackLock) {
+            if (this.isCurrentPlayback(generation)) {
+                this.audioInput = input;
+                return input;
+            }
+        }
+        closeAudioInput(input);
+        if (http != null) http.disconnect();
+        return null;
+    }
+
+    public void setPlaying(boolean playing) {
+        boolean restart;
+        synchronized (this.playbackLock) {
+            if (playing && Client.getInstance().clientMode != ClientMode.JELLO) return;
+            if (playing) this.modeSwitchStopped = false;
+            this.playing = playing;
+            restart = playing && (this.audioThread == null || !this.audioThread.isAlive());
+            if (!playing && this.sourceDataLine != null) this.sourceDataLine.flush();
+        }
+        if (restart) this.initializeAudioPlayback();
     }
 
 
@@ -2678,6 +2730,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
     public void playPreviousSong() {
+        if (Client.getInstance().clientMode != ClientMode.JELLO) return;
+        this.modeSwitchStopped = false;
 
         if (this.videoManager != null) {
 
@@ -2698,6 +2752,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
     public void playNextSong() {
+        if (Client.getInstance().clientMode != ClientMode.JELLO) return;
+        this.modeSwitchStopped = false;
 
         if (this.videoManager != null) {
 
@@ -2718,6 +2774,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
     public void playSong(Thumbnails vidManager, YoutubeVideoData videoData) {
+        if (Client.getInstance().clientMode != ClientMode.JELLO || videoData == null) return;
+        this.modeSwitchStopped = false;
 
         this.seekNotificationSuppressionKey = null;
 
@@ -2761,7 +2819,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
     public boolean isPlayingSong() {
 
-        return this.playing;
+        return this.isMusicMode() && this.playing;
 
     }
 
@@ -2832,11 +2890,56 @@ public class MusicManager extends Manager implements MinecraftUtil {
       
                                  
        
-    private void fetchQqQrcAsync(final YoutubeVideoData videoData) {
-        if (videoData == null) {
-            return;
+    private boolean loadTrackLyrics(YoutubeVideoData videoData, URL url, int playbackGeneration) {
+        final int lyricGeneration;
+        synchronized (this.playbackLock) {
+            if (!this.isCurrentPlayback(playbackGeneration)) return false;
+            lyricGeneration = this.lyricsGeneration.incrementAndGet();
+            if (this.lyricsThread != null) this.lyricsThread.interrupt();
+            this.lyricsThread = null;
         }
-        final int myGeneration = this.lyricsGeneration.get();
+        List<LrcParser.LyricLine> lyrics = null;
+        List<YrcParser.YrcLine> yrc = null;
+        boolean fetchQrc = false;
+        try {
+            if ("file".equals(url.getProtocol())) {
+                File audioFile = new File(url.toURI());
+                String name = audioFile.getName();
+                File lyricFile = new File(audioFile.getParent(), name.substring(0, name.lastIndexOf('.')) + ".lrc");
+                if (lyricFile.exists()) lyrics = LrcParser.parse(lyricFile);
+            } else if (videoData.isNeteaseTrack()) {
+                String text = NeteaseApiSearch.getLyrics(videoData.neteaseSongId);
+                if (!this.isCurrentPlayback(playbackGeneration)) return false;
+                if (text != null && !text.isEmpty() && YrcParser.isYrc(text)) {
+                    yrc = YrcParser.parse(text);
+                    lyrics = new ArrayList<>();
+                    if (yrc != null) {
+                        for (YrcParser.YrcLine line : yrc) {
+                            lyrics.add(new LrcParser.LyricLine(line.startTime, line.content));
+                        }
+                    }
+                } else {
+                    if (text != null && !text.isEmpty()) lyrics = LrcParser.parseString(text);
+                    fetchQrc = true;
+                }
+            }
+        } catch (Exception e) {
+            if (this.isCurrentPlayback(playbackGeneration)) {
+                Client.logger.warn("Unable to load music lyrics", e);
+            }
+        }
+        synchronized (this.playbackLock) {
+            if (!this.isCurrentPlayback(playbackGeneration)
+                    || lyricGeneration != this.lyricsGeneration.get()) return false;
+            this.currentLyrics = lyrics;
+            this.currentYrcLyrics = yrc;
+        }
+        if (fetchQrc) this.fetchQqQrcAsync(videoData, playbackGeneration, lyricGeneration);
+        return this.isCurrentPlayback(playbackGeneration);
+    }
+
+    private void fetchQqQrcAsync(final YoutubeVideoData videoData, int playbackGeneration, int myGeneration) {
+        if (videoData == null || !this.isCurrentPlayback(playbackGeneration)) return;
         final long durationMs = videoData.neteaseDurationMs;
 
         Thread worker = new Thread(() -> {
@@ -2847,7 +2950,9 @@ public class MusicManager extends Manager implements MinecraftUtil {
                 String artist = parts.artist;
                 String keyword = (name + " " + artist).trim();
 
+                if (!this.isCurrentPlayback(playbackGeneration)) return;
                 List<QQMusicApi.QQTrack> candidates = QQMusicApi.search(keyword, 10);
+                if (!this.isCurrentPlayback(playbackGeneration)) return;
                 if (candidates.isEmpty()) {
                     return;
                 }
@@ -2869,7 +2974,8 @@ public class MusicManager extends Manager implements MinecraftUtil {
                 }
 
                                 
-                if (myGeneration != this.lyricsGeneration.get()) {
+                if (!this.isCurrentPlayback(playbackGeneration)
+                        || myGeneration != this.lyricsGeneration.get()) {
                     return;
                 }
 
@@ -2879,14 +2985,29 @@ public class MusicManager extends Manager implements MinecraftUtil {
                     lines.add(new LrcParser.LyricLine(yl.startTime, yl.content));
                 }
 
-                this.currentYrcLyrics = yrc;
-                this.currentLyrics = lines;
+                synchronized (this.playbackLock) {
+                    if (!this.isCurrentPlayback(playbackGeneration)
+                            || myGeneration != this.lyricsGeneration.get()) return;
+                    this.currentYrcLyrics = yrc;
+                    this.currentLyrics = lines;
+                }
             } catch (Exception e) {
-                System.err.println("[MusicManager] QQ QRC fetch failed: " + e.getMessage());
+                if (this.isCurrentPlayback(playbackGeneration)) {
+                    System.err.println("[MusicManager] QQ QRC fetch failed: " + e.getMessage());
+                }
+            } finally {
+                synchronized (this.playbackLock) {
+                    if (this.lyricsThread == Thread.currentThread()) this.lyricsThread = null;
+                }
             }
         }, "QQMusicQrcFetcher");
         worker.setDaemon(true);
-        worker.start();
+        synchronized (this.playbackLock) {
+            if (!this.isCurrentPlayback(playbackGeneration)
+                    || myGeneration != this.lyricsGeneration.get()) return;
+            this.lyricsThread = worker;
+            worker.start();
+        }
     }
 
 
@@ -3127,6 +3248,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
 
     public void setDuration(double duration) {
+        if (!this.isMusicMode()) return;
 
         double targetDuration = this.duration > 0L
 
@@ -3164,15 +3286,7 @@ public class MusicManager extends Manager implements MinecraftUtil {
 
                                                    
 
-        boolean wasPlaying = this.playing;
-
         this.initializeAudioPlayback();
-
-        if (wasPlaying) {
-
-            this.playing = true;
-
-        }
 
     }
 

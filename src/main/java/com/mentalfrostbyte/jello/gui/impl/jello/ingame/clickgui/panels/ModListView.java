@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.panels;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.button.Button;
+import com.mentalfrostbyte.jello.gui.base.animations.FrameClock;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.dropdown.Class7262;
 import com.mentalfrostbyte.jello.gui.base.interfaces.Class4342;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
@@ -14,7 +15,6 @@ import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
-import net.minecraft.client.Minecraft;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +24,7 @@ public class ModListView extends ScrollableContentPanel implements Class4342 {
     private final List<Button> field21215 = new ArrayList<>();
     private final boolean field21217;
     private float field21218 = 1.0F;
+    private long lastAnimationFrame = Long.MIN_VALUE;
 
     public ModListView(CustomGuiScreen var1, String var2, int var3, int var4, int var5, int var6, ModuleCategory var7) {
         super(var1, var2, var3, var4, var5, var6);
@@ -125,7 +126,9 @@ public class ModListView extends ScrollableContentPanel implements Class4342 {
     public void updatePanelDimensions(int newHeight, int newWidth) {
         super.updatePanelDimensions(newHeight, newWidth);
         PanelGroup var5 = (PanelGroup) this.parent;
-        float var6 = (float) (0.07F * (60.0 / (double) Minecraft.getFps()));
+        long frameIndex = FrameClock.frameIndex();
+        float var6 = (float) (FrameClock.deltaSecondsSince(this.lastAnimationFrame) * 60.0 * 0.07);
+        this.lastAnimationFrame = frameIndex;
         this.field21218 = this.field21218 + (!this.method13525() ? 0.0F : (!this.field21217 ? var6 : -var6));
         this.field21218 = Math.max(0.0F, Math.min(1.0F, this.field21218));
         var5.field21195 = this.method13524(this.field21218, 0.0F, 1.0F, 1.0F);

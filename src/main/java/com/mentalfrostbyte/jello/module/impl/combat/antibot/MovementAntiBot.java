@@ -3,128 +3,103 @@ package com.mentalfrostbyte.jello.module.impl.combat.antibot;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.managers.util.combat.AntiBotBase;
-import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
-import com.mentalfrostbyte.jello.util.game.world.blocks.BlockUtil;
+import com.mentalfrostbyte.jello.module.impl.combat.AntiBot;
+import net.minecraft.client.network.play.NetworkPlayerInfo;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.network.play.server.SEntityPacket;
+import net.minecraft.world.World;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
+/**
+ * LB 7be2a92 CustomAntiBotMode: invalid-ground VL, illegal pitch/ID, optional name/tab checks.
+ * Missing movement history is deliberately neutral. Packet callbacks only enqueue observations;
+ * world access and evidence updates happen on the client tick.
+ */
 public class MovementAntiBot extends AntiBotBase {
-    public HashMap<Entity, Integer> field31116 = new HashMap<>();
-    public HashMap<Entity, ArrayList<Integer>> field31117 = new HashMap<>();
-    public int field31118 = 30;
+    protected final AntiBot owner;
+    private final Map<PlayerEntity, BotEvidence> evidence = new HashMap<>();
+    private final ConcurrentLinkedQueue<Observation> movement = new ConcurrentLinkedQueue<>();
+    private volatile World observedWorld;
 
     public MovementAntiBot() {
-        super("Movement", "Detects bots based on movement patterns");
+        this(null);
+    }
+
+    public MovementAntiBot(AntiBot owner) {
+        super("Movement", "LB positive-evidence bot checks");
+        this.owner = owner;
+        observedWorld = mc.world;
+    }
+
+    protected boolean option(String name, boolean defaultValue) {
+        return owner == null ? defaultValue : owner.getBooleanValueFromSettingName(name);
+    }
+
+    protected int grace() {
+        return owner == null ? 40 : Math.max(0, (int) owner.getNumberValueBySettingName("Tab Grace"));
     }
 
     @Override
     public boolean isBot(Entity entity) {
-        return this.field31116.getOrDefault(entity, 0) < this.field31118;
+        if (!(entity instanceof PlayerEntity player) || player == mc.player || mc.world == null
+                || mc.getConnection() == null || !player.isAlive()) {
+            return false;
+        }
+        if (option("Illegal Pitch", true) && (!Float.isFinite(player.rotationPitch)
+                || Math.abs(player.rotationPitch) > 90.0F)) return true;
+        if (option("Fake Entity ID", true) && (player.getEntityId() < 0
+                || player.getEntityId() > 1_000_000_000)) return true;
+        BotEvidence state = evidence.get(player);
+        int limit = owner == null ? 10 : (int) owner.getNumberValueBySettingName("Ground Violations");
+        if (option("Invalid Ground", true) && state != null && state.hasInvalidGround(limit)) return true;
+
+        if (player.ticksExisted < grace()) return false;
+        NetworkPlayerInfo info = mc.getConnection().getPlayerInfo(player.getUniqueID());
+        if (option("Not In TabList", false) && info == null) return true;
+        String name = player.getGameProfile().getName();
+        if (option("Name", false) && (name == null || !name.matches("[A-Za-z0-9_]{3,16}"))) return true;
+        return option("Duplicate", false) && mc.getConnection().getPlayerInfoMap().stream().anyMatch(other ->
+                other.getGameProfile().getName().equals(name)
+                        && !other.getGameProfile().getId().equals(player.getUniqueID()));
     }
 
     @Override
     public boolean isNotBot(Entity entity) {
-        return this.field31116.getOrDefault(entity, 0) >= this.field31118;
+        return !isBot(entity);
     }
 
-    @EventTarget
+    public void clear() {
+        evidence.clear();
+        movement.clear();
+        observedWorld = mc.world;
+    }
+
     public void onTick(EventUpdate event) {
-        if (mc.player.ticksExisted < 10) {
-            this.field31116.clear();
-        }
-
-        for (PlayerEntity player : CombatUtil.getPlayers()) {
-            if (player != mc.player) {
-                if (player == null
-                        || !BlockUtil.isAboveBounds(player, 0.01F)
-                        || player.isInvisible()
-                        || !(player.getDistance(mc.player) > 5.0F)
-                        && (player.getPosX() != player.lastTickPosX || player.getPosZ() != player.lastTickPosZ || player.getPosY() != player.lastTickPosY)) {
-                    if (this.field31116.getOrDefault(player, 0) < this.field31118) {
-                        this.field31116.put(player, 0);
-                    }
-                } else {
-                    this.field31116.put(player, this.field31116.getOrDefault(player, 0) + 1);
-                }
+        if (mc.world != observedWorld) clear();
+        if (mc.world == null || mc.player == null) return;
+        evidence.keySet().removeIf(player -> mc.world.getEntityByID(player.getEntityId()) != player || !player.isAlive());
+        Observation observation;
+        while ((observation = movement.poll()) != null) {
+            if (observation.world != mc.world) continue;
+            Entity entity = observation.packet.getEntity(mc.world);
+            if (entity instanceof PlayerEntity player && player != mc.player) {
+                evidence.computeIfAbsent(player, ignored -> new BotEvidence())
+                        .movement(observation.packet.getOnGround(), observation.packet.posY != 0);
             }
         }
     }
 
-    @EventTarget
     public void onReceive(EventReceivePacket event) {
-        if (mc.player != null && this.field31116 != null) {
-            if (mc.player.ticksExisted < 10) {
-                this.field31116.clear();
-            }
-
-            if (event.packet instanceof SEntityPacket.RelativeMovePacket relativeMovePacket) {
-                if (mc.world == null)
-                    return;
-
-                if (!(relativeMovePacket.getEntity(mc.world) instanceof PlayerEntity)) {
-                    return;
-                }
-
-                Entity entity = relativeMovePacket.getEntity(mc.world);
-                boolean aboveBounds = BlockUtil.isAboveBounds(entity, 0.5F);
-                byte pitch = relativeMovePacket.getPitch();
-                if (!this.field31117.containsKey(entity)) {
-                    this.field31117.put(entity, new ArrayList<>());
-                }
-
-                ArrayList<Integer> var8 = this.field31117.get(entity);
-                if (aboveBounds) {
-                    if (!var8.isEmpty()) {
-                        int var9 = this.method22754(var8);
-                        int var10 = this.method22755(var8);
-                        if (var10 > 0 && var10 < 1300 && var9 < 3500 && var9 > 2900) {
-                            this.field31116.put(entity, this.field31116.getOrDefault(entity, 0) + this.field31118);
-                        }
-                    }
-
-                    var8.clear();
-                    this.field31117.put(entity, var8);
-                }
-
-                if (!var8.isEmpty() && var8.get(var8.size() - 1) < 0 && pitch > 0) {
-                    var8.clear();
-                }
-
-                if (this.method22754(var8) > 3600) {
-                    var8.clear();
-                }
-
-                if ((var8.isEmpty() || !aboveBounds) && pitch != 0) {
-                    var8.add((int) pitch);
-                }
-
-                this.field31117.put(entity, var8);
-            }
+        if (event.cancelled || mc.world == null || movement.size() >= 4096) return;
+        if (event.packet instanceof SEntityPacket packet && packet.func_229745_h_()) {
+            movement.add(new Observation(mc.world, packet));
         }
     }
 
-    public int method22754(ArrayList<Integer> var1) {
-        int var4 = 0;
-
-        for (int var6 : var1) {
-            var4 += Math.max(var6, 0);
-        }
-
-        return var4;
-    }
-
-    public int method22755(ArrayList<Integer> var1) {
-        int var4 = 0;
-
-        for (int var6 : var1) {
-            var4 += var6;
-        }
-
-        return var4;
-    }
+    private record Observation(World world, SEntityPacket packet) { }
 }

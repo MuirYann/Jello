@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import org.lwjgl.opengl.GL30;
 
 public class Framebuffer
 {
@@ -138,7 +139,7 @@ public class Framebuffer
             GlStateManager.texParameter(3553, 10242, 10496);
             GlStateManager.texParameter(3553, 10243, 10496);
             GlStateManager.texParameter(3553, 34892, 0);
-            GlStateManager.texImage2D(3553, 0, 6402, this.framebufferTextureWidth, this.framebufferTextureHeight, 0, 6402, 5126, (IntBuffer)null);
+            GlStateManager.texImage2D(3553, 0, GL30.GL_DEPTH24_STENCIL8, this.framebufferTextureWidth, this.framebufferTextureHeight, 0, GL30.GL_DEPTH_STENCIL, GL30.GL_UNSIGNED_INT_24_8, (IntBuffer)null);
         }
 
         this.setFramebufferFilter(9728);
@@ -149,7 +150,8 @@ public class Framebuffer
 
         if (this.useDepth)
         {
-            GlStateManager.framebufferTexture2D(FramebufferConstants.GL_FRAMEBUFFER, FramebufferConstants.GL_DEPTH_ATTACHMENT, 3553, this.depthBuffer, 0);
+            GlStateManager.framebufferTexture2D(FramebufferConstants.GL_FRAMEBUFFER, GL30.GL_DEPTH_ATTACHMENT, 3553, this.depthBuffer, 0);
+            GlStateManager.framebufferTexture2D(FramebufferConstants.GL_FRAMEBUFFER, GL30.GL_STENCIL_ATTACHMENT, 3553, this.depthBuffer, 0);
         }
 
         this.checkFramebufferComplete();

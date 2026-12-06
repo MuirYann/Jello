@@ -1,3 +1,7 @@
+/*
+ * Adapted from LiquidBounce ModuleHighJump.Vanilla, Copyright (c) 2015-2026 CCBlueX.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 package com.mentalfrostbyte.jello.module.impl.movement.highjump;
 
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventJump;
@@ -14,7 +18,8 @@ public class VanillaHighJump extends Module {
 
     @EventTarget
     public void onJump(EventJump event) {
-        if (this.isEnabled()) {
+        if (this.isEnabled() && mc.player != null && !mc.player.isPassenger()) {
+            // EventJump is initialized from vanilla's completed jump calculation by the player hook.
             event.vector.y = this.getNumberValueBySettingName("Motion");
         }
     }

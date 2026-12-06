@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.module.impl.player;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.movement.NoSlow;
@@ -28,6 +29,12 @@ public class Blink extends Module {
 
     @Override
     public void onEnable() {
+        if (mc.player == null || mc.world == null || mc.getConnection() == null) {
+            this.setEnabled(false);
+            return;
+        }
+
+        this.packets.clear();
         this.vector = new Vector3d(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
         this.yaw = mc.player.rotationYaw;
         this.pitch = mc.player.rotationPitch;
@@ -40,20 +47,38 @@ public class Blink extends Module {
 
     @Override
     public void onDisable() {
-        for (IPacket<?> packet : this.packets) {
-            mc.getConnection().sendPacket(packet);
+        if (mc.getConnection() != null) {
+            for (IPacket<?> packet : this.packets) {
+                mc.getConnection().sendPacket(packet);
+            }
         }
         this.packets.clear();
-        mc.world.removeEntityFromWorld(-1);
+        if (mc.world != null) {
+            mc.world.removeEntityFromWorld(-1);
+        }
+        clientPlayerEntity = null;
+        this.vector = null;
+    }
+
+    @EventTarget
+    public void onWorldLoad(EventLoadWorld event) {
+        this.packets.clear();
+        this.vector = null;
+        clientPlayerEntity = null;
     }
 
     @EventTarget
     public void onSendPacket(EventSendPacket event) {
-        if (mc.player != null && (event.packet instanceof CEntityActionPacket
+        if (!this.isEnabled() || mc.player == null || mc.getConnection() == null || event.packet == null) {
+            return;
+        }
+
+        if (event.packet instanceof CEntityActionPacket
                 || event.packet instanceof CPlayerPacket
                 || event.packet instanceof CUseEntityPacket
                 || event.packet instanceof CAnimateHandPacket
-                || event.packet instanceof CPlayerTryUseItemPacket)) {
+                || event.packet instanceof CPlayerTryUseItemPacket
+                || event.packet instanceof CPlayerTryUseItemOnBlockPacket) {
             this.packets.add(event.packet);
             event.cancelled = true;
         }

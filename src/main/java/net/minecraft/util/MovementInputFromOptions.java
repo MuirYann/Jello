@@ -5,6 +5,7 @@ import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveButton;
 import com.mentalfrostbyte.jello.gui.base.JelloPortal;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.client.GameSettings;
+import net.minecraft.entity.ModernMovementPhysics;
 import team.sdhq.eventBus.EventBus;
 
 public class MovementInputFromOptions extends MovementInput {
@@ -27,6 +28,11 @@ public class MovementInputFromOptions extends MovementInput {
                 this.gameSettings.keyBindSneak.isKeyDown()
         );
         EventBus.call(eventMoveButton);
+
+        this.forwardKeyDown = eventMoveButton.forward;
+        this.backKeyDown = eventMoveButton.back;
+        this.leftKeyDown = eventMoveButton.left;
+        this.rightKeyDown = eventMoveButton.right;
 
         if (eventMoveButton.forward) {
             ++this.moveForward;
@@ -55,6 +61,7 @@ public class MovementInputFromOptions extends MovementInput {
 
         this.jump = eventMoveInput.jumping;
         this.sneaking = eventMoveInput.sneaking;
+        ModernMovementPhysics.normalizeRaw1_21_5MovementInput(this);
 
         boolean shouldSlowDown = JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_8)
                 ? this.sneaking

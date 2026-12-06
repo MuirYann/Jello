@@ -15,7 +15,7 @@ public class AnimatedImage {
     private final int frameCount;
     private final int individualImageHeight;
     private int ticksPerFrame;
-    private final int individualImageWidth;
+    private final SpriteSheetLayout spriteSheetLayout;
     private boolean playing;
     private boolean looping = true;
     private FrameDirection frameDirection;
@@ -33,8 +33,8 @@ public class AnimatedImage {
         this.animationMode = var5;
         this.ticksPerFrame = var6;
         this.frameStep = var7;
+        this.spriteSheetLayout = SpriteSheetLayout.of(texture.getImageWidth(), texture.getImageHeight(), var3, var4, var2);
         this.animation = new Animation(var6, var6, Animation.Direction.BACKWARDS);
-        this.individualImageWidth = (int) ((float) texture.getTextureWidth() / (float) var3);
         this.frameDirection = FrameDirection.FORWARDS;
     }
 
@@ -102,8 +102,7 @@ public class AnimatedImage {
     }
 
     public void drawImage(int x, int y, int width, int height, float var5) {
-        int var8 = this.currentFrameIndex % this.individualImageWidth * this.frameCount;
-        int var9 = this.currentFrameIndex / this.individualImageWidth * this.individualImageHeight;
+        int frame = Math.max(0, Math.min(this.totalFrameCount - 1, this.currentFrameIndex));
         RenderUtil.drawImage(
                 (float) x,
                 (float) y,
@@ -111,10 +110,10 @@ public class AnimatedImage {
                 (float) height,
                 this.texture,
                 RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), var5),
-                (float) var8,
-                (float) var9,
-                (float) this.frameCount,
-                (float) this.individualImageHeight
+                (float) this.spriteSheetLayout.sourceX(frame),
+                (float) this.spriteSheetLayout.sourceY(frame),
+                (float) this.spriteSheetLayout.getFrameWidth(),
+                (float) this.spriteSheetLayout.getFrameHeight()
         );
     }
 

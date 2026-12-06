@@ -28,6 +28,8 @@ public class SwitchScreen extends Screen {
         super("Switch");
         this.setListening(false);
         Client.getInstance().clientMode = ClientMode.INDETERMINATE;
+        this.setWidthA(Minecraft.getInstance().getMainWindow().getWidth());
+        this.setHeightA(Minecraft.getInstance().getMainWindow().getHeight());
 
         int bigWidth = 537;
         int smallWidth = 264;

@@ -61,10 +61,12 @@ public class Nuker extends Module {
 
     @Override
     public void onDisable() {
-        if (this.previousSlot != -1) {
+        if (this.previousSlot != -1 && mc.player != null) {
             mc.player.inventory.currentItem = this.previousSlot;
-            this.previousSlot = -1;
         }
+        this.previousSlot = -1;
+        this.targetPos = null;
+        this.blocksToDestroy = null;
         super.onDisable();
     }
 
@@ -134,19 +136,24 @@ public class Nuker extends Module {
 
     private void resetAutoTool() {
         if (this.previousSlot != -1) {
-            mc.player.inventory.currentItem = this.previousSlot;
+            if (mc.player != null) {
+                mc.player.inventory.currentItem = this.previousSlot;
+            }
             this.previousSlot = -1;
         }
     }
 
     @EventTarget
     public void onUpdate(EventMotion event) {
-        if (this.isEnabled() && event.isPre()) {
-            this.blocksToDestroy = this.getBlocksToDestroy(this.getNumberValueBySettingName("Range") / 2.0F);
-            if (this.blocksToDestroy.isEmpty()) {
-                this.targetPos = null;
-                this.resetAutoTool();
-            } else if (mc.playerController.getCurrentGameType() != GameType.CREATIVE) {
+        if (!this.isEnabled() || !event.isPre() || mc.player == null || mc.world == null || mc.playerController == null) {
+            return;
+        }
+
+        this.blocksToDestroy = this.getBlocksToDestroy(this.getNumberValueBySettingName("Range") / 2.0F);
+        if (this.blocksToDestroy.isEmpty()) {
+            this.targetPos = null;
+            this.resetAutoTool();
+        } else if (mc.playerController.getCurrentGameType() != GameType.CREATIVE) {
                 if (this.targetPos != null) {
                     if (mc.world.getBlockState(this.targetPos).isAir()
                             || Math.sqrt(
@@ -214,7 +221,6 @@ public class Nuker extends Module {
                 }
             }
         }
-    }
 
     @EventTarget
     public void onRender(EventRender3D var1) {

@@ -3,11 +3,11 @@ package net.minecraft.entity;
 import com.google.common.collect.Iterables;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Sets;
+import com.mentalfrostbyte.jello.gui.base.JelloPortal;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveFlying;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveRideable;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventStep;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import de.florianmichael.vialoadingbase.ViaLoadingBase;
 import it.unimi.dsi.fastutil.objects.Object2DoubleArrayMap;
 import it.unimi.dsi.fastutil.objects.Object2DoubleMap;
 
@@ -52,6 +52,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.fluid.Fluid;
 import net.minecraft.fluid.FluidState;
+import net.minecraft.fluid.FlowingFluid;
 import net.minecraft.inventory.EquipmentSlotType;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompoundNBT;
@@ -145,6 +146,7 @@ public abstract class Entity implements INameable, ICommandSource {
     public AxisAlignedBB boundingBox = ZERO_AABB;
     public boolean onGround;
     public boolean collidedHorizontally;
+    public boolean minorHorizontalCollision;
     public boolean collidedVertically;
     public boolean velocityChanged;
     protected Vector3d motionMultiplier = Vector3d.ZERO;
@@ -557,6 +559,7 @@ public abstract class Entity implements INameable, ICommandSource {
     }
 
     public void move(MoverType typeIn, Vector3d pos) {
+        final ProtocolVersion targetVersion = JelloPortal.getVersion();
         if (Minecraft.getInstance().player != null
                 && Minecraft.getInstance().player.getRidingEntity() != null
                 && Minecraft.getInstance().player.getRidingEntity().getEntityId() == this.getEntityId()) {
@@ -571,6 +574,7 @@ public abstract class Entity implements INameable, ICommandSource {
         if (this.noClip) {
             this.setBoundingBox(this.getBoundingBox().offset(pos));
             this.resetPositionToBB();
+            this.minorHorizontalCollision = false;
         } else {
             if (typeIn == MoverType.PISTON) {
                 pos = this.handlePistonMovement(pos);
@@ -590,17 +594,26 @@ public abstract class Entity implements INameable, ICommandSource {
 
             pos = this.maybeBackOffFromEdge(pos, typeIn);
             Vector3d vector3d = this.getAllowedMovement(pos);
+            double allowedLengthSquared = vector3d.lengthSquared();
+            boolean modernSmallMovement = targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_20_5)
+                    && pos.lengthSquared() - allowedLengthSquared < 1.0E-7D;
 
-            if (vector3d.lengthSquared() > 1.0E-7D) {
+            if (Legacy18Movement.appliesTo(this) || allowedLengthSquared > 1.0E-7D || modernSmallMovement) {
                 this.setBoundingBox(this.getBoundingBox().offset(vector3d));
                 this.resetPositionToBB();
             }
 
             this.world.getProfiler().endSection();
             this.world.getProfiler().startSection("rest");
-            boolean flag1 = !MathHelper.epsilonEquals(pos.x, vector3d.x);
-            boolean flag = !MathHelper.epsilonEquals(pos.z, vector3d.z);
+            boolean legacyExactHorizontalCollision = targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_12_2);
+            boolean flag1 = legacyExactHorizontalCollision
+                    ? pos.x != vector3d.x
+                    : !MathHelper.epsilonEquals(pos.x, vector3d.x);
+            boolean flag = legacyExactHorizontalCollision
+                    ? pos.z != vector3d.z
+                    : !MathHelper.epsilonEquals(pos.z, vector3d.z);
             this.collidedHorizontally = flag1 || flag;
+            this.minorHorizontalCollision = this.collidedHorizontally && this.isHorizontalCollisionMinor(vector3d);
             this.collidedVertically = pos.y != vector3d.y;
             this.onGround = this.collidedVertically && pos.y < 0.0D;
             BlockPos blockpos = this.getOnPosition();
@@ -608,11 +621,15 @@ public abstract class Entity implements INameable, ICommandSource {
             this.updateFallState(vector3d.y, this.onGround, blockstate, blockpos);
             Vector3d vector3d1 = this.getMotion();
 
-            boolean v1182 = ViaLoadingBase.getInstance().getTargetVersion().newerThanOrEqualTo(ProtocolVersion.v1_18_2);
+            boolean independentAxisZeroing = targetVersion.olderThanOrEqualTo(ProtocolVersion.v1_13_2)
+                    || targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_18_2);
 
-            if(v1182){
-                if (this.collidedHorizontally) {
-                    this.setMotion(flag1 ? 0.0D : vector3d1.x, vector3d1.y, flag ? 0.0D : vector3d1.z);
+            if (independentAxisZeroing) {
+                if (pos.x != vector3d.x) {
+                    this.setMotion(0.0D, this.getMotion().y, this.getMotion().z);
+                }
+                if (pos.z != vector3d.z) {
+                    this.setMotion(this.getMotion().x, this.getMotion().y, 0.0D);
                 }
             } else {
                 if (pos.x != vector3d.x) {
@@ -723,6 +740,7 @@ public abstract class Entity implements INameable, ICommandSource {
     }
 
     protected float getSpeedFactor() {
+        if (Legacy18Movement.appliesTo(this)) return 1.0F;
         Block block = this.world.getBlockState(this.getPosition()).getBlock();
         float f = block.getSpeedFactor();
 
@@ -734,6 +752,9 @@ public abstract class Entity implements INameable, ICommandSource {
     }
 
     protected BlockPos getPositionUnderneath() {
+        if (Legacy18Movement.appliesTo(this)) {
+            return Legacy18Movement.frictionPosition(this.positionVec.x, this.getBoundingBox().minY, this.positionVec.z);
+        }
         return new BlockPos(this.positionVec.x, this.getBoundingBox().minY - 0.5000001D, this.positionVec.z);
     }
 
@@ -775,11 +796,16 @@ public abstract class Entity implements INameable, ICommandSource {
         return distance;
     }
 
+    protected boolean isHorizontalCollisionMinor(Vector3d resolvedMovement) {
+        return false;
+    }
+
     /**
      * Given a motion vector, return an updated vector that takes into account restrictions such as collisions (from all
      * directions) and step-up from stepHeight
      */
     public Vector3d getAllowedMovement(Vector3d vec) {
+        if (Legacy18Movement.appliesTo(this)) return Legacy18Movement.collide(this, vec);
         AxisAlignedBB axisalignedbb = this.getBoundingBox();
         ISelectionContext iselectioncontext = ISelectionContext.forEntity(this);
         VoxelShape voxelshape = this.world.getWorldBorder().getShape();
@@ -796,6 +822,15 @@ public abstract class Entity implements INameable, ICommandSource {
         boolean flag3 = this.onGround || flag1 && vec.y < 0.0D;
 
         if (this.stepHeight > 0.0F && flag3 && (flag || flag2)) {
+            if (ModernMovementPhysics.shouldUseModernStepCollision()) {
+                return this.getAllowedMovementModernStep(vec, vector3d, axisalignedbb, iselectioncontext,
+                        reuseablestream);
+            }
+
+            if (ModernMovementPhysics.shouldUseLegacyStepCollision()) {
+                return this.getAllowedMovementLegacyStep(vec, vector3d, axisalignedbb, reuseablestream);
+            }
+
             Vector3d vector3d1 = collideBoundingBoxHeuristically(this, new Vector3d(vec.x, (double) this.stepHeight, vec.z), axisalignedbb, this.world, iselectioncontext, reuseablestream);
             Vector3d vector3d2 = collideBoundingBoxHeuristically(this, new Vector3d(0.0D, (double) this.stepHeight, 0.0D), axisalignedbb.expand(vec.x, 0.0D, vec.z), this.world, iselectioncontext, reuseablestream);
 
@@ -829,6 +864,101 @@ public abstract class Entity implements INameable, ICommandSource {
         return vector3d;
     }
 
+    /**
+     * <=1.13.2 step-up (from 1.8 Entity#moveEntity): raise the box first using
+     * both vanilla variants, then collide X and Z separately and settle down.
+     */
+    private Vector3d getAllowedMovementLegacyStep(Vector3d requested, Vector3d adjusted, AxisAlignedBB box,
+                                                   ReuseableStream<VoxelShape> potentialHits) {
+        ReuseableStream<VoxelShape> stepHits = new ReuseableStream<>(Stream.concat(
+                potentialHits.createStream(),
+                this.world.getCollisionShapes(this, box.expand(requested.x, (double) this.stepHeight, requested.z))));
+
+        double up1 = VoxelShapes.getAllowedOffset(Direction.Axis.Y, box.expand(requested.x, 0.0D, requested.z),
+                stepHits.createStream(), (double) this.stepHeight);
+        AxisAlignedBB raised1 = box.offset(0.0D, up1, 0.0D);
+        double x1 = VoxelShapes.getAllowedOffset(Direction.Axis.X, raised1, stepHits.createStream(), requested.x);
+        raised1 = raised1.offset(x1, 0.0D, 0.0D);
+        double z1 = VoxelShapes.getAllowedOffset(Direction.Axis.Z, raised1, stepHits.createStream(), requested.z);
+        raised1 = raised1.offset(0.0D, 0.0D, z1);
+
+        double up2 = VoxelShapes.getAllowedOffset(Direction.Axis.Y, box, stepHits.createStream(),
+                (double) this.stepHeight);
+        AxisAlignedBB raised2 = box.offset(0.0D, up2, 0.0D);
+        double x2 = VoxelShapes.getAllowedOffset(Direction.Axis.X, raised2, stepHits.createStream(), requested.x);
+        raised2 = raised2.offset(x2, 0.0D, 0.0D);
+        double z2 = VoxelShapes.getAllowedOffset(Direction.Axis.Z, raised2, stepHits.createStream(), requested.z);
+        raised2 = raised2.offset(0.0D, 0.0D, z2);
+
+        double stepX;
+        double stepZ;
+        double stepUp;
+        AxisAlignedBB steppedBox;
+        if (x1 * x1 + z1 * z1 > x2 * x2 + z2 * z2) {
+            stepX = x1;
+            stepZ = z1;
+            stepUp = up1;
+            steppedBox = raised1;
+        } else {
+            stepX = x2;
+            stepZ = z2;
+            stepUp = up2;
+            steppedBox = raised2;
+        }
+
+        double stepDown = VoxelShapes.getAllowedOffset(Direction.Axis.Y, steppedBox, stepHits.createStream(),
+                -(double) this.stepHeight);
+        double stepY = stepUp + stepDown;
+        if (!ModernMovementPhysics.shouldUseGrimVanillaMovement() && this instanceof ClientPlayerEntity
+                && stepY != 0.0D) {
+            EventStep event = new EventStep(stepY, adjusted);
+            EventBus.call(event);
+            if (event.cancelled) {
+                return adjusted;
+            }
+        }
+
+        if (stepX * stepX + stepZ * stepZ > horizontalMag(adjusted)) {
+            return new Vector3d(stepX, stepY, stepZ);
+        }
+        return adjusted;
+    }
+
+    /** 1.20.6+ candidate-height step-up, matching the target's collision edges. */
+    private Vector3d getAllowedMovementModernStep(Vector3d requested, Vector3d adjusted, AxisAlignedBB box,
+                                                   ISelectionContext context,
+                                                   ReuseableStream<VoxelShape> potentialHits) {
+        AxisAlignedBB steppedBox = this.onGround && adjusted.y <= 0.0D
+                ? box.offset(0.0D, adjusted.y, 0.0D)
+                : box;
+        AxisAlignedBB searchBox = steppedBox.expand(requested.x, (double) this.stepHeight, requested.z)
+                .expand(0.0D, -1.0E-5D, 0.0D);
+
+        java.util.ArrayList<VoxelShape> colliders = new java.util.ArrayList<>();
+        potentialHits.createStream().forEach(colliders::add);
+        this.world.getCollisionShapes(this, searchBox).forEach(colliders::add);
+        ReuseableStream<VoxelShape> stepHits = new ReuseableStream<>(colliders.stream());
+
+        if (!ModernMovementPhysics.shouldUseGrimVanillaMovement() && this instanceof ClientPlayerEntity) {
+            EventStep event = new EventStep((double) this.stepHeight, adjusted);
+            EventBus.call(event);
+            if (event.cancelled) {
+                return adjusted;
+            }
+        }
+
+        float[] candidateHeights = ModernMovementPhysics.collectCandidateStepUpHeights(
+                steppedBox, colliders, this.stepHeight, (float) adjusted.y);
+        for (float candidate : candidateHeights) {
+            Vector3d stepped = collideBoundingBox(
+                    new Vector3d(requested.x, (double) candidate, requested.z), steppedBox, stepHits);
+            if (horizontalMag(stepped) > horizontalMag(adjusted)) {
+                return stepped.add(0.0D, steppedBox.minY - box.minY, 0.0D);
+            }
+        }
+        return adjusted;
+    }
+
     public static double horizontalMag(Vector3d vec) {
         return vec.x * vec.x + vec.z * vec.z;
     }
@@ -847,6 +977,11 @@ public abstract class Entity implements INameable, ICommandSource {
     }
 
     public static Vector3d collideBoundingBox(Vector3d vec, AxisAlignedBB collisionBox, ReuseableStream<VoxelShape> potentialHits) {
+        return collideBoundingBox(vec, collisionBox, potentialHits, JelloPortal.getVersion());
+    }
+
+    static Vector3d collideBoundingBox(Vector3d vec, AxisAlignedBB collisionBox,
+                                      ReuseableStream<VoxelShape> potentialHits, ProtocolVersion targetVersion) {
         double d0 = vec.x;
         double d1 = vec.y;
         double d2 = vec.z;
@@ -859,7 +994,7 @@ public abstract class Entity implements INameable, ICommandSource {
             }
         }
 
-        boolean flag = Math.abs(d0) < Math.abs(d2);
+        boolean flag = targetVersion.newerThan(ProtocolVersion.v1_13_2) && Math.abs(d0) < Math.abs(d2);
 
         if (flag && d2 != 0.0D) {
             d2 = VoxelShapes.getAllowedOffset(Direction.Axis.Z, collisionBox, potentialHits.createStream(), d2);
@@ -897,7 +1032,7 @@ public abstract class Entity implements INameable, ICommandSource {
             }
         }
 
-        boolean flag = Math.abs(d0) < Math.abs(d2);
+        boolean flag = JelloPortal.getVersion().newerThan(ProtocolVersion.v1_13_2) && Math.abs(d0) < Math.abs(d2);
 
         if (flag && d2 != 0.0D) {
             d2 = VoxelShapes.getAllowedOffset(Direction.Axis.Z, collisionBox, worldIn, d2, selectionContext, potentialHits.createStream());
@@ -3130,13 +3265,16 @@ public abstract class Entity implements INameable, ICommandSource {
     }
 
     public boolean handleFluidAcceleration(ITag<Fluid> fluidTag, double p_210500_2_) {
-        AxisAlignedBB axisalignedbb = this.getBoundingBox().shrink(0.001D);
+        boolean legacyWater = fluidTag == FluidTags.WATER && this instanceof ClientPlayerEntity player
+                && player.connection.getNetworkManager().getTargetProtocolVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
+        AxisAlignedBB axisalignedbb = legacyWater
+                ? Legacy18Movement.waterBox(this.getBoundingBox()) : this.getBoundingBox().shrink(0.001D);
         int i = MathHelper.floor(axisalignedbb.minX);
-        int j = MathHelper.ceil(axisalignedbb.maxX);
+        int j = legacyWater ? MathHelper.floor(axisalignedbb.maxX + 1.0D) : MathHelper.ceil(axisalignedbb.maxX);
         int k = MathHelper.floor(axisalignedbb.minY);
-        int l = MathHelper.ceil(axisalignedbb.maxY);
+        int l = legacyWater ? MathHelper.floor(axisalignedbb.maxY + 1.0D) : MathHelper.ceil(axisalignedbb.maxY);
         int i1 = MathHelper.floor(axisalignedbb.minZ);
-        int j1 = MathHelper.ceil(axisalignedbb.maxZ);
+        int j1 = legacyWater ? MathHelper.floor(axisalignedbb.maxZ + 1.0D) : MathHelper.ceil(axisalignedbb.maxZ);
 
         if (!this.world.isAreaLoaded(i, k, i1, j, l, j1)) {
             return false;
@@ -3155,16 +3293,18 @@ public abstract class Entity implements INameable, ICommandSource {
                         FluidState fluidstate = this.world.getFluidState(blockpos$mutable);
 
                         if (fluidstate.isTagged(fluidTag)) {
-                            double d1 = (double) ((float) i2 + fluidstate.getActualHeight(this.world, blockpos$mutable));
+                            double d1 = legacyWater
+                                    ? Legacy18Movement.waterSurfaceY(i2, fluidstate.getLevel(), fluidstate.get(FlowingFluid.FALLING))
+                                    : (double) ((float) i2 + fluidstate.getActualHeight(this.world, blockpos$mutable));
 
-                            if (d1 >= axisalignedbb.minY) {
+                            if (legacyWater ? (double) l >= d1 : d1 >= axisalignedbb.minY) {
                                 flag1 = true;
-                                d0 = Math.max(d1 - axisalignedbb.minY, d0);
+                                d0 = Math.max(d1 - axisalignedbb.minY + (legacyWater ? 0.4000000059604645D : 0.0D), d0);
 
                                 if (flag) {
                                     Vector3d vector3d1 = fluidstate.getFlow(this.world, blockpos$mutable);
 
-                                    if (d0 < 0.4D) {
+                                    if (!legacyWater && d0 < 0.4D) {
                                         vector3d1 = vector3d1.scale(d0);
                                     }
 
@@ -3177,7 +3317,11 @@ public abstract class Entity implements INameable, ICommandSource {
                 }
             }
 
-            if (vector3d.length() > 0.0D) {
+            if (legacyWater) {
+                if (flag && vector3d.length() > 0.0D) {
+                    this.setMotion(this.getMotion().add(Legacy18Movement.waterPush(vector3d, p_210500_2_)));
+                }
+            } else if (vector3d.length() > 0.0D) {
                 if (k1 > 0) {
                     vector3d = vector3d.scale(1.0D / (double) k1);
                 }

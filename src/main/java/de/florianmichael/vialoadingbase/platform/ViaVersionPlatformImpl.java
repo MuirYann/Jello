@@ -18,7 +18,13 @@
 
 package de.florianmichael.vialoadingbase.platform;
 
+import com.viaversion.viabackwards.protocol.v1_21_2to1_21.storage.PlayerStorage;
+import com.viaversion.viabackwards.protocol.v1_21_2to1_21.task.PlayerPacketsTickTask;
 import com.viaversion.viaversion.api.Via;
+import com.viaversion.viaversion.api.scheduler.Task;
+import com.viaversion.viaversion.api.scheduler.TaskStatus;
+import com.viaversion.viaversion.connection.StorableObjectTask;
+import de.florianmichael.viamcp.fixes.ViaMovementBridge;
 import com.viaversion.viaversion.api.ViaAPI;
 import com.viaversion.viaversion.api.configuration.ViaVersionConfig;
 import com.viaversion.viaversion.api.connection.UserConnection;
@@ -44,6 +50,7 @@ public class ViaVersionPlatformImpl implements ViaPlatform<UserConnection> {
 
     private final Logger logger;
     private final VLBViaConfig config;
+    private volatile ClientTickTask playerPacketsTick;
 
     public ViaVersionPlatformImpl(final Logger logger) {
         this.logger = logger;
@@ -51,7 +58,11 @@ public class ViaVersionPlatformImpl implements ViaPlatform<UserConnection> {
     }
 
     public static List<ProtocolVersion> createVersionList() {
-        final List<ProtocolVersion> versions = new ArrayList<>(ProtocolVersion.getProtocols()).stream().filter(version -> version.newerThanOrEqualTo(ProtocolVersion.v1_8)).collect(Collectors.toList());
+        final List<ProtocolVersion> versions = ProtocolVersion.getProtocols().stream()
+                .filter(ProtocolVersion::isKnown)
+                .filter(version -> version.newerThanOrEqualTo(ProtocolVersion.v1_8)
+                        && version.olderThanOrEqualTo(ProtocolVersion.v26_2))
+                .collect(Collectors.toList());
         Collections.reverse(versions);
         return versions;
     }
@@ -77,7 +88,66 @@ public class ViaVersionPlatformImpl implements ViaPlatform<UserConnection> {
 
     @Override
     public VLBTask runRepeatingAsync(Runnable runnable, long ticks) {
+        if (runnable instanceof PlayerPacketsTickTask && ticks == 1) {
+            ClientTickTask previous = playerPacketsTick;
+            if (previous != null) previous.cancel();
+            ClientTickTask task = new ClientTickTask((PlayerPacketsTickTask) runnable);
+            playerPacketsTick = task;
+            return new VLBTask(task);
+        }
         return new VLBTask(Via.getManager().getScheduler().scheduleRepeating(runnable, 0, ticks * 50, TimeUnit.MILLISECONDS));
+    }
+
+    /** Called after Minecraft has queued this real tick's native packets. */
+    public void onClientTickEnd() {
+        ClientTickTask task = playerPacketsTick;
+        if (task != null) task.run();
+    }
+
+    /** The returned VLBTask remains cancellable without starting an independent wall clock. */
+    private static final class ClientTickTask extends StorableObjectTask<PlayerStorage> implements Task {
+        private final PlayerPacketsTickTask fallback;
+        private volatile boolean cancelled;
+        private volatile boolean running;
+
+        private ClientTickTask(PlayerPacketsTickTask fallback) {
+            super(PlayerStorage.class);
+            this.fallback = fallback;
+        }
+
+        @Override
+        public void run() {
+            if (cancelled) return;
+            running = true;
+            try {
+                // StorableObjectTask queues each callback on its connection's event loop.
+                super.run();
+            } finally {
+                running = false;
+            }
+        }
+
+        @Override
+        public void run(UserConnection connection, PlayerStorage player) {
+            if (cancelled || !connection.isActive() || connection.isPendingDisconnect()
+                    || connection.getChannel() == null || !connection.getChannel().isOpen()) return;
+            try {
+                if (!ViaMovementBridge.finishTick(connection, player)) fallback.run(connection, player);
+            } catch (Throwable failure) {
+                Via.getPlatform().getLogger().log(java.util.logging.Level.SEVERE,
+                        "Error while finishing native client movement tick.", failure);
+            }
+        }
+
+        @Override
+        public TaskStatus status() {
+            return cancelled ? TaskStatus.STOPPED : running ? TaskStatus.RUNNING : TaskStatus.SCHEDULED;
+        }
+
+        @Override
+        public void cancel() {
+            cancelled = true;
+        }
     }
 
     @Override

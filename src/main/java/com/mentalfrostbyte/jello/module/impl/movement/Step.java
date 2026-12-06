@@ -38,7 +38,9 @@ public class Step extends ModuleWithModuleSettings {
     @Override
     public void onDisable() {
         super.onDisable();
-        mc.player.stepHeight = 0.6F;
+        if (mc.player != null && !(this.parentModule instanceof VanillaStep)) {
+            mc.player.stepHeight = 0.6F;
+        }
     }
 
     @EventTarget

@@ -53,9 +53,36 @@ public class AutoSoup extends Module {
         this.field23430 = -1;
     }
 
+    @Override
+    public void onDisable() {
+        if (mc.player != null && mc.getConnection() != null) {
+            if (this.field23430 >= 0 && this.field23430 < 9) {
+                mc.player.inventory.currentItem = this.field23430;
+                mc.playerController.syncCurrentPlayItem();
+            }
+            if (this.field23433 && mc.player.openContainer == mc.player.container
+                    && !(mc.currentScreen instanceof InventoryScreen)) {
+                InvManagerUtil.flushQueuedWindowClicks();
+                mc.getConnection().sendPacket(new net.minecraft.network.play.client.CCloseWindowPacket(mc.player.container.windowId));
+            }
+        }
+        this.field23430 = -1;
+        this.field23432 = false;
+        this.field23433 = false;
+    }
+
+    @EventTarget
+    public void onWorldChange(com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld event) {
+        this.field23430 = -1;
+        this.field23432 = false;
+        this.field23433 = false;
+    }
+
     @EventTarget
     public void method16057(EventMotion var1) {
-        if (this.isEnabled() && var1.isPre()) {
+        if (this.isEnabled() && var1.isPre() && mc.player != null && mc.world != null
+                && mc.getConnection() != null && mc.player.isAlive() && !mc.player.isSpectator()
+                && mc.player.openContainer == mc.player.container && mc.player.inventory.getItemStack().isEmpty()) {
             this.field23428++;
             this.field23431++;
             String var4 = this.getStringSettingValueByName("Refill mode");
@@ -125,8 +152,8 @@ public class AutoSoup extends Module {
         if (this.field23431 >= var3 && Client.getInstance().playerTracker.getMode() >= var3) {
             while (this.field23429 < 36) {
                 boolean var4 = false;
-                if (InvManagerUtil.getItemInSlot(this.field23429).getItem() == Items.MUSHROOM_STEM
-                        && Math.random() * 100.0 > (double) this.getNumberValueBySettingName("Refill accuracy")) {
+                if (InvManagerUtil.getItemInSlot(this.field23429).getItem() == Items.MUSHROOM_STEW
+                        && Math.random() * 100.0 < (double) this.getNumberValueBySettingName("Refill accuracy")) {
                     InvManagerUtil.clickSlot(mc.player.container.windowId, this.field23429, 0, ClickType.QUICK_MOVE, mc.player, true);
                     this.field23431 = 0;
                     var4 = true;
@@ -181,7 +208,6 @@ public class AutoSoup extends Module {
                 this.field23430 = mc.player.inventory.currentItem;
                 mc.player.inventory.currentItem = var3;
                 mc.playerController.syncCurrentPlayItem();
-                mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.OFF_HAND));
                 mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.MAIN_HAND));
             }
         } else {
@@ -190,7 +216,6 @@ public class AutoSoup extends Module {
             }
 
             mc.getConnection().sendPacket(new CHeldItemChangePacket(var3));
-            mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.OFF_HAND));
             mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.MAIN_HAND));
             if (var5) {
                 mc.getConnection().sendPacket(new CPlayerDiggingPacket(CPlayerDiggingPacket.Action.DROP_ITEM, BlockPos.ZERO, Direction.DOWN));

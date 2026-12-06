@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.gui.impl.jello.ingame.options;
 
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
+import com.mentalfrostbyte.jello.gui.base.animations.FrameClock;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.ScrollableContentPanel;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.panels.MapPanel;
@@ -10,7 +11,6 @@ import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
-import net.minecraft.client.Minecraft;
 import net.minecraft.util.math.vector.Vector3i;
 
 import java.util.ArrayList;
@@ -24,6 +24,7 @@ public class WaypointList extends ScrollableContentPanel {
     public Consumer<Waypoint> rightClickHandler;
     public final int field21210 = 70;
     public Animation field21211 = new Animation(300, 300);
+    private long lastReorderAnimationFrame = Long.MIN_VALUE;
     public boolean field21212;
     public Waypoint field21213;
 
@@ -162,7 +163,9 @@ public class WaypointList extends ScrollableContentPanel {
 
     @Override
     public void draw(float partialTicks) {
-        float var4 = Math.min(1.0F, 0.21F * (60.0F / (float) Minecraft.getFps()));
+        long frameIndex = FrameClock.frameIndex();
+        float var4 = Math.min(1.0F, 0.21F * (float) (60.0 * FrameClock.deltaSecondsSince(this.lastReorderAnimationFrame)));
+        this.lastReorderAnimationFrame = frameIndex;
 
         for (Waypoint var6 : this.field21209) {
             if (!var6.method13216()) {

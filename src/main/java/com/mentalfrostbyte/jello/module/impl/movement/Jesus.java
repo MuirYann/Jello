@@ -1,3 +1,8 @@
+/*
+ * Basic mode adapted from LiquidBounce LiquidWalkVanilla, Copyright (c) 2015-2026 CCBlueX.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Dolphin remains the existing Jello mode.
+ */
 package com.mentalfrostbyte.jello.module.impl.movement;
 
 import com.mentalfrostbyte.jello.event.impl.game.world.EventBlockCollision;
@@ -23,8 +28,6 @@ import net.minecraft.util.math.shapes.VoxelShapes;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.LowerPriority;
 
-import java.util.Iterator;
-import java.util.stream.Stream;
 
 public class Jesus extends Module {
     public int liquidTicks;
@@ -39,11 +42,38 @@ public class Jesus extends Module {
 
     @Override
     public void onDisable() {
+        this.liquidTicks = 0;
+        this.field24016 = 0;
+        this.field24017 = 0;
+    }
+
+    private boolean basicMode() {
+        return "Basic".equals(this.getStringSettingValueByName("Mode"));
+    }
+
+    @EventTarget
+    public void onInput(com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveInput event) {
+        if (this.isEnabled() && this.basicMode() && mc.player != null && mc.world != null
+                && !mc.player.isPassenger() && !event.sneaking && !AutoMLG.method16421()
+                && this.getBooleanValueFromSettingName("Swim up")
+                && this.isOnLiquid(mc.player.getBoundingBox().shrink(0.001))) {
+            event.jumping = true;
+        }
     }
 
     @EventTarget
     public void method16945(EventBlockCollision var1) {
-        if (this.isEnabled() && mc.world != null &&!AutoMLG.method16421()) {
+        if (this.basicMode()) {
+            if (this.isEnabled() && mc.player != null && mc.world != null && !mc.player.isPassenger()
+                    && !AutoMLG.method16421() && !mc.gameSettings.keyBindSneak.isKeyDown()
+                    && !mc.player.movementInput.sneaking && mc.player.fallDistance <= 3.0F && !mc.player.isBurning()
+                    && mc.world.getBlockState(var1.getBlockPos()).getBlock() instanceof net.minecraft.block.FlowingFluidBlock
+                    && !this.isOnLiquid(mc.player.getBoundingBox().shrink(0.001))) {
+                var1.setVoxelShape(VoxelShapes.fullCube());
+            }
+            return;
+        }
+        if (this.isEnabled() && !this.basicMode() && mc.player != null && mc.world != null &&!AutoMLG.method16421()) {
             if (mc.world.getBlockState(var1.getBlockPos()).getMaterial() == Material.SEA_GRASS
                     || mc.world.getBlockState(var1.getBlockPos()).getMaterial() == Material.WATER
                     || mc.world.getBlockState(var1.getBlockPos()).getMaterial() == Material.LAVA) {
@@ -77,7 +107,7 @@ public class Jesus extends Module {
 
     @EventTarget
     public void onUpdate(EventMotion var1) {
-        if (this.isEnabled() && mc.world != null && var1.isPre() && mc.getCurrentServerData() != null) {
+        if (this.isEnabled() && !this.basicMode() && mc.player != null && mc.world != null && var1.isPre() && mc.getCurrentServerData() != null) {
             if (isWalkingOnLiquid() && !this.isOnLiquid(mc.player.getBoundingBox())) {
                 this.field24017++;
             } else {
@@ -100,7 +130,7 @@ public class Jesus extends Module {
     @EventTarget
     @LowerPriority
     public void onMove(EventMove var1) {
-        if (this.isEnabled() && mc.world != null && !AutoMLG.method16421()) {
+        if (this.isEnabled() && !this.basicMode() && mc.player != null && mc.world != null && !AutoMLG.method16421()) {
             if (this.isOnLiquid(mc.player.getBoundingBox()) && !mc.player.isSneaking()) {
                 BlockState var4 = mc.world.getBlockState(mc.player.getPosition());
                 if (!var4.getFluidState().isEmpty()) {
@@ -163,7 +193,7 @@ public class Jesus extends Module {
 
     @EventTarget
     public void onJump(EventJump var1) {
-        if (this.isEnabled() && mc.world != null && mc.getCurrentServerData() != null) {
+        if (this.isEnabled() && !this.basicMode() && mc.player != null && mc.world != null && mc.getCurrentServerData() != null) {
             if (isWalkingOnLiquid()) {
                 if (this.liquidTicks % 2 != 0) {
                     var1.cancelled = true;
@@ -176,7 +206,7 @@ public class Jesus extends Module {
 
     @EventTarget
     public void onStep(EventStep var1) {
-        if (this.isEnabled() && !(var1.getHeight() < 0.2)) {
+        if (this.isEnabled() && !this.basicMode() && mc.player != null && !(var1.getHeight() < 0.2)) {
             if (isWalkingOnLiquid()) {
                 var1.cancelled = true;
             }
@@ -189,33 +219,17 @@ public class Jesus extends Module {
     }
 
     public boolean isOnLiquid(AxisAlignedBB on) {
-        return mc.world.isMaterialInBB(on, Material.WATER) || mc.world.isMaterialInBB(on, Material.LAVA);
+        return mc.world != null && (mc.world.isMaterialInBB(on, Material.WATER) || mc.world.isMaterialInBB(on, Material.LAVA));
     }
 
     public static boolean isWalkingOnLiquid() {
-        AxisAlignedBB box = mc.player.getBoundingBox().offset(0.0, -0.001, 0.0);
-        Stream<VoxelShape> collisionShapes = mc.world.getCollisionShapes(mc.player, box);
-        Iterator<VoxelShape> shapeIterator = collisionShapes.iterator();
-        boolean isLiquid = true;
-        if (shapeIterator.hasNext()) {
-            while (shapeIterator.hasNext()) {
-                VoxelShape shape = shapeIterator.next();
-                AxisAlignedBB bb = shape.getBoundingBox();
-                BlockPos pos = new BlockPos(bb.getCenter());
-                Block block = mc.world.getBlockState(pos).getBlock();
-                if (block != Blocks.WATER
-                        && block != Blocks.LAVA
-                        && block != Blocks.AIR
-                        && block != Blocks.SEAGRASS
-                        && block != Blocks.TALL_SEAGRASS) {
-                    isLiquid = false;
-                }
-            }
-
-            return isLiquid;
-        } else {
+        if (mc.player == null || mc.world == null) {
             return false;
         }
+        AxisAlignedBB box = mc.player.getBoundingBox().shrink(0.001).offset(0.0, -0.02, 0.0);
+        return !mc.world.isMaterialInBB(mc.player.getBoundingBox().shrink(0.001), Material.WATER)
+                && !mc.world.isMaterialInBB(mc.player.getBoundingBox().shrink(0.001), Material.LAVA)
+                && (mc.world.isMaterialInBB(box, Material.WATER) || mc.world.isMaterialInBB(box, Material.LAVA));
     }
 
     public double method16954(double var1) {

@@ -5,6 +5,7 @@ import com.google.common.collect.Ordering;
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import java.util.Comparator;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -13,6 +14,11 @@ import net.minecraft.client.gui.AbstractGui;
 import net.minecraft.client.gui.IngameGui;
 import net.minecraft.client.network.play.ClientPlayNetHandler;
 import net.minecraft.client.network.play.NetworkPlayerInfo;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
+import net.minecraft.util.math.vector.Matrix4f;
+import org.lwjgl.opengl.GL11;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerModelPart;
 import net.minecraft.scoreboard.ScoreCriteria;
@@ -40,6 +46,9 @@ public class PlayerTabOverlayGui extends AbstractGui
      * The last time the playerlist was opened (went from not being renderd, to being rendered)
      */
     private long lastTimeOpened;
+    private long animationStartTime;
+    private float animationStartProgress;
+    private float animationProgress;
 
     /** Weither or not the playerlist is currently being rendered */
     private boolean visible;
@@ -66,12 +75,45 @@ public class PlayerTabOverlayGui extends AbstractGui
      */
     public void setVisible(boolean visible)
     {
-        if (visible && !this.visible)
+        if (visible != this.visible)
         {
-            this.lastTimeOpened = Util.milliTime();
+            this.updateAnimationProgress();
+            this.animationStartProgress = this.animationProgress;
+            this.animationStartTime = Util.milliTime();
+            this.visible = visible;
+
+            if (visible)
+            {
+                this.lastTimeOpened = this.animationStartTime;
+            }
+        }
+    }
+
+    public boolean shouldRender()
+    {
+        this.updateAnimationProgress();
+        return this.visible || this.animationProgress > 0.0F;
+    }
+
+    private float getAnimationProgress()
+    {
+        this.updateAnimationProgress();
+        return this.animationProgress;
+    }
+
+    private void updateAnimationProgress()
+    {
+        if (this.animationStartTime == 0L)
+        {
+            this.animationProgress = this.visible ? 1.0F : 0.0F;
+            return;
         }
 
-        this.visible = visible;
+        float progress = MathHelper.clamp((Util.milliTime() - this.animationStartTime) / 160.0F, 0.0F, 1.0F);
+        float easedProgress = progress * progress * (3.0F - 2.0F * progress);
+        this.animationProgress = this.visible
+                ? this.animationStartProgress + (1.0F - this.animationStartProgress) * easedProgress
+                : this.animationStartProgress * (1.0F - easedProgress);
     }
 
     public void func_238523_a_(MatrixStack p_238523_1_, int p_238523_2_, Scoreboard p_238523_3_, @Nullable ScoreObjective p_238523_4_)
@@ -80,10 +122,18 @@ public class PlayerTabOverlayGui extends AbstractGui
         List<NetworkPlayerInfo> list = ENTRY_ORDERING.sortedCopy(clientplaynethandler.getPlayerInfoMap());
         int i = 0;
         int j = 0;
+        ITextComponent[] displayNames = new ITextComponent[Math.min(list.size(), 80)];
+        int displayIndex = 0;
 
         for (NetworkPlayerInfo networkplayerinfo : list)
         {
-            int k = this.mc.fontRenderer.getStringPropertyWidth(this.getDisplayName(networkplayerinfo));
+            ITextComponent displayName = this.getDisplayName(networkplayerinfo);
+            if (displayIndex < displayNames.length)
+            {
+                displayNames[displayIndex] = displayName;
+            }
+            ++displayIndex;
+            int k = this.mc.fontRenderer.getStringPropertyWidth(displayName);
             i = Math.max(i, k);
 
             if (p_238523_4_ != null && p_238523_4_.getRenderType() != ScoreCriteria.RenderType.HEARTS)
@@ -150,10 +200,53 @@ public class PlayerTabOverlayGui extends AbstractGui
             }
         }
 
+        int headerTextTop = k1;
         if (list1 != null)
         {
-            fill(p_238523_1_, p_238523_2_ / 2 - l1 / 2 - 1, k1 - 1, p_238523_2_ / 2 + l1 / 2 + 1, k1 + list1.size() * 9, Integer.MIN_VALUE);
+            k1 += list1.size() * 9 + 1;
+        }
 
+        int bodyTextTop = k1;
+        int tabLeft = p_238523_2_ / 2 - l1 / 2 - 1;
+        int tabTop = list1 != null ? 9 : bodyTextTop - 1;
+        int tabWidth = l1 + 2;
+        int bodyHeight = j4 * 9 + 1;
+        int footerTop = bodyTextTop - 1 + bodyHeight;
+        int tabHeight = footerTop + (list2 != null ? list2.size() * 9 : 0) - tabTop;
+        float animationProgress = this.getAnimationProgress();
+        float scale = 0.94F + 0.06F * animationProgress;
+        float centerX = (float)p_238523_2_ / 2.0F;
+        float centerY = (float)(tabTop + footerTop + (list2 != null ? list2.size() * 9 : 0)) / 2.0F;
+
+        boolean depthEnabled = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean depthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+        RenderSystem.enableDepthTest();
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        p_238523_1_.push();
+        p_238523_1_.translate(centerX, centerY, 0.0F);
+        p_238523_1_.scale(scale, scale, 1.0F);
+        p_238523_1_.translate(-centerX, -centerY, 0.0F);
+
+        if (com.mentalfrostbyte.Client.getInstance().guiManager.getHqIngameBlur())
+        {
+            com.mentalfrostbyte.jello.util.game.render.RenderUtil.drawSampledBlur(
+                    p_238523_1_, tabLeft, tabTop, tabWidth, tabHeight);
+            int backgroundAlpha = Math.round(90.0F * animationProgress);
+            fill(p_238523_1_, tabLeft, tabTop, tabLeft + tabWidth, tabTop + tabHeight, backgroundAlpha << 24);
+        }
+        else
+        {
+            fill(p_238523_1_, tabLeft, tabTop, tabLeft + tabWidth, tabTop + tabHeight, Integer.MIN_VALUE);
+        }
+
+        HudWetness.draw(p_238523_1_, tabLeft, tabTop, tabWidth, tabHeight, 5.0F,
+                0x7AB312, animationProgress);
+        int l4 = this.mc.gameSettings.getChatBackgroundColor(553648127);
+        this.drawPlayerBackgrounds(p_238523_1_, j1, bodyTextTop, i1, j4, i4, l4);
+        k1 = headerTextTop;
+        if (list1 != null)
+        {
             for (IReorderingProcessor ireorderingprocessor2 : list1)
             {
                 int i2 = this.mc.fontRenderer.getStringWidth(ireorderingprocessor2);
@@ -164,27 +257,14 @@ public class PlayerTabOverlayGui extends AbstractGui
             ++k1;
         }
 
-        int tabLeft = p_238523_2_ / 2 - l1 / 2 - 1;
-        int tabTop = k1 - 1;
-        int tabWidth = l1 + 2;
-        int tabHeight = j4 * 9 + 1;
-
-        if (com.mentalfrostbyte.Client.getInstance().guiManager.getHqIngameBlur()) {
-            com.mentalfrostbyte.jello.util.game.render.RenderUtil.drawSampledBlur(
-                    (float) tabLeft, (float) tabTop, (float) tabWidth, (float) tabHeight);
-            fill(p_238523_1_, tabLeft, tabTop, tabLeft + tabWidth, tabTop + tabHeight, 0x5A000000);
-        } else {
-            fill(p_238523_1_, tabLeft, tabTop, tabLeft + tabWidth, tabTop + tabHeight, Integer.MIN_VALUE);
-        }
-        int l4 = this.mc.gameSettings.getChatBackgroundColor(553648127);
-
         for (int i5 = 0; i5 < i4; ++i5)
         {
             int j5 = i5 / j4;
             int j2 = i5 % j4;
             int k2 = j1 + j5 * i1 + j5 * 5;
             int l2 = k1 + j2 * 9;
-            fill(p_238523_1_, k2, l2, k2 + i1, l2 + 8, l4);
+            RenderSystem.disableDepthTest();
+            RenderSystem.depthMask(false);
             RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
             RenderSystem.enableAlphaTest();
             RenderSystem.enableBlend();
@@ -214,7 +294,7 @@ public class PlayerTabOverlayGui extends AbstractGui
                     k2 += 9;
                 }
 
-                this.mc.fontRenderer.drawText(p_238523_1_, this.getDisplayName(networkplayerinfo1), (float)k2, (float)l2, networkplayerinfo1.getGameType() == GameType.SPECTATOR ? -1862270977 : -1);
+                this.mc.fontRenderer.drawText(p_238523_1_, displayNames[i5], (float)k2, (float)l2, networkplayerinfo1.getGameType() == GameType.SPECTATOR ? -1862270977 : -1);
 
                 if (p_238523_4_ != null && networkplayerinfo1.getGameType() != GameType.SPECTATOR)
                 {
@@ -234,7 +314,6 @@ public class PlayerTabOverlayGui extends AbstractGui
         if (list2 != null)
         {
             k1 = k1 + j4 * 9 + 1;
-            fill(p_238523_1_, p_238523_2_ / 2 - l1 / 2 - 1, k1 - 1, p_238523_2_ / 2 + l1 / 2 + 1, k1 + list2.size() * 9, Integer.MIN_VALUE);
 
             for (IReorderingProcessor ireorderingprocessor3 : list2)
             {
@@ -243,6 +322,54 @@ public class PlayerTabOverlayGui extends AbstractGui
                 k1 += 9;
             }
         }
+
+        p_238523_1_.pop();
+        RenderSystem.depthMask(depthMask);
+        if (depthEnabled)
+        {
+            RenderSystem.enableDepthTest();
+        }
+        else
+        {
+            RenderSystem.disableDepthTest();
+        }
+    }
+
+    private void drawPlayerBackgrounds(MatrixStack matrixStack, int left, int top, int columnWidth,
+                                       int rows, int playerCount, int color)
+    {
+        if (playerCount == 0 || (color >>> 24) == 0)
+        {
+            return;
+        }
+
+        int alpha = color >>> 24;
+        int red = color >> 16 & 255;
+        int green = color >> 8 & 255;
+        int blue = color & 255;
+        Matrix4f matrix = matrixStack.getLast().getMatrix();
+        Tessellator tessellator = Tessellator.getInstance();
+        BufferBuilder builder = tessellator.getBuffer();
+        RenderSystem.disableDepthTest();
+        RenderSystem.disableAlphaTest();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.disableTexture();
+        builder.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int index = 0; index < playerCount; ++index)
+        {
+            int column = index / rows;
+            int x = left + column * (columnWidth + 5);
+            int y = top + index % rows * 9;
+            builder.pos(matrix, x, y + 8, 0.0F).color(red, green, blue, alpha).endVertex();
+            builder.pos(matrix, x + columnWidth, y + 8, 0.0F).color(red, green, blue, alpha).endVertex();
+            builder.pos(matrix, x + columnWidth, y, 0.0F).color(red, green, blue, alpha).endVertex();
+            builder.pos(matrix, x, y, 0.0F).color(red, green, blue, alpha).endVertex();
+        }
+        tessellator.draw();
+        RenderSystem.enableTexture();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.disableBlend();
     }
 
     protected void func_238522_a_(MatrixStack p_238522_1_, int p_238522_2_, int p_238522_3_, int p_238522_4_, NetworkPlayerInfo p_238522_5_)

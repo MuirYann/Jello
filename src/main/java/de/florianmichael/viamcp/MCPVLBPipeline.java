@@ -19,7 +19,11 @@
 package de.florianmichael.viamcp;
 
 import com.viaversion.viaversion.api.connection.UserConnection;
+import com.mentalfrostbyte.jello.util.game.world.ChunkDataInterceptor;
 import de.florianmichael.vialoadingbase.netty.VLBPipeline;
+import de.florianmichael.vialoadingbase.netty.event.CompressionReorderEvent;
+import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandlerContext;
 
 public class MCPVLBPipeline extends VLBPipeline {
 
@@ -27,6 +31,35 @@ public class MCPVLBPipeline extends VLBPipeline {
         super(user);
         if (ViaMCP.INSTANCE != null) {
             ViaMCP.INSTANCE.user = user;
+        }
+    }
+
+    @Override
+    public void handlerAdded(ChannelHandlerContext ctx) throws Exception {
+        super.handlerAdded(ctx);
+        installChunkInterceptor(ctx);
+    }
+
+    @Override
+    public void userEventTriggered(ChannelHandlerContext ctx, Object event) throws Exception {
+        super.userEventTriggered(ctx, event);
+        if (event instanceof CompressionReorderEvent) {
+            installChunkInterceptor(ctx);
+        }
+    }
+
+    /** The observer must see decompressed server bytes, but run before Via transforms them. */
+    private void installChunkInterceptor(ChannelHandlerContext ctx) {
+        if (ctx.pipeline().get(VIA_DECODER_HANDLER_NAME) == null) return;
+        ChannelHandler handler = ctx.pipeline().get(ChunkDataInterceptor.HANDLER_NAME);
+        if (handler != null) ctx.pipeline().remove(handler);
+        String decompressor = getDecompressionHandlerName();
+        if (decompressor != null && ctx.pipeline().get(decompressor) != null) {
+            ctx.pipeline().addAfter(decompressor, ChunkDataInterceptor.HANDLER_NAME,
+                    new ChunkDataInterceptor(getUser()));
+        } else {
+            ctx.pipeline().addBefore(VIA_DECODER_HANDLER_NAME, ChunkDataInterceptor.HANDLER_NAME,
+                    new ChunkDataInterceptor(getUser()));
         }
     }
 

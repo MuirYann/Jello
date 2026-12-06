@@ -64,6 +64,9 @@ default boolean hasNoCollisions(Entity entity, AxisAlignedBB aabb)
 
 default boolean hasNoCollisions(@Nullable Entity entity, AxisAlignedBB aabb, Predicate<Entity> entityPredicate)
     {
+        if (net.minecraft.entity.Legacy18Movement.appliesTo(entity)) {
+            return net.minecraft.entity.Legacy18Movement.collisions(this, entity, aabb, entityPredicate).isEmpty();
+        }
         return this.func_234867_d_(entity, aabb, entityPredicate).allMatch(VoxelShape::isEmpty);
     }
 

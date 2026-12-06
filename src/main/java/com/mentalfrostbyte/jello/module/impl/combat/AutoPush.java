@@ -3,27 +3,21 @@ package com.mentalfrostbyte.jello.module.impl.combat;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
+import com.mentalfrostbyte.jello.module.impl.player.PacketMine;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 import com.mentalfrostbyte.jello.util.game.combat.CombatUtil;
 import com.mentalfrostbyte.jello.util.game.player.InventorySwitch;
-import com.mentalfrostbyte.jello.util.game.player.Rotations;
 import com.mentalfrostbyte.jello.util.game.world.BlockPlace;
 import com.mentalfrostbyte.jello.util.system.math.counter.Chronometer;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.Direction;
-import net.minecraft.util.Hand;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import team.sdhq.eventBus.annotations.EventTarget;
 
-
-
-
-
-
-
-
+import java.util.UUID;
 
 public class AutoPush extends Module {
 
@@ -35,154 +29,253 @@ public class AutoPush extends Module {
     private final BooleanSetting usingPause;
     private final BooleanSetting autoDisable;
     private final BooleanSetting mine;
+    private final BooleanSetting autoMine;
     private final NumberSetting<Float> updateDelay;
     private final NumberSetting<Float> range;
     private final NumberSetting<Float> placeRange;
 
     private final Chronometer timer = new Chronometer(1_000_000L);
+    private final Chronometer retryTimer = new Chronometer();
+    private enum Phase { IDLE, PLACE_PISTON, WAIT_PISTON, PLACE_POWER, WAIT_POWER, WAIT_EXTENSION }
+
+    private Phase phase = Phase.IDLE;
+    private PistonPlanHelper.Plan plan;
+    private UUID targetId;
+    private PlayerEntity planTarget;
+    private net.minecraft.world.World planWorld;
+    private boolean placedPower;
+    private int attempts;
 
     public AutoPush() {
         super(ModuleCategory.COMBAT, "AutoPush", "Pushes enemies out of holes with pistons");
 
-        registerSetting(rotate = new BooleanSetting("Rotation", "Silent rotate to aim the piston", true));
+        registerSetting(rotate = new BooleanSetting("Rotation", "Aim so the placed piston faces toward the target", true));
         registerSetting(selfGround = new BooleanSetting("SelfGround", "Only work while standing on ground", true));
         registerSetting(onlyGround = new BooleanSetting("OnlyGround", "Only push grounded enemies", false));
         registerSetting(usingPause = new BooleanSetting("EatingPause", "Pause while using an item", true));
-        registerSetting(autoDisable = new BooleanSetting("AutoDisable", "Turn off when out of materials", true));
-        registerSetting(mine = new BooleanSetting("Mine", "Packet-mine the redstone block after firing", true));
-        registerSetting(updateDelay = new NumberSetting<>("Delay", "Milliseconds between attempts", 100.0F, 0.0F, 1000.0F, 1.0F));
+        registerSetting(autoDisable = new BooleanSetting("AutoDisable", "Turn off when required materials are missing", true));
+        registerSetting(mine = new BooleanSetting("Mine", "Mine the redstone block only after extension is confirmed", true));
+        registerSetting(autoMine = new BooleanSetting("AutoMine", "Enable PacketMine when Mine needs it", false));
+        registerSetting(updateDelay = new NumberSetting<>("Delay", "Milliseconds between placement attempts", 100.0F, 0.0F, 1000.0F, 1.0F));
         registerSetting(range = new NumberSetting<>("Range", "Enemy search range", 5.0F, 0.0F, 6.0F, 0.1F));
-        registerSetting(placeRange = new NumberSetting<>("PlaceRange", "Place reach", 5.0F, 0.0F, 6.0F, 0.1F));
+        registerSetting(placeRange = new NumberSetting<>("PlaceRange", "Block placement reach", 5.0F, 0.0F, 6.0F, 0.1F));
 
         instance = this;
     }
 
+    @Override
+    public void onEnable() {
+        resetPlan();
+        planWorld = mc.world;
+        timer.rewind(-1_000_000L);
+    }
+
+    @Override
+    public void onDisable() {
+        resetPlan();
+        planWorld = null;
+    }
+
     @EventTarget
     public void onUpdate(EventUpdate event) {
-        if (mc.player == null || mc.world == null) {
+        if (!isEnabled() || mc.player == null || mc.world == null || mc.getConnection() == null) {
+            resetPlan();
             return;
         }
-        if (!timer.hasPassed((long) (float) updateDelay.getCurrentValue())) {
-            return;
+        if (planWorld != mc.world) {
+            resetPlan();
+            planWorld = mc.world;
         }
-        if (selfGround.getCurrentValue() && !mc.player.isOnGround()) {
-            return;
+
+        PlayerEntity current = CombatUtil.getClosestEnemy(range.getCurrentValue());
+        if (plan != null && (phase == Phase.WAIT_POWER || phase == Phase.WAIT_EXTENSION) && planTarget != null) current = planTarget;
+        if (plan != null && !isTargetStillValid(current)) resetPlan();
+        if (current == null || onlyGround.getCurrentValue() && !current.isOnGround() || !isBoxedIn(current)) {
+            if (plan == null) return;
         }
-        if (findItem(Blocks.REDSTONE_BLOCK.asItem()) == -1 || findItem(Blocks.PISTON.asItem()) == -1) {
-            if (autoDisable.getCurrentValue()) {
-                this.setEnabled(false);
+
+        if (selfGround.getCurrentValue() && !mc.player.isOnGround()) return;
+        if (usingPause.getCurrentValue() && mc.player.isHandActive()) return;
+        if (!timer.hasPassed((long) (float) updateDelay.getCurrentValue())) return;
+        timer.reset();
+
+        if (plan == null) {
+            if (current == null || onlyGround.getCurrentValue() && !current.isOnGround() || !isBoxedIn(current)) return;
+            plan = PistonPlanHelper.findPushPlan(current, placeRange.getCurrentValue(), rotate.getCurrentValue());
+            if (plan == null) return;
+            targetId = current.getUniqueID();
+            planTarget = current;
+            planWorld = mc.world;
+            placedPower = false;
+            attempts = 0;
+            retryTimer.reset();
+            if (plan.pistonExists) {
+                phase = PistonPlanHelper.hasPower(plan.pistonPos, plan.facing)
+                        ? Phase.WAIT_EXTENSION : Phase.PLACE_POWER;
+            } else {
+                phase = Phase.PLACE_PISTON;
             }
-            return;
         }
-        if (usingPause.getCurrentValue() && mc.player.isHandActive()) {
+
+        confirmPending();
+        if (plan == null || isWaiting()) return;
+        if (!isTargetStillValid(current)) {
+            resetPlan();
             return;
         }
 
-        for (PlayerEntity enemy : CombatUtil.getEnemies(range.getCurrentValue())) {
-            if (onlyGround.getCurrentValue() && !enemy.isOnGround()) {
-                continue;
-            }
-            if (!isBoxedIn(enemy)) {
-                continue;
-            }
-            BlockPos feet = new BlockPos(enemy.getPosX(), enemy.getPosY(), enemy.getPosZ());
-            for (Direction direction : Direction.Plane.HORIZONTAL) {
-                BlockPos pistonPos = feet.offset(direction);
-                if (tryPush(pistonPos, direction.getOpposite())) {
-                    timer.reset();
-                    return;
+        switch (phase) {
+            case PLACE_PISTON:
+                placePiston();
+                break;
+            case PLACE_POWER:
+                placePower();
+                break;
+            case WAIT_EXTENSION:
+                if (PistonPlanHelper.isPistonExtended(plan.pistonPos, plan.facing)) finishPush();
+                else if (retryTimer.hasPassed(1200L)) resetPlan();
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void confirmPending() {
+        if (plan == null) return;
+        switch (phase) {
+            case WAIT_PISTON:
+                if (PistonPlanHelper.isPiston(plan.pistonPos, plan.facing)) {
+                    phase = PistonPlanHelper.hasPower(plan.pistonPos, plan.facing)
+                            ? Phase.WAIT_EXTENSION : Phase.PLACE_POWER;
+                    attempts = 0;
+                    retryTimer.reset();
+                } else if (retryTimer.hasPassed(450L)) {
+                    retryOrReset(Phase.PLACE_PISTON);
+                }
+                break;
+            case WAIT_POWER:
+                if (BlockPlace.getBlock(plan.powerPos) == Blocks.REDSTONE_BLOCK) {
+                    placedPower = true;
+                    phase = Phase.WAIT_EXTENSION;
+                    attempts = 0;
+                    retryTimer.reset();
+                } else if (retryTimer.hasPassed(450L)) {
+                    retryOrReset(Phase.PLACE_POWER);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    private boolean isWaiting() {
+        return phase == Phase.WAIT_PISTON || phase == Phase.WAIT_POWER;
+    }
+
+    private void retryOrReset(Phase retryPhase) {
+        if (attempts >= 3) {
+            resetPlan();
+        } else {
+            phase = retryPhase;
+        }
+    }
+
+    private void placePiston() {
+        if (PistonPlanHelper.isPiston(plan.pistonPos, plan.facing)) {
+            phase = PistonPlanHelper.hasPower(plan.pistonPos, plan.facing)
+                    ? Phase.WAIT_EXTENSION : Phase.PLACE_POWER;
+            return;
+        }
+        int slot = InventorySwitch.findBlock(Blocks.PISTON);
+        if (slot == -1) {
+            missingMaterials();
+            return;
+        }
+        int old = mc.player.inventory.currentItem;
+        try {
+            InventorySwitch.switchToSlot(slot);
+            if (rotate.getCurrentValue()) PistonPlanHelper.aimForPiston(plan.facing);
+            if (!BlockPlace.tryPlace(plan.pistonPos, false, placeRange.getCurrentValue(), false)) return;
+            attempts++;
+            retryTimer.reset();
+            phase = Phase.WAIT_PISTON;
+        } finally {
+            if (mc.player != null && old != slot) InventorySwitch.switchToSlot(old);
+        }
+    }
+
+    private void placePower() {
+        if (BlockPlace.getBlock(plan.powerPos) == Blocks.REDSTONE_BLOCK) {
+            phase = Phase.WAIT_EXTENSION;
+            return;
+        }
+        int slot = InventorySwitch.findBlock(Blocks.REDSTONE_BLOCK);
+        if (slot == -1) {
+            missingMaterials();
+            return;
+        }
+        int old = mc.player.inventory.currentItem;
+        try {
+            InventorySwitch.switchToSlot(slot);
+            if (!BlockPlace.tryPlace(plan.powerPos, rotate.getCurrentValue(), placeRange.getCurrentValue(), false)) return;
+            attempts++;
+            retryTimer.reset();
+            phase = Phase.WAIT_POWER;
+        } finally {
+            if (mc.player != null && old != slot) InventorySwitch.switchToSlot(old);
+        }
+    }
+
+    private void finishPush() {
+        if (mine.getCurrentValue() && placedPower) {
+            PacketMine packetMine = PacketMine.instance;
+            if (packetMine != null) {
+                if (autoMine.getCurrentValue() && !packetMine.isEnabled()) packetMine.setEnabled(true);
+                if (packetMine.isEnabled()) {
+                    if (!retryTimer.hasPassed(450L)) return;
+                    if (attempts >= 3) {
+                        resetPlan();
+                        return;
+                    }
+                    if (!packetMine.mineAuto(plan.powerPos)) {
+                        attempts++;
+                        retryTimer.reset();
+                        return;
+                    }
                 }
             }
         }
+        resetPlan();
     }
 
-    private boolean tryPush(BlockPos pistonPos, Direction facing) {
-        if (!mc.world.getBlockState(pistonPos.offset(facing)).isAir()) {
-            return false;
-        }
-        if (!BlockPlace.canReplace(pistonPos)) {
-            return false;
-        }
-        Direction side = BlockPlace.getPlaceSide(pistonPos, placeRange.getCurrentValue());
-        if (side == null) {
-            return false;
-        }
-
-        BlockPos powerPos = null;
-        for (Direction d : Direction.values()) {
-            if (d == facing) {
-                continue;
-            }
-            BlockPos candidate = pistonPos.offset(d);
-            if (BlockPlace.canReplace(candidate)
-                    && BlockPlace.getPlaceSide(candidate, placeRange.getCurrentValue()) != null) {
-                powerPos = candidate;
-                break;
-            }
-        }
-        if (powerPos == null) {
-            return false;
-        }
-
-        int pistonSlot = findItem(Blocks.PISTON.asItem());
-        int powerSlot = findItem(Blocks.REDSTONE_BLOCK.asItem());
-        if (pistonSlot == -1 || powerSlot == -1) {
-            return false;
-        }
-
-        int old = mc.player.inventory.currentItem;
-        if (rotate.getCurrentValue()) {
-            Rotations.look(yawOf(facing), 0.0F);
-        }
-        InventorySwitch.switchToSlot(pistonSlot);
-        BlockPlace.clickBlock(pistonPos.offset(side), side.getOpposite(), false, Hand.MAIN_HAND);
-
-        Direction powerSide = BlockPlace.getPlaceSide(powerPos, placeRange.getCurrentValue());
-        if (powerSide != null) {
-            InventorySwitch.switchToSlot(powerSlot);
-            BlockPlace.clickBlock(powerPos.offset(powerSide), powerSide.getOpposite(), false, Hand.MAIN_HAND);
-            if (mine.getCurrentValue()) {
-                com.mentalfrostbyte.jello.module.impl.player.PacketMine.instance.mine(powerPos);
-            }
-        }
-
-        InventorySwitch.switchToSlot(old);
-        return true;
+    private void missingMaterials() {
+        if (autoDisable.getCurrentValue()) setEnabled(false);
+        else resetPlan();
     }
 
+    private boolean isTargetStillValid(PlayerEntity current) {
+        if (plan == null || targetId == null || planTarget == null || !planTarget.isAlive()
+                || planTarget.world != mc.world || !targetId.equals(planTarget.getUniqueID())) return false;
+        if (phase == Phase.WAIT_POWER || phase == Phase.WAIT_EXTENSION) return true;
+        return current != null && targetId.equals(current.getUniqueID())
+                && new AxisAlignedBB(plan.targetCell).intersects(current.getBoundingBox());
+    }
 
     private boolean isBoxedIn(PlayerEntity enemy) {
         BlockPos feet = new BlockPos(enemy.getPosX(), enemy.getPosY(), enemy.getPosZ());
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (mc.world.getBlockState(feet.offset(direction)).getMaterial().isSolid()) {
-                return true;
-            }
+            if (mc.world.getBlockState(feet.offset(direction)).getMaterial().isSolid()) return true;
         }
         return false;
     }
 
-
-    private static float yawOf(Direction direction) {
-        switch (direction) {
-            case EAST:
-                return -90.0F;
-            case WEST:
-                return 90.0F;
-            case NORTH:
-                return 180.0F;
-            case SOUTH:
-                return 0.0F;
-            default:
-                return 0.0F;
-        }
-    }
-
-    private int findItem(net.minecraft.item.Item item) {
-        for (int i = 0; i < 9; i++) {
-            if (mc.player.inventory.getStackInSlot(i).getItem() == item) {
-                return i;
-            }
-        }
-        return -1;
+    private void resetPlan() {
+        plan = null;
+        targetId = null;
+        planTarget = null;
+        phase = Phase.IDLE;
+        placedPower = false;
+        attempts = 0;
+        retryTimer.reset();
     }
 }

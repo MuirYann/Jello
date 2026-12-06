@@ -1,763 +1,486 @@
+/*
+ * Combat logic adapted from LiquidBounce ModuleKillAura, TargetTracker and KillAuraAutoBlock.
+ * Copyright (c) 2015-2026 CCBlueX. SPDX-License-Identifier: GPL-3.0-or-later
+ * Source revision: 7be2a92c2c79b4ce33b9d1dc87e9049940bdf335.
+ * Jello's settings/HUD and its optional prediction block remain integration adapters.
+ */
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
-import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
+import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
-
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.event.impl.player.action.EventStopUseItem;
-import com.mentalfrostbyte.jello.event.impl.player.action.EventUseItem;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
-import com.mentalfrostbyte.jello.managers.util.notifs.Notification;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.combat.killaura.*;
+import com.mentalfrostbyte.jello.module.impl.combat.support.*;
 import com.mentalfrostbyte.jello.module.impl.movement.BlockFly;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.ColorSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
-import com.mentalfrostbyte.jello.util.game.player.rotation.HumanRotationController;
-import com.mentalfrostbyte.jello.util.game.player.rotation.JelloAI;
+import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
 import com.mentalfrostbyte.jello.util.game.player.rotation.RotationCore;
 import com.mentalfrostbyte.jello.util.game.player.rotation.util.RotationUtils;
-import com.mentalfrostbyte.jello.util.game.player.MovementUtil;
-import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
-import com.mentalfrostbyte.jello.util.game.world.EntityUtil;
-import de.florianmichael.viamcp.fixes.AttackOrder;
 import net.minecraft.entity.Entity;
-import net.minecraft.item.SwordItem;
-import net.minecraft.network.play.server.SEntityStatusPacket;
-import net.minecraft.util.Hand;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RayTraceResult;
-import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.network.play.server.SAnimateHandPacket;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.HighestPriority;
 
-import java.util.*;
-import java.util.Map.Entry;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
-@SuppressWarnings({"unused", "cast"})
 public class KillAura extends Module {
-    public static boolean isActive = false;
+    public static boolean isActive;
     public static Entity targetEntity;
     public static TimedEntity targetData;
-    private Rotation rotation = new Rotation(0.0F, 0.0F);
     public static int attackCooldown;
-    private final ModeSetting rotationMode;
-    public HashMap<Entity, Animation> entityAnimation = new HashMap<>();
     public static AutoBlockController autoBlockController;
-    private int attackTimer;
-    private int animationTimer;
-    private float eventUpdateYaw, eventUpdatePitch;
-    private int attackDelay;
-    private int blockDelay;
-    private int animationProgress;
-    private int currentSlot;
-    private int blockCooldown;
+    public final HashMap<Entity, Animation> entityAnimation = new HashMap<>();
 
-    private List<TimedEntity> targets;
-
+    private final AttackClock clicker = new AttackClock();
+    private final TargetCycle<Entity> targetTracker = new TargetCycle<>();
+    private final List<TimedEntity> targets = new ArrayList<>();
+    private final ModeSetting rotationMode;
+    private final ModeSetting clickMode;
+    private AutoBlockController ownedAutoBlockController;
+    private PredictionAutoBlock predictionAutoBlock;
     private Rotation currentRotation;
-    private Rotation lastRotation;
-
-    private double yawDifference;
-    private float targetYaw;
-    private float targetPitch;
-    private float smoothYaw;
-
-    private boolean isBlocking;
-
-
-    private Entity lastAttackEntity = null;
-    private long lastAttackTime = 0;
-    private boolean lastAttackWasMoving = false;
-
-
-    private HumanRotationController humanRotationController;
-
-
-    private boolean isReturning = false;
+    private Rotation previousRotation;
+    private Rotation desiredRotation;
+    private boolean returning;
+    private boolean skipAttackThisTick;
+    private int lastAttackTick = Integer.MIN_VALUE;
+    private int attackIndex;
 
     public KillAura() {
-        super(ModuleCategory.COMBAT, "KillAura", "Automatically attacks entities");
-        this.registerSetting(new ModeSetting("Mode", "Mode", 0, "Single", "Switch", "Multi", "Multi2"));
-        ModeSetting autoblockMode = new ModeSetting("Autoblock Mode", "Autoblock Mode", 0,
-                "None", "NCP", "Basic1", "Basic2", "Basic3", "Vanilla");
-        this.registerSetting(autoblockMode);
-        this.registerSetting(new ModeSetting("Sort Mode", "Sort Mode", 0, "Range", "Health", "Angle", "Armor", "Prev Range"));
-        this.registerSetting(this.rotationMode = new ModeSetting("Rotation Mode",
-                "The way you will look at entities",
-                0,
-                "NCP",
-                "AAC", "Smooth",
-                "LockView", "Test",
-                "Test2", "Human",
-                "JelloAI", "None")
-        );
-        this.registerSetting(new NumberSetting<>("Range", "Range value", 4.0F, 3.0F, 8.0F, 0.01F));
-        this.registerSetting(
-                new NumberSetting<>("Min CPS", "Min CPS value", 8.0F, 1.0F, 20.0F, 1.0F).addObserver(var1 -> autoBlockController.initializeClickDelayCalculator())
-        );
-        this.registerSetting(
-                new NumberSetting<>("Max CPS", "Max CPS value", 8.0F, 1.0F, 20.0F, 1.0F).addObserver(var1 -> autoBlockController.initializeClickDelayCalculator())
-        );
-        this.registerSetting(new NumberSetting<>("Fail Rate", "Chance to miss attacks (%)", 0.0F, 0.0F, 100.0F, 1.0F));
-        this.registerSetting(new BooleanSetting("Interact autoblock", "Send interact packet when blocking", true));
-        this.registerSetting(new BooleanSetting("Players", "Hit players", true));
-        this.registerSetting(new BooleanSetting("Animals", "Hit animals", false));
-        this.registerSetting(new BooleanSetting("Monsters", "Hit monsters", false));
-        this.registerSetting(new BooleanSetting("Invisible", "Hit invisible entites", true));
-        this.registerSetting(new BooleanSetting("Raytrace", "Helps the aura become more legit", true));
-        this.registerSetting(new BooleanSetting("Only attack when aimed",
-                "Wait for the rotation to reach the target before swinging",
-                true));
-        this.registerSetting(new NumberSetting<>("Aim tolerance",
-                "How far (deg) the rotation may still travel when the attack goes out",
-                12.0F, 1.0F, 45.0F, 0.5F));
-        this.registerSetting(new BooleanSetting("Cooldown", "Use attack cooldown (1.9+)", false));
-        this.registerSetting(new BooleanSetting("No swing", "Hit without swinging", false));
-        this.registerSetting(new BooleanSetting("Disable on death", "Disable on death", true));
-        this.registerSetting(new BooleanSetting("Through walls", "Target entities through walls", true));
-        this.registerSetting(new BooleanSetting("Silent", "Silent rotations", true));
-        this.registerSetting(new BooleanSetting("ESP", "ESP on targets", true));
-        this.registerSetting(new ColorSetting("ESP Color", "The render color", ClientColors.LIGHT_GREYISH_BLUE.getColor()));
+        super(ModuleCategory.COMBAT, "KillAura", "Target tracking, aiming and automatic attacks");
+        registerSetting(new ModeSetting("Mode", "Single lock, timed switch, or cycle after each hit", 0, "Single", "Switch", "Multiple", "Multi", "Multi2"));
+        registerSetting(new ModeSetting("Autoblock Mode", "Rise 6.9.5 blocking strategies with legacy aliases", 0,
+                "None", "Fake", "Vanilla", "NCP", "Legit", "Grim", "Intave", "Old Intave", "Imperfect",
+                "ReBlock", "WD 1.12", "New NCP", "Universal", "Watchdog", "Dual Sword", "WD 1.8",
+                "Interact", "Packet", "Prediction"));
+        registerSetting(new ModeSetting("Sort Mode", "Target priority", 0, "Range", "Health", "Angle", "Armor", "HurtTime", "Prev Range"));
+        registerSetting(rotationMode = new ModeSetting("Rotation Mode", "Rise-style rotation choices with legacy aliases", 0,
+                "Linear", "Interpolation", "LockView", "None", "NCP", "AAC", "Smooth", "Test", "Test2", "Human", "JelloAI",
+                "Legit/Normal", "Snap", "AntiCheat", "Advanced", "Grim"));
+        registerSetting(clickMode = new ModeSetting("Click Delay Mode", "Normal timing, hit-select, or 1.9 cooldown timing", "Normal",
+                "Normal", "Hit Select", "1.9+", "1.9+ Anim"));
+        registerSetting(new NumberSetting<>("Range", "Attack reach measured to the target box", 4F, 1F, 8F, 0.05F));
+        registerSetting(new NumberSetting<>("Scan Range", "Additional distance for acquiring and aiming", 1F, 0F, 6F, 0.1F));
+        registerSetting(new NumberSetting<>("Wall Range", "Maximum hit distance through a block", 0F, 0F, 8F, 0.05F));
+        registerSetting(new NumberSetting<>("FOV", "Full targeting angle in degrees (360 covers all directions)", 360F, 1F, 360F, 1F));
+        registerSetting(new NumberSetting<>("Hurt Time", "Maximum target hurt timer", 10F, 0F, 10F, 1F));
+        registerSetting(new NumberSetting<>("Switch Ticks", "Ticks to keep a target in Switch mode", 6F, 1F, 40F, 1F));
+        registerSetting(new NumberSetting<>("Turn Speed", "Maximum rotation in degrees per tick", 90F, 1F, 180F, 1F));
+        registerSetting(new NumberSetting<>("Min CPS", "Minimum attacks per second", 8F, 1F, 20F, 1F).addObserver(value -> resetAttackTiming()));
+        registerSetting(new NumberSetting<>("Max CPS", "Maximum attacks per second", 8F, 1F, 20F, 1F).addObserver(value -> resetAttackTiming()));
+        registerSetting(new NumberSetting<>("Fail Rate", "Chance to skip an attack", 0F, 0F, 100F, 1F));
+        registerSetting(new NumberSetting<>("Reblock Ticks", "Delay after an attack before blocking", 0F, 0F, 3F, 1F));
+        registerSetting(new NumberSetting<>("Pause On Unblock", "Pause after releasing a block", 0F, 0F, 3F, 1F));
+        registerSetting(new BooleanSetting("Interact autoblock", "Interact with the facing entity before using the block item", true));
+        registerSetting(new BooleanSetting("Players", "Target players", true));
+        registerSetting(new BooleanSetting("Animals", "Target animals and villagers", false));
+        registerSetting(new BooleanSetting("Monsters", "Target hostile mobs", false));
+        registerSetting(new BooleanSetting("Invisible", "Target invisible entities", true));
+        registerSetting(new BooleanSetting("Raytrace", "Respect intervening entities when attacking", true));
+        registerSetting(new BooleanSetting("Only attack when aimed", "Require the current rotation to reach the target", true));
+        registerSetting(new NumberSetting<>("Aim tolerance", "Allowed remaining turn when raytrace is disabled", 12F, 1F, 45F, 0.5F));
+        registerSetting(new BooleanSetting("Cooldown", "Wait for the vanilla attack cooldown", false));
+        registerSetting(new BooleanSetting("Keep Sprint", "Preserve sprint through supported attacks", true));
+        registerSetting(new BooleanSetting("No swing", "Omit the swing animation and packet", false));
+        registerSetting(new BooleanSetting("Disable on death", "Disable after death or world replacement", true));
+        registerSetting(new BooleanSetting("Through walls", "Allow attacks within Wall Range", false));
+        registerSetting(new BooleanSetting("Silent", "Apply rotations to the server view", true));
+        registerSetting(new BooleanSetting("Ignore Open Inventory", "Continue combat while a screen is open", false));
+        registerSetting(new BooleanSetting("ESP", "Render the current target", true));
+        registerSetting(new ColorSetting("ESP Color", "Target highlight color", ClientColors.LIGHT_GREYISH_BLUE.getColor()));
     }
-
-    public static Rotation getCurrentRotation(KillAura var0) {
-        return var0.currentRotation;
-    }
-
-    public static List<TimedEntity> getTargets(KillAura var0) {
-        return var0.targets;
-    }
-
-    public static int getAttackDelay(KillAura var0) {
-        return var0.attackDelay;
-    }
-
-    public static void setAttackDelya(KillAura var0, int var1) {
-        var0.attackDelay = var1;
-    }
-
 
     @Override
-    public void initialize() {
-        this.targets = new ArrayList<TimedEntity>();
-        autoBlockController = new AutoBlockController(this);
-        humanRotationController = new HumanRotationController();
-        super.initialize();
+    public JsonObject initialize(JsonObject config) {
+        JsonObject migrated = config.deepCopy();
+        JsonArray options = migrated.getAsJsonArray("options");
+        if (options != null) {
+            for (int i = 0; i < options.size(); i++) {
+                JsonObject option = options.get(i).getAsJsonObject();
+                if (!option.has("name") || !option.has("value")) continue;
+                String name = option.get("name").getAsString();
+                String value = option.get("value").getAsString();
+                String replacement = switch (name) {
+                    case "Autoblock Mode" -> switch (value) {
+                        case "Imperfect Vanilla" -> "Imperfect";
+                        case "Vanilla ReBlock" -> "ReBlock";
+                        case "Watchdog 1.12" -> "WD 1.12";
+                        case "Watchdog 1.8" -> "WD 1.8";
+                        case "Basic1" -> "Packet";
+                        case "Basic2" -> "WD 1.12";
+                        case "Basic3" -> "Vanilla";
+                        default -> value;
+                    };
+                    case "Rotation Mode" -> "Autistic AntiCheat".equals(value) ? "AntiCheat" : value;
+                    case "Click Delay Mode" -> "1.9+ With 1.8 Animations".equals(value) ? "1.9+ Anim" : value;
+                    default -> value;
+                };
+                option.addProperty("value", replacement);
+            }
+        }
+        return super.initialize(migrated);
     }
+
+    private void ensureControllers() {
+        if (ownedAutoBlockController == null) ownedAutoBlockController = new AutoBlockController(this);
+        autoBlockController = ownedAutoBlockController;
+        if (predictionAutoBlock == null) predictionAutoBlock = new PredictionAutoBlock(this, ownedAutoBlockController);
+    }
+
+    @Override
+    public void initialize() { ensureControllers(); }
 
     @Override
     public void onEnable() {
-        this.targets = new ArrayList<TimedEntity>();
-        targetEntity = null;
-        targetData = null;
-        this.attackTimer = (int) autoBlockController.getCpsTiming(0);
-        this.animationTimer = 0;
-        this.attackDelay = 0;
+        ensureControllers();
+        clearTargets();
+        autoBlockController.reset();
+        currentRotation = mc.player == null ? null : new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
+        previousRotation = currentRotation;
+        lastAttackTick = Integer.MIN_VALUE;
         attackCooldown = 0;
-        this.lastRotation = new Rotation(mc.player.lastReportedYaw, mc.player.lastReportedPitch);
-        this.currentRotation = new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
-        rotation = new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
-        this.targetPitch = -1.0F;
-        humanRotationController.setCurrentRotation(this.currentRotation);
-        humanRotationController.reset();
-        autoBlockController.resetPacketOrderState();
-        autoBlockController
-                .setBlockingState(mc.player.getHeldItem(Hand.MAIN_HAND).getItem() instanceof SwordItem && mc.gameSettings.keyBindUseItem.isKeyDown());
-        this.isBlocking = false;
-        this.currentSlot = -1;
-        this.entityAnimation.clear();
-
-
-        if (rotationMode.currentValue.equals("JelloAI")) {
-            JelloAI.init();
-        }
-
-        super.onEnable();
+        resetAttackTiming();
     }
 
     @Override
     public void onDisable() {
+        if (predictionAutoBlock != null) predictionAutoBlock.reset();
+        if (autoBlockController != null) { autoBlockController.stopAutoBlock(); autoBlockController.reset(); }
+        clearTargets();
+        currentRotation = null;
+        if (mc.player != null) publishRotation(new Rotation(mc.player.rotationYaw, mc.player.rotationPitch));
+    }
+
+    private void clearTargets() {
         targetEntity = null;
         targetData = null;
-        this.targets = null;
+        targets.clear();
+        entityAnimation.clear();
+        targetTracker.reset();
+        clicker.reset();
+        desiredRotation = null;
         isActive = false;
-
-
-        if (autoBlockController != null) {
-            autoBlockController.releaseFullBlock();
-            autoBlockController.resetPacketOrderState();
-        }
-
-
-        if (rotationMode.currentValue.equals("JelloAI")) {
-            JelloAI.updateRotations();
-        }
-
-
-        if (humanRotationController != null) {
-            humanRotationController.reset();
-        }
-        isReturning = false;
-
-        super.onDisable();
+        returning = false;
     }
 
     @EventTarget
-    public void onWorldLoadd(EventLoadWorld var1) {
-        if (this.isEnabled() && this.getBooleanValueFromSettingName("Disable on death")) {
-            Client.getInstance().notificationManager.send(new Notification("Aura", "Aura disabled due to respawn"));
-            this.toggle();
-        }
+    public void onWorldLoad(EventLoadWorld event) {
+        clearTargets();
+        currentRotation = null;
+        if (predictionAutoBlock != null) predictionAutoBlock.reset();
+        if (autoBlockController != null) autoBlockController.reset();
+        if (isEnabled() && getBooleanValueFromSettingName("Disable on death")) setState(false);
     }
 
-    @EventTarget
-    public void onTick2(EventUpdate var1) {
-        if (this.isEnabled()) {
-            if (this.targetPitch != -1.0F) {
-                this.targetPitch++;
-            }
-
-            if (this.getBooleanValueFromSettingName("Disable on death")) {
-                if (!mc.player.isAlive()) {
-                    this.toggle();
-                    Client.getInstance().notificationManager
-                            .send(new Notification("Aura", "Aura disabled due to death"));
-                }
-            }
-        }
+    private boolean paused() {
+        BlockFly scaffold = (BlockFly) Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
+        return mc.player == null || mc.world == null || mc.getConnection() == null
+                || !mc.player.isAlive() || mc.player.isSpectator()
+                || scaffold != null && scaffold.isEnabled()
+                || mc.currentScreen != null && !getBooleanValueFromSettingName("Ignore Open Inventory");
     }
 
-    @EventTarget
-    public void onStopUseItem(EventStopUseItem var1) {
-        if (Client.getInstance().moduleManager.getModuleByClass(BlockFly.class).enabled)
-            return;
-
-        if (this.isEnabled()) {
-            if (!this.getStringSettingValueByName("Autoblock Mode").equals("None") && !this.getStringSettingValueByName("Autoblock Mode").equals("Vanilla")
-                    && (mc.player.getHeldItemMainhand().getItem() instanceof SwordItem || this.blockDelay != mc.player.inventory.currentItem)
-                    && targetEntity != null) {
-                var1.cancelled = true;
-            } else if (mc.player.getHeldItemMainhand().getItem() instanceof SwordItem) {
-                this.animationProgress = 2;
-            }
-        }
+    private double range() { return CombatTargeting.number(this, "Range", 4); }
+    private double wallsRange() {
+        return getBooleanValueFromSettingName("Through walls")
+                ? Math.min(range(), CombatTargeting.number(this, "Wall Range", 0)) : 0;
     }
 
     @EventTarget
     @HighestPriority
-    public void onTick(EventUpdate var1) {
-        if (Client.getInstance().moduleManager.getModuleByClass(BlockFly.class).enabled)
+    public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) return;
+        ensureControllers();
+        isActive = false;
+        skipAttackThisTick = attackCooldown > 0;
+        if (attackCooldown > 0) attackCooldown--;
+        if (paused()) {
+            if (predictionAutoBlock != null) predictionAutoBlock.tick(null);
+            autoBlockController.stopAutoBlock();
+            clearTargets();
+            currentRotation = null;
+            if (mc.player != null && !mc.player.isAlive() && getBooleanValueFromSettingName("Disable on death")) setState(false);
             return;
-
-        if (mc.player != null) {
-            if (this.animationProgress > 0) {
-                this.animationProgress--;
-            }
-
-            if (targetEntity != null && autoBlockController.isBlocking() && MovementUtil.isMoving() && this.getStringSettingValueByName("Autoblock Mode").equals("NCP")) {
-                autoBlockController.stopAutoBlock();
-            }
-
-            if (autoBlockController.isBlocking()
-                    && (!(mc.player.getHeldItemMainhand().getItem() instanceof SwordItem)
-                    || targetEntity == null && !autoBlockController.isFullBlockMode())) {
-                if (autoBlockController.isFullBlockMode()) {
-                    autoBlockController.releaseFullBlock();
-                } else {
-                    autoBlockController.setBlockingState(false);
-                }
-            }
-
-            if (this.currentSlot >= 0) {
-                if (this.currentSlot == 0 && !autoBlockController.isFullBlockMode()) {
-                    autoBlockController.stopAutoBlock();
-                    autoBlockController.setBlockingState(true);
-                }
-
-                this.currentSlot--;
-            }
-
-            this.updateTargetSelection();
-
-            if (this.targets != null && !this.targets.isEmpty()) {
-                this.attackTimer++;
-
-
-
-
-
-
-
-
-                this.updateRotation();
-
-                if (rotationMode.currentValue.equals("JelloAI") && targetEntity != null) {
-                    JelloAI.faceEntity(targetEntity);
-
-                    float[] rawRot = { JelloAI.getCurrentYaw(), JelloAI.getCurrentPitch() };
-                    float[] oldRots = { mc.player.lastReportedYaw, mc.player.lastReportedPitch };
-                    float[] gcdFixed = RotationUtils.gcdFix(rawRot, oldRots);
-
-                    this.currentRotation.yaw = gcdFixed[0];
-                    this.currentRotation.pitch = gcdFixed[1];
-
-                    RotationCore.currentYaw = this.currentRotation.yaw;
-                    RotationCore.currentPitch = this.currentRotation.pitch;
-                } else if (eventUpdateYaw - mc.player.rotationYaw != 0.0F && (rotationMode.currentValue.equals("Test1") || rotationMode.currentValue.equals("Test")) && mc.player.ticksExisted % 50 == 0) {
-                    this.currentRotation.yaw = eventUpdateYaw;
-                    this.currentRotation.pitch = eventUpdatePitch;
-                }
-
-
-                if (!rotationMode.currentValue.equals("JelloAI")) {
-                    float[] limitedRotation = new float[]{currentRotation.yaw, currentRotation.pitch};
-                    float[] oldRots = {mc.player.lastReportedYaw, mc.player.lastReportedPitch};
-
-
-                    float[] gcdFixed = RotationUtils.gcdFix(limitedRotation, oldRots);
-                    currentRotation.yaw = gcdFixed[0];
-                    currentRotation.pitch = gcdFixed[1];
-
-                    RotationCore.currentYaw = currentRotation.yaw;
-                    RotationCore.currentPitch = currentRotation.pitch;
-                }
-
-                if (rotationMode.currentValue.equals("JelloAI")) {
-                    JelloAI.updateRotations();
-                }
-
-                mc.gameRenderer.getMouseOver(1.0F);
-
-                attack();
-
-                if (attackCooldown > 0) {
-                    attackCooldown--;
-                }
-            } else {
-                if (isReturning) {
-                    float targetYawDiff = RotationUtils.wrapAngleDifference(this.currentRotation.yaw, mc.player.rotationYaw);
-                    float targetPitchDiff = mc.player.rotationPitch - this.currentRotation.pitch;
-
-                    if (Math.abs(targetYawDiff) < 0.15F && Math.abs(targetPitchDiff) < 0.15F) {
-                        this.currentRotation.yaw = mc.player.rotationYaw;
-                        this.currentRotation.pitch = mc.player.rotationPitch;
-                        rotation.yaw = this.currentRotation.yaw;
-                        rotation.pitch = this.currentRotation.pitch;
-                        RotationCore.currentYaw = this.currentRotation.yaw;
-                        RotationCore.currentPitch = this.currentRotation.pitch;
-                        isReturning = false;
-                    }
-
-                }
-            }
-
-
-            autoBlockController.tickPacketOrder(targetEntity != null);
         }
+        if (currentRotation == null) currentRotation = new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
+        updateTarget();
+        autoBlockController.tick(targetEntity != null);
+        predictionAutoBlock.tick(targetEntity instanceof LivingEntity living ? living : null);
+        previousRotation = new Rotation(currentRotation.yaw, currentRotation.pitch);
+        updateRotation();
+        // Mounted players do not dispatch EventMotion in the 1.16 base.
+        if (mc.player.isPassenger()) runCombatTick();
     }
 
-
-    @EventTarget
-    @HighestPriority
-    public void method16821(EventMotion event) {
-        if (Client.getInstance().moduleManager.getModuleByClass(BlockFly.class).enabled)
+    private void updateTarget() {
+        double attackRange = range();
+        double scanRange = attackRange + CombatTargeting.number(this, "Scan Range", 1);
+        List<LivingEntity> sorted = CombatTargeting.collect(this, scanRange, getStringSettingValueByName("Sort Mode"), targetEntity);
+        sorted.sort(java.util.Comparator.comparingInt(entity -> CombatTargeting.distanceSquared(entity) <= attackRange * attackRange ? 0 : 1));
+        Entity previous = targetEntity;
+        if (previous != null && CombatTargeting.distanceSquared(previous) > attackRange * attackRange
+                && sorted.stream().anyMatch(entity -> CombatTargeting.distanceSquared(entity) <= attackRange * attackRange)) {
+            targetTracker.reset();
+        }
+        List<Entity> candidates = new ArrayList<>(sorted);
+        String mode = getStringSettingValueByName("Mode");
+        int switchTicks = (int) CombatTargeting.number(this, "Switch Ticks", 6);
+        Entity selected = targetTracker.select(candidates, mode, switchTicks);
+        CombatTargeting.Aim aim = null;
+        // A valid lock costs one successful ray in the usual case. Other candidates are lazy fallbacks.
+        while (selected != null) {
+            aim = CombatTargeting.findAim(selected, scanRange, wallsRange(), currentRotation);
+            if (aim != null) break;
+            candidates.remove(selected);
+            targetTracker.reset();
+            selected = targetTracker.select(candidates, mode, switchTicks);
+        }
+        targetEntity = selected;
+        targets.clear();
+        if (targetEntity == null) {
+            targetData = null;
+            desiredRotation = null;
+            returning = previous != null || returning;
+            clicker.reset();
             return;
-
-        boolean hasTargets = this.targets != null && !this.targets.isEmpty();
-
-
-
-        if (this.isEnabled() && event.isPre() && autoBlockController.isFullBlockMode()
-                && mc.player != null
-                && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem) {
-            autoBlockController.tickFullAutoBlock();
         }
-
-        if (this.isEnabled() && (hasTargets || isReturning)) {
-            if (this.getBooleanValueFromSettingName("Silent")) {
-                if (rotationMode.currentValue.equals("JelloAI") && hasTargets) {
-                    try {
-                        event.setYaw(JelloAI.getCurrentYaw());
-                        event.setPitch(JelloAI.getCurrentPitch());
-                    } catch (Exception e) {
-                        Client.logger.error("Error setting rotation values", e);
-                    }
-                } else {
-                    try {
-                        event.setYaw(this.currentRotation.yaw);
-                        event.setPitch(this.currentRotation.pitch);
-                    } catch (Exception e) {
-                        Client.logger.error("Error setting rotation values", e);
-                    }
-                }
-            }
-
-            if (!event.isPre()) {
-                if (hasTargets) {
-                    this.blockDelay = mc.player.inventory.currentItem;
-                }
-            } else {
-                if (targetEntity != null && autoBlockController.canAutoBlock() && this.currentRotation != null) {
-                    autoBlockController.performAutoBlock(targetEntity, this.currentRotation.yaw, this.currentRotation.pitch);
-                }
-                eventUpdateYaw = event.getYaw();
-                eventUpdatePitch = event.getPitch();
-
-                if (hasTargets || isReturning) {
-                    event.setYaw(RotationCore.currentYaw);
-                    event.setPitch(RotationCore.currentPitch);
-                }
-            }
-        }
-    }
-
-    @EventTarget
-    public void method16822(EventRender2DOffset var1) {
-        if (Client.getInstance().moduleManager.getModuleByClass(BlockFly.class).enabled)
-            return;
-
-        if (targetData != null && !this.getBooleanValueFromSettingName("Silent") && !this.rotationMode.currentValue.equals("None")) {
-            float var4 = MathHelper.wrapAngleTo180_float(this.lastRotation.yaw + (this.currentRotation.yaw - this.lastRotation.yaw) * mc.getRenderPartialTicks());
-            float var5 = MathHelper.wrapAngleTo180_float(this.lastRotation.pitch + (this.currentRotation.pitch - this.lastRotation.pitch) * mc.getRenderPartialTicks());
-            mc.player.rotationYaw = var4;
-            mc.player.rotationPitch = var5;
-        }
-    }
-
-    @EventTarget
-    @HighestPriority
-    public void meth2od10(EventUseItem event) {
-        if (targetEntity != null) {
-            if (mc.objectMouseOver != null) {
-                if (mc.objectMouseOver.getType() == RayTraceResult.Type.ENTITY) {
-                    if (mc.player.getHeldItemMainhand() != null &&
-                            mc.player.getHeldItemMainhand().getItem() instanceof SwordItem) {
-
-                        if (getStringSettingValueByName("Autoblock Mode").equals("Vanilla")) {
-                            event.useItem = true;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    @EventTarget
-    public void method16823(EventRender3D var1) {
-        if (Client.getInstance().moduleManager.getModuleByClass(BlockFly.class).enabled)
-            return;
-
-        if (this.targets != null) {
-            Iterator<Entry<Entity, Animation>> var4 = this.entityAnimation.entrySet().iterator();
-
-            while (var4.hasNext()) {
-                Entry<Entity, Animation> var5 = var4.next();
-
-                var5.getValue().changeDirection(Animation.Direction.BACKWARDS);
-                if (var5.getValue().calcPercent() == 0.0F) {
-                    var4.remove();
-                }
-            }
-
-            for (TimedEntity var10 : this.targets) {
-                if (var10 != null) {
-                    if (!this.entityAnimation.containsKey(var10.getEntity())) {
-                        this.entityAnimation.put(var10.getEntity(), new Animation(250, 250));
-                    } else {
-                        this.entityAnimation.get(var10.getEntity()).changeDirection(Animation.Direction.FORWARDS);
-                    }
-                }
-            }
-
-            for (Entry<Entity, Animation> var11 : this.entityAnimation.entrySet()) {
-                AuraESP auraESP = new AuraESP(this);
-                auraESP.renderEsp(var11.getKey());
-            }
-        }
-    }
-
-    public boolean isAutoblockActive() {
-        return targetEntity != null
-                && mc.player.getHeldItemMainhand() != null
-                && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem
-                && !this.getStringSettingValueByName("Autoblock Mode").equals("None") && !this.getStringSettingValueByName("Autoblock Mode").equals("Vanilla");
-    }
-
-    @Override
-    public boolean isEnabled2() {
-        return this.isEnabled() && this.isAutoblockActive();
-    }
-
-
-    private Entity getClosestTargetInBlockRange(List<TimedEntity> var1) {
-        return !var1.isEmpty() && var1.get(0).getEntity().getDistance(mc.player) <= this.getNumberValueBySettingName("Range")
-                ? var1.get(0).getEntity()
-                : null;
-    }
-
-    private void updateTargetSelection() {
-        float rangeF = this.getNumberValueBySettingName("Range");
-        String mode = this.getStringSettingValueByName("Mode");
-        List<TimedEntity> targetList = autoBlockController.sortTargets(
-                autoBlockController.getPotentialTargets(rangeF));
-        if (this.currentRotation == null) {
-            this.onEnable();
-        }
-
-        if (targetList != null && !targetList.isEmpty() && !mc.gameSettings.keyBindAttack.isPressed()) {
-            targetEntity = this.getClosestTargetInBlockRange(targetList);
-
-            if (targetList.isEmpty()) {
-                targetData = null;
-                this.targets.clear();
-                this.attackTimer = (int) autoBlockController.getCpsTiming(0);
-                this.animationTimer = 0;
-                isActive = false;
-                if (this.getBooleanValueFromSettingName("Silent")) {
-                    isReturning = true;
-                } else {
-                    this.currentRotation.yaw = mc.player.rotationYaw;
-                    this.currentRotation.pitch = mc.player.rotationPitch;
-                    rotation.yaw = this.currentRotation.yaw;
-                    rotation.pitch = this.currentRotation.pitch;
-                }
-                this.targetPitch = -1.0F;
-                this.yawDifference = Math.random();
-                this.currentSlot = -1;
-            } else {
-                isReturning = false;
-                if (this.targetPitch == -1.0F) {
-                    float var7 = RotationUtils.getRotationsToPosition(RotationUtils.getEntityPosition(targetList.get(0).getEntity())).yaw;
-                    float var8 = Math.abs(RotationUtils.getAngleDifference(var7, rotation.yaw));
-                    this.targetYaw = var8 * 1.95F / 50.0F;
-                    this.targetPitch++;
-                    this.yawDifference = Math.random();
-                }
-
-                this.targets = targetList;
-                float var12 = RotationUtils.getRotationsToPosition(RotationUtils.getEntityPosition(this.targets.get(0).getEntity())).yaw;
-                if (!this.targets.isEmpty() & !mode.equals("Switch")) {
-                    if (targetData != null && targetData.getEntity() != this.targets.get(0).getEntity()) {
-                        float var13 = Math.abs(RotationUtils.getAngleDifference(var12, rotation.yaw));
-                        this.targetYaw = var13 * 1.95F / 50.0F;
-                        this.yawDifference = Math.random();
-                    }
-
-                    targetData = this.targets.get(0);
-                }
-
-                if (!mode.equals("Switch")) {
-                    if (!mode.equals("Multi2")) {
-                        if (mode.equals("Single")
-                                && !this.targets.isEmpty()
-                                && (targetData == null || targetData.getEntity() != this.targets.get(0).getEntity())) {
-                            targetData = this.targets.get(0);
-                        }
-                    } else {
-                        if (this.attackDelay >= this.targets.size()) {
-                            this.attackDelay = 0;
-                        }
-
-                        targetData = this.targets.get(this.attackDelay);
-                    }
-                } else if ((
-                        targetData == null
-                                || targetData.getTimer() == null
-                                || targetData.isExpired()
-                                || !this.targets.contains(targetData)
-                                || mc.player.getDistance(targetData.getEntity()) > rangeF
-                )
-                        && !this.targets.isEmpty()) {
-                    if (this.attackDelay + 1 < this.targets.size()) {
-                        if (targetData != null && !Client.getInstance().friendManager.isFriend(this.targets.get(this.attackDelay).getEntity())) {
-                            this.attackDelay++;
-                        }
-                    } else {
-                        this.attackDelay = 0;
-                    }
-
-                    Vector3d var14 = RotationUtils.getEntityPosition(this.targets.get(this.attackDelay).getEntity());
-                    float var9 = Math.abs(RotationUtils.getAngleDifference(RotationUtils.getRotationsToPosition(var14).yaw, rotation.yaw));
-                    this.targetYaw = var9 * 1.95F / 50.0F;
-                    this.yawDifference = Math.random();
-                    targetData = new TimedEntity(
-                            this.targets.get(this.attackDelay).getEntity(), new ExpirationTimer(!this.rotationMode.currentValue.equals("NCP") ? 500L : 270L)
-                    );
-                }
-
-                if (this.attackDelay >= this.targets.size()) {
-                    this.attackDelay = 0;
-                }
-
-                if (!mode.equals("Multi")) {
-                    this.targets.clear();
-                    this.targets.add(targetData);
+        targetData = new TimedEntity(targetEntity);
+        if ("Multiple".equals(mode)) {
+            for (LivingEntity candidate : sorted) {
+                if (CombatTargeting.distanceSquared(candidate) <= attackRange * attackRange) {
+                    targets.add(new TimedEntity(candidate));
                 }
             }
         } else {
-            targetData = null;
-            targetEntity = null;
-            if (this.targets != null) {
-                this.targets.clear();
-            }
-
-            this.attackTimer = (int) autoBlockController.getCpsTiming(0);
-            this.animationTimer = 0;
-            isActive = false;
-            if (this.getBooleanValueFromSettingName("Silent")) {
-                isReturning = true;
-            } else {
-                this.currentRotation.yaw = mc.player.rotationYaw;
-                this.currentRotation.pitch = mc.player.rotationPitch;
-                rotation.yaw = this.currentRotation.yaw;
-                rotation.pitch = this.currentRotation.pitch;
-            }
-            this.targetPitch = -1.0F;
-            this.yawDifference = Math.random();
-            this.currentSlot = -1;
+            targets.add(targetData);
         }
+        desiredRotation = aim.rotation();
+        returning = false;
     }
 
     private void updateRotation() {
-        Entity entity = targetData.getEntity();
-
-
-        if (humanRotationController != null && entity != null) {
-            humanRotationController.setCurrentRotation(this.currentRotation);
-            this.currentRotation = humanRotationController.updateRotation(
-                entity,
-                rotationMode.currentValue,
-                this.getBooleanValueFromSettingName("Through walls")
-            );
-        }
-    }
-
-
-
-
-
-
-    private boolean isRotationOnTarget() {
-        if (!this.getBooleanValueFromSettingName("Only attack when aimed")) {
-            return true;
-        }
-
-        if (this.humanRotationController == null || this.rotationMode.currentValue.equals("JelloAI")) {
-            return true;
-        }
-
-        float tolerance = this.getNumberValueBySettingName("Aim tolerance");
-
-        return this.humanRotationController.isAimSettled(tolerance, tolerance);
-    }
-
-    private void attack() {
-        boolean useCooldown = this.getBooleanValueFromSettingName("Cooldown");
-        boolean ready = useCooldown ? mc.player.getCooledAttackStrength(0.0F) >= 1.0F : this.attackTimer >= autoBlockController.getCpsTiming(0);
-
-        if (ready) {
-            if (targetData != null && targetData.getEntity() != null) {
-                Entity entity = targetData.getEntity();
-                if (entity.getDistance(mc.player) <= this.getNumberValueBySettingName("Range")) {
-                    boolean canAttack = true;
-                    if (this.getBooleanValueFromSettingName("Raytrace")) {
-                        canAttack = EntityUtil.method17714(entity, this.currentRotation.yaw,
-                                this.currentRotation.pitch, candidate -> true,
-                                this.getNumberValueBySettingName("Range")) != null;
-                    }
-
-                    if (canAttack && !this.isRotationOnTarget()) {
-
-                        return;
-                    }
-
-                    if (canAttack) {
-
-                        float failRate = this.getNumberValueBySettingName("Fail Rate");
-                        boolean shouldFail = failRate > 0 && ThreadLocalRandom.current().nextFloat() * 100 < failRate;
-
-                        if (!shouldFail) {
-
-
-
-
-
-
-
-                            if (!autoBlockController.prepareForAttack()) {
-                                return;
-                            }
-                            if (!this.getBooleanValueFromSettingName("No swing")) {
-                                AttackOrder.sendFixedAttack(mc.player, entity, Hand.MAIN_HAND);
-                            }
-
-
-
-
-                            if (autoBlockController.isFullBlockMode()) {
-                                autoBlockController.tickFullAutoBlock();
-                            }
-
-                            if (rotationMode.currentValue.equals("JelloAI")) {
-                                boolean wasMoving = MovementUtil.isMoving();
-                                lastAttackEntity = entity;
-                                lastAttackTime = System.currentTimeMillis();
-                                lastAttackWasMoving = wasMoving;
-                            }
-
-
-                            this.attackTimer = 0;
-                            autoBlockController.updateCpsTimings();
-                            isActive = true;
-
-                            if (this.getStringSettingValueByName("Mode").equals("Multi2")) {
-                                this.attackDelay++;
-                            }
-                        } else {
-
-                            this.attackTimer = 0;
-                            autoBlockController.updateCpsTimings();
-                            if (rotationMode.currentValue.equals("JelloAI")) {
-                                JelloAI.recordMiss(entity);
-                            }
-                        }
-                    } else if (rotationMode.currentValue.equals("JelloAI")) {
-
-                        JelloAI.recordMiss(entity);
-                    }
-                }
+        if (currentRotation == null || mc.player == null) return;
+        boolean noRotation = "None".equals(rotationMode.currentValue);
+        Rotation desired = desiredRotation;
+        if (noRotation || desired == null && !returning) {
+            currentRotation = new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
+        } else {
+            if (desired == null) desired = new Rotation(mc.player.rotationYaw, mc.player.rotationPitch);
+            String mode = rotationMode.currentValue;
+            boolean snap = "Snap".equals(mode);
+            float speed = snap ? 180F : (float) CombatTargeting.number(this, "Turn Speed", 90);
+            boolean interpolate = !"Linear".equals(mode) && !"NCP".equals(mode) && !"LockView".equals(mode) && !snap;
+            float yawStep = interpolate ? Math.min(speed, Math.max(1F, Math.abs(CombatMath.wrap(desired.yaw - currentRotation.yaw)) * 0.35F)) : speed;
+            float pitchStep = interpolate ? Math.min(speed, Math.max(1F, Math.abs(desired.pitch - currentRotation.pitch) * 0.35F)) : speed;
+            float yaw = CombatMath.approach(currentRotation.yaw, desired.yaw, yawStep);
+            float pitch = (float) CombatMath.clamp(currentRotation.pitch + CombatMath.clamp(desired.pitch - currentRotation.pitch, -pitchStep, pitchStep), -90, 90);
+            float[] fixed = RotationUtils.gcdFix(new float[]{yaw, pitch}, new float[]{currentRotation.yaw, currentRotation.pitch});
+            currentRotation = new Rotation(fixed[0], fixed[1]);
+            if (returning && Math.abs(CombatMath.wrap(currentRotation.yaw - desired.yaw)) < 1
+                    && Math.abs(currentRotation.pitch - desired.pitch) < 1) {
+                currentRotation = desired;
+                returning = false;
             }
         }
+        publishRotation(currentRotation);
+        if (!noRotation && "LockView".equals(rotationMode.currentValue)) {
+            mc.player.rotationYaw = currentRotation.yaw;
+            mc.player.rotationPitch = currentRotation.pitch;
+        }
+    }
+
+    private void publishRotation(Rotation rotation) {
+        RotationCore.currentYaw = rotation.yaw;
+        RotationCore.currentPitch = rotation.pitch;
     }
 
     @EventTarget
-    public void onReceivePacket(EventReceivePacket event) {
-
-        if (rotationMode.currentValue.equals("JelloAI") && lastAttackEntity != null &&
-                System.currentTimeMillis() - lastAttackTime < 500) {
-
-            if (event.packet instanceof SEntityStatusPacket packet) {
-
-                if (packet.getOpCode() == 2) {
-                    Entity hitEntity = packet.getEntity(mc.world);
-
-
-                    if (hitEntity != null && hitEntity.equals(lastAttackEntity)) {
-                        JelloAI.recordHit(hitEntity, lastAttackWasMoving);
-                        lastAttackEntity = null;
-                    }
-                }
+    public void onMotion(EventMotion event) {
+        if (!isEnabled() || paused() || currentRotation == null) return;
+        if (event.isPre()) {
+            if ((targetEntity != null || returning) && !"None".equals(rotationMode.currentValue)) {
+                event.setYaw(currentRotation.yaw);
+                event.setPitch(currentRotation.pitch);
             }
+        } else {
+            // Both protocols use this same tick path. CombatActions owns protocol-specific swing ordering.
+            runCombatTick();
         }
     }
+
+    private void runCombatTick() {
+        attackCurrentTarget();
+        if (targetEntity != null && currentRotation != null && autoBlockController.canAutoBlock()) {
+            autoBlockController.performAutoBlock(targetEntity, currentRotation.yaw, currentRotation.pitch);
+        }
+    }
+
+    private boolean usesCooldownClickTiming() {
+        return autoBlockController != null && !autoBlockController.isLegacyProtocol()
+                && clickMode.currentValue.startsWith("1.9+");
+    }
+
+    private boolean ready() {
+        if (skipAttackThisTick || attackCooldown > 0 || mc.player.ticksExisted == lastAttackTick
+                || !autoBlockController.canAttackThisTick()
+                || !clicker.isReady(System.nanoTime())) return false;
+
+        if (usesCooldownClickTiming()) return mc.player.getCooledAttackStrength(0F) >= 1F;
+        String clickTiming = clickMode.currentValue;
+        if ("Hit Select".equals(clickTiming) && targetEntity instanceof LivingEntity target) {
+            int ping = 0;
+            if (mc.getConnection() != null) {
+                var playerInfo = mc.getConnection().getPlayerInfo(mc.player.getUniqueID());
+                if (playerInfo != null) ping = Math.max(0, playerInfo.getResponseTime());
+            }
+            int hurtWindow = Math.max(0, ping / 50 - 1);
+            if (target.hurtTime > hurtWindow && lastAttackTick != Integer.MIN_VALUE
+                    && mc.player.ticksExisted - lastAttackTick < 10) return false;
+        }
+        return !getBooleanValueFromSettingName("Cooldown") || mc.player.getCooledAttackStrength(0F) >= 1F;
+    }
+
+    private long attackIntervalNanos() {
+        return usesCooldownClickTiming() ? 250_000_000L : autoBlockController.getAttackIntervalNanos();
+    }
+
+    private boolean canHit() {
+        if (currentRotation == null || !CombatTargeting.valid(this, targetEntity, range())) return false;
+        if (getBooleanValueFromSettingName("Raytrace")) {
+            return CombatTargeting.hit(targetEntity, currentRotation, range(), wallsRange(), true) != null;
+        }
+        if (getBooleanValueFromSettingName("Only attack when aimed") && desiredRotation != null) {
+            float tolerance = getNumberValueBySettingName("Aim tolerance");
+            if (Math.abs(CombatMath.wrap(desiredRotation.yaw - currentRotation.yaw)) > tolerance
+                    || Math.abs(desiredRotation.pitch - currentRotation.pitch) > tolerance) return false;
+        }
+        return CombatTargeting.findAim(targetEntity, range(), wallsRange(), currentRotation) != null;
+    }
+
+    /** The only aura attack entry point, including the old Runnable compatibility adapter. */
+    public void attackCurrentTarget() {
+        if (!isEnabled() || paused()) return;
+        ensureControllers();
+        if (!ready() || !canHit() || autoBlockController.shouldPreservePredictionBlock()) return;
+        if (!autoBlockController.prepareForAttack()) return;
+        boolean failed = ThreadLocalRandom.current().nextDouble(100) < getNumberValueBySettingName("Fail Rate");
+        boolean swing = !getBooleanValueFromSettingName("No swing");
+        boolean legacy = autoBlockController.isLegacyProtocol();
+        boolean swingBeforeAttack = swing && (legacy || "1.9+ Anim".equals(clickMode.currentValue));
+        if (!failed) {
+            List<TimedEntity> attackTargets = "Multiple".equals(getStringSettingValueByName("Mode"))
+                    ? List.copyOf(targets) : List.of(targetData);
+            boolean attackedAny = false;
+            for (TimedEntity timedTarget : attackTargets) {
+                Entity candidate = timedTarget.getEntity();
+                if (!CombatTargeting.valid(this, candidate, range())) continue;
+                if (candidate != targetEntity && getBooleanValueFromSettingName("Raytrace")
+                        && CombatTargeting.hit(candidate, currentRotation, range(), wallsRange(), true) == null) continue;
+                if (swingBeforeAttack) mc.player.swingArm(net.minecraft.util.Hand.MAIN_HAND);
+                float attackYaw = currentRotation.yaw;
+                float attackPitch = currentRotation.pitch;
+                if (CombatActions.attack(candidate, swing && !swingBeforeAttack,
+                        getBooleanValueFromSettingName("Keep Sprint"),
+                        () -> autoBlockController.afterAttack(candidate, attackYaw, attackPitch))) {
+                    isActive = true;
+                    attackedAny = true;
+                    attackIndex++;
+                }
+            }
+            if (attackedAny) {
+                targetTracker.attacked(getStringSettingValueByName("Mode"));
+                autoBlockController.onAttackCompleted();
+            }
+        }
+        lastAttackTick = mc.player.ticksExisted;
+        clicker.consume(System.nanoTime(), attackIntervalNanos());
+        autoBlockController.updateCpsTimings();
+        if (autoBlockController.canAutoBlock()) autoBlockController.performAutoBlock(targetEntity, currentRotation.yaw, currentRotation.pitch);
+    }
+
+    @EventTarget
+    public void onStopUsing(EventStopUseItem event) {
+        if (isEnabled() && autoBlockController != null && autoBlockController.shouldCancelStopUsingItem()) event.cancelled = true;
+    }
+
+    @EventTarget
+    @HighestPriority
+    public void onSendPacket(EventSendPacket event) {
+        if (autoBlockController != null) autoBlockController.onSendPacket(event);
+    }
+
+    @EventTarget
+    public void onReceive(EventReceivePacket event) {
+        if (predictionAutoBlock != null && event.packet instanceof SAnimateHandPacket packet
+                && (packet.getAnimationType() == 0 || packet.getAnimationType() == 3)) predictionAutoBlock.recordSwing(packet.getEntityID());
+    }
+
+    @EventTarget
+    public void method16822(com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset event) {
+        BlockFly scaffold = (BlockFly) Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
+        if (scaffold != null && scaffold.isEnabled()) return;
+        if (isEnabled() && mc.player != null && targetData != null && previousRotation != null && currentRotation != null
+                && !getBooleanValueFromSettingName("Silent") && !"None".equals(rotationMode.currentValue)) {
+            float partial = mc.getRenderPartialTicks();
+            mc.player.rotationYaw = previousRotation.yaw + CombatMath.wrap(currentRotation.yaw - previousRotation.yaw) * partial;
+            mc.player.rotationPitch = previousRotation.pitch + (currentRotation.pitch - previousRotation.pitch) * partial;
+        }
+    }
+
+    /** Public compatibility entry point retained for integrations using the newer descriptive name. */
+    public void onRender(EventRender3D event) {
+        this.method16823(event);
+    }
+
+    @EventTarget
+    public void method16823(EventRender3D event) {
+        BlockFly scaffold = (BlockFly) Client.getInstance().moduleManager.getModuleByClass(BlockFly.class);
+        if (scaffold != null && scaffold.isEnabled()) return;
+        if (!isEnabled() || mc.player == null || !getBooleanValueFromSettingName("ESP")) return;
+        java.util.Iterator<Map.Entry<Entity, Animation>> animations = this.entityAnimation.entrySet().iterator();
+        while (animations.hasNext()) {
+            Map.Entry<Entity, Animation> entry = animations.next();
+            entry.getValue().changeDirection(Animation.Direction.BACKWARDS);
+            if (entry.getValue().calcPercent() == 0.0F) animations.remove();
+        }
+        for (TimedEntity target : this.targets) {
+            if (target == null) continue;
+            Animation animation = this.entityAnimation.get(target.getEntity());
+            if (animation == null) this.entityAnimation.put(target.getEntity(), new Animation(250, 250));
+            else animation.changeDirection(Animation.Direction.FORWARDS);
+        }
+        for (Entity entity : this.entityAnimation.keySet()) new AuraESP(this).renderEsp(entity);
+    }
+
+    private void resetAttackTiming() {
+        clicker.reset();
+        if (autoBlockController != null) autoBlockController.initializeClickDelayCalculator();
+    }
+
+    public boolean isAutoblockActive() { return isEnabled() && autoBlockController != null && autoBlockController.isBlocking(); }
+    @Override public boolean isEnabled2() { return isAutoblockActive(); }
+    public static Rotation getCurrentRotation(KillAura aura) { return aura.currentRotation; }
+    public static List<TimedEntity> getTargets(KillAura aura) { return List.copyOf(aura.targets); }
+    public static int getAttackDelay(KillAura aura) { return aura.attackIndex; }
+    public static void setAttackDelya(KillAura aura, int value) { aura.attackIndex = value; }
 }

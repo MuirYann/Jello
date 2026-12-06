@@ -3,6 +3,7 @@ package com.mentalfrostbyte.jello.managers.util.account.microsoft;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.util.client.network.microsoft.ElaraMicrosoftAuth;
 import com.mentalfrostbyte.jello.util.client.network.microsoft.MicrosoftLoginUtil;
 import com.mentalfrostbyte.jello.util.system.network.ImageUtil;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
@@ -28,7 +29,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Pattern;
 
@@ -47,6 +50,15 @@ public class Account {
 
     private String token = "";
 
+    public enum Type {
+        OFFLINE,
+        MICROSOFT,
+        REFRESH,
+        ACCESS
+    }
+
+    private Type authType = Type.OFFLINE;
+
     public Account(String email, String password, ArrayList<Ban> bans, String knownName) {
         this.email = email;
         this.password = password;
@@ -60,11 +72,13 @@ public class Account {
         if (knownName != null) {
             this.knownName = knownName;
         }
+        this.authType = password == null || password.isEmpty() ? Type.OFFLINE : Type.MICROSOFT;
     }
 
     public Account(String username, String playerID, String token) {
         this(username, playerID, null, null);
         this.token = sanitizeToken(token);
+        this.authType = detectTokenType(this.token);
     }
 
     public Account(String email, String password, ArrayList<Ban> bans) {
@@ -125,6 +139,16 @@ public class Account {
                 throw new IOException(var6);
             }
         }
+
+        if (json.has("authType")) {
+            try {
+                this.authType = Type.valueOf(json.get("authType").getAsString().toUpperCase(Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                this.authType = inferAuthType();
+            }
+        } else {
+            this.authType = inferAuthType();
+        }
     }
 
     public static String encodeBase64(String s) {
@@ -135,6 +159,47 @@ public class Account {
     public static String decodeBase64(String s) {
         byte[] bytes = Base64.decodeBase64(s.getBytes());
         return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    public Type getAuthType() {
+        return this.authType;
+    }
+
+    public void setAuthType(Type type) {
+        this.authType = type == null ? Type.OFFLINE : type;
+    }
+
+    public String getTypeLabel() {
+        return switch (this.authType) {
+            case OFFLINE -> "Offline";
+            case MICROSOFT -> "Microsoft";
+            case REFRESH -> "Refresh token";
+            case ACCESS -> "Access token";
+        };
+    }
+
+    private Type inferAuthType() {
+        if (this.token != null && !this.token.isEmpty()) {
+            return detectTokenType(this.token);
+        }
+        if (!"Token Account".equals(this.email) && this.password != null && !this.password.isEmpty()) {
+            return Type.MICROSOFT;
+        }
+        return Type.OFFLINE;
+    }
+
+    private static Type detectTokenType(String token) {
+        if (token == null || token.isEmpty()) {
+            return Type.OFFLINE;
+        }
+        String clean = token.trim();
+        if (clean.regionMatches(true, 0, "refresh", 0, 7)
+                || clean.startsWith("M.C")
+                || clean.startsWith("0.A")
+                || clean.length() > 300 && !clean.startsWith("eyJ")) {
+            return Type.REFRESH;
+        }
+        return Type.ACCESS;
     }
 
     public void updateUsedCount() {
@@ -166,7 +231,7 @@ public class Account {
     }
 
     public String getPassword() {
-        return this.password;
+        return this.password == null ? "" : this.password;
     }
 
     public void setPassword(String var1) {
@@ -175,6 +240,14 @@ public class Account {
 
     public void setEmail(String var1) {
         this.email = var1;
+    }
+
+    public void setToken(String token) {
+        this.token = sanitizeToken(token);
+    }
+
+    public String getToken() {
+        return this.token == null ? "" : this.token;
     }
 
     public void registerBan(Ban ban) {
@@ -238,54 +311,86 @@ public class Account {
     }
 
     public Session login() throws MicrosoftAuthenticationException {
-        if (this.token != null && !this.token.isEmpty()) {
-            try {
-                Session tokenSession = loginWithMinecraftAccessToken(this.token);
-                if (tokenSession != null) {
-                    return tokenSession;
-                }
-
-                if (isPossibleRefreshToken(this.token)) {
-                    tokenSession = loginWithMicrosoftRefreshToken(this.token);
-                    if (tokenSession != null) {
-                        return tokenSession;
+        try {
+            return switch (this.authType) {
+                case OFFLINE -> this.loginOffline();
+                case ACCESS -> this.loginWithAccessTokenStrict(this.token);
+                case REFRESH -> this.loginWithRefreshTokenStrict(this.token);
+                case MICROSOFT -> {
+                    if (this.token != null && !this.token.isEmpty()) {
+                        yield this.loginWithRefreshTokenStrict(this.token);
                     }
+                    yield this.loginWithMicrosoftCredentials();
                 }
-            } catch (Exception e) {
-                if (isTokenOnlyAccount()) {
-                    throw new MicrosoftAuthenticationException(e);
-                }
-            }
+            };
+        } catch (ElaraMicrosoftAuth.AuthException e) {
+            throw new MicrosoftAuthenticationException(e);
+        }
+    }
+
+    private Session loginOffline() {
+        String name = this.knownName != null && !this.knownName.equals("Unknown name")
+                ? this.knownName : this.email;
+        UUID offlineUuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
+        this.knownName = name;
+        this.uuid = offlineUuid.toString();
+        this.lastUsed = System.currentTimeMillis();
+        return new Session(name, offlineUuid.toString().replace("-", ""), "0", Session.Type.LEGACY.name());
+    }
+
+    private Session loginWithAccessTokenStrict(String accessToken) throws ElaraMicrosoftAuth.AuthException {
+        JsonObject profile = ElaraMicrosoftAuth.minecraftProfile(accessToken);
+        String name = profile.get("name").getAsString();
+        String id = profile.get("id").getAsString();
+        UUID uuid = ElaraMicrosoftAuth.parseProfileUuid(id);
+        this.knownName = name;
+        this.uuid = uuid.toString();
+        this.token = sanitizeToken(accessToken);
+        this.authType = Type.ACCESS;
+        this.updateSkin();
+        this.lastUsed = System.currentTimeMillis();
+        return new Session(name, uuid.toString().replace("-", ""), accessToken, Session.Type.MOJANG.name());
+    }
+
+    private Session loginWithRefreshTokenStrict(String refreshToken) throws ElaraMicrosoftAuth.AuthException {
+        ElaraMicrosoftAuth.MicrosoftTokens tokens = ElaraMicrosoftAuth.refreshMicrosoft(refreshToken);
+        ElaraMicrosoftAuth.MinecraftAuth auth =
+                ElaraMicrosoftAuth.completeXboxChain(tokens.accessToken(), tokens.refreshToken());
+        this.token = sanitizeToken(tokens.refreshToken());
+        this.knownName = auth.name();
+        this.uuid = auth.uuid().toString();
+        this.authType = Type.REFRESH;
+        this.updateSkin();
+        this.lastUsed = System.currentTimeMillis();
+        return new Session(auth.name(), auth.uuid().toString().replace("-", ""),
+                auth.mcAccessToken(), Session.Type.MOJANG.name());
+    }
+
+    private Session loginWithMicrosoftCredentials() throws MicrosoftAuthenticationException {
+        if (this.isEmailAValidEmailFormat()) {
+            return this.loginOffline();
         }
 
-        if (!this.isEmailAValidEmailFormat()) {
-            MicrosoftAuthenticator authenticator = new MicrosoftAuthenticator();
-            MicrosoftAuthResult result = authenticator.loginWithCredentials(email, password);
-            System.out.printf("Logged in with '%s'%n", result.getProfile().getName());
-            this.setName(result.getProfile().getName());
-            this.setUuid(fixUUID(result.getProfile().getId()));
-            this.updateSkin();
-            this.lastUsed = System.currentTimeMillis();
-            return new Session(
-                    result.getProfile().getName(), result.getProfile().getId(), result.getAccessToken(), getAccountType().name()
-            );
-        } else {
-            this.setName(this.getEmail());
-            this.lastUsed = System.currentTimeMillis();
-            return new Session(this.getEmail(), "", "", "mojang");
-        }
+        MicrosoftAuthenticator authenticator = new MicrosoftAuthenticator();
+        MicrosoftAuthResult result = authenticator.loginWithCredentials(this.email, this.password);
+        this.setName(result.getProfile().getName());
+        this.setUuid(fixUUID(result.getProfile().getId()));
+        this.authType = Type.MICROSOFT;
+        this.updateSkin();
+        this.lastUsed = System.currentTimeMillis();
+        return new Session(result.getProfile().getName(), result.getProfile().getId(),
+                result.getAccessToken(), Session.Type.MOJANG.name());
     }
 
     public boolean isPossibleRefreshToken(String token) {
         if (token == null) {
             return false;
         }
-
-        if (token.length() > 100) {
-            return true;
-        }
-
-        return token.matches("^[A-Za-z0-9+/=]+$");
+        String clean = token.trim();
+        return clean.startsWith("M.C")
+                || clean.startsWith("0.A")
+                || clean.regionMatches(true, 0, "refresh", 0, 7)
+                || clean.length() > 300 && !clean.startsWith("eyJ");
     }
 
     private Session loginWithMinecraftAccessToken(String accessToken) {
@@ -341,6 +446,9 @@ public class Account {
         if (sanitized.regionMatches(true, 0, "mctoken:", 0, 8)) {
             return sanitized.substring(8).trim();
         }
+        if (sanitized.regionMatches(true, 0, "access:", 0, 7)) {
+            return sanitized.substring(7).trim();
+        }
         if (sanitized.regionMatches(true, 0, "refresh:", 0, 8)) {
             return sanitized.substring(8).trim();
         }
@@ -360,17 +468,46 @@ public class Account {
         );
     }
 
+    public static Account offline(String name) {
+        Account account = new Account(name, "");
+        account.knownName = name;
+        account.uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8)).toString();
+        account.authType = Type.OFFLINE;
+        return account;
+    }
+
+    public static Account accessToken(String token, JsonObject profile) throws ElaraMicrosoftAuth.AuthException {
+        String name = profile.get("name").getAsString();
+        UUID uuid = ElaraMicrosoftAuth.parseProfileUuid(profile.get("id").getAsString());
+        Account account = new Account(name, "");
+        account.token = sanitizeToken(token);
+        account.knownName = name;
+        account.uuid = uuid.toString();
+        account.authType = Type.ACCESS;
+        return account;
+    }
+
+    public static Account refreshToken(ElaraMicrosoftAuth.MinecraftAuth auth) {
+        Account account = new Account(auth.name(), "");
+        account.token = sanitizeToken(auth.refreshToken());
+        account.knownName = auth.name();
+        account.uuid = auth.uuid().toString();
+        account.authType = Type.REFRESH;
+        return account;
+    }
+
     public JsonObject toJSON() {
         JsonObject obj = new JsonObject();
         obj.add("bans", this.makeBanJSONArray());
         obj.addProperty("email", this.email);
-        obj.addProperty("password", encodeBase64(this.password));
-        obj.addProperty("token", encodeBase64(this.token));
+        obj.addProperty("password", encodeBase64(this.password == null ? "" : this.password));
+        obj.addProperty("token", encodeBase64(this.token == null ? "" : this.token));
         obj.addProperty("knownName", this.knownName);
         obj.addProperty("knownUUID", this.uuid);
         obj.addProperty("useCount", this.useCount);
         obj.addProperty("lastUsed", this.lastUsed);
         obj.addProperty("dateAdded", this.dateAdded);
+        obj.addProperty("authType", this.authType.name());
         if (this.skin != null) {
             ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
             Base64OutputStream base64OutputStream = new Base64OutputStream(outputStream);

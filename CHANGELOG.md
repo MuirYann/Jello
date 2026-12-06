@@ -2,7 +2,65 @@
 
 All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` scheme.
 
-## 5.1.0b25pre2 — 2026-11-28
+## 5.1.0b25pre6 — 2026-12-06
+
+### GUI
+
+- Added persistent 100%, 150%, 175% and 200% DPI scaling. Layout, mouse input and framebuffer coordinates use the same scale, and compact options keep the DPI selector reachable in small windows.
+- Unified component transforms, clipping and inherited opacity so animated dialogs, the Keybind Manager, Maps and ToGo draw and accept clicks in the same coordinate space.
+- UI animations now share a monotonic frame clock and reverse smoothly without jumping when their direction changes.
+- Unified text measurement and rendering with Unicode font fallback. Text fields now share one layout for the caret, selection and mouse hit testing, and editing respects Unicode code-point boundaries.
+- Added a one-shot animated Sigma Production startup logo, with clipping and scaling for narrow windows.
+- Fixed Classic checkbox animation to use the actual two-frame sprite sheet.
+
+### Rendering
+
+- Corrected regional HUD blur coverage, clipping and the sampling margin between blur passes. Scene changes invalidate old coverage, and blur restores the caller's framebuffer, texture, depth, blend and scissor state.
+- `TargetHUD` now offers Normal and Simple Jello styles, an optional grid of up to six targets, independent health and animation state per target, combat progress and saved chat-drag positioning. Normal single-target cards retain the FollowTarget option.
+- `InventoryHUD` draws slot backgrounds, item models and count/durability overlays in separate passes, preventing depth and lighting state from hiding icons or labels.
+- The Tab player list now animates open and closed, with blur covering the complete header, list and footer and following the animated transform.
+- `HandOutline` captures only submitted hand geometry into private colour/depth buffers, avoiding world silhouettes and duplicate hand animation callbacks. Trails reset on world changes and use elapsed-time fading.
+- Added `Rain Effects` with client rain streaks, configurable wet-ground reflections, puddles, rain and player ripples, HUD droplets and held-item wetness. Wet surfaces refresh after nearby block edits.
+
+### Combat
+
+- Rebuilt `KillAura` with box-based attack reach, separate scan and wall ranges, stable target tracking, tick-based target switching, bounded aiming and protocol-aware autoblock.
+- Reworked `AntiKnockBack` with JumpReset and AttackReduce modes, client-thread velocity handling and correction pauses. Removed Legit; unsupported historical modes, including Prediction, now remain as inactive presets that preserve saved settings.
+- Reworked `AutoClicker` and aim assistance around game-tick input and configurable aiming constraints. `BowAimbot` trajectories account for bow charge, arrow physics, target movement and intervening entities.
+- `AntiBot` now requires explicit bot evidence. `Teams` supports scoreboard, name-colour, prefix and dyed-armour matching without treating missing colours as a team match.
+- Hardened crystal and anchor combat with stricter damage/reach checks, difficulty-aware explosion estimates and block-state confirmation. `AutoPush` and `PistonCrystal` use staged plans with bounded retries and restored item selection.
+
+### Inventory
+
+- Rebuilt `InvManager` around a shared inventory policy that keeps useful equipment and resources, applies custom hotbar layouts and resource limits, and replans after each completed action.
+- Rebuilt `ChestStealer` to rank useful loot against owned equipment, replan after every move, respect start/click/close delays and support bounded instant looting with optional hotbar and inventory management.
+- Improved equipment selection and swap restoration, made `AutoTotem` use a single-transaction offhand swap, refined splash-potion selection and corrected mushroom-stew refilling.
+
+### Movement
+
+- Reworked `Fly` and `Speed` around Rise 6.9.5 mode registries, with per-mode controls, legacy profile migration and cleanup of queued packets and movement state when modes or sessions change.
+- Rebuilt `BlockFly` as a unified Normal/Expand scaffold with predicted placement, silent movement correction, intelligent block selection, hotbar spoofing and Motion/Pulldown towers. Compatible settings migrate from the removed legacy modes.
+- Reworked `InvMove` with six selectable profiles, window- and session-aware click buffering, and movement input that yields to text fields and recipe search.
+- Rebuilt `ToGo` routing around bounded walk, bridge and flight searches, ordered waypoint tracking, live collision/footing checks and replanning when terrain changes or progress stalls.
+- Added configurable ground/air `Strafe` strength, speed-bounded `TargetStrafe` planning and collision-checked `ClickTP` paths with an exact final destination.
+
+### Protocol compatibility
+
+- Updated ViaVersion and ViaBackwards to 5.12.3 and ViaRewind to 4.2.0; added ViaAprilFools 4.2.4 and ViaLegacy 3.1.0.
+- Locked the target protocol per connection and synchronized real input, horizontal-collision flags and tick-end packets with the native client tick. Corrected movement-stream initialization, repeated-look ground state, legacy heartbeats and session resets.
+- Added target-version movement physics for legacy collision shapes, water currents and soul sand, plus modern input normalization, residual-motion thresholds, sprint rules and step-up collision handling.
+- Added extended-height world handling for supported 1.18+ targets, preserving extra chunk sections and lighting before translation and extending world, chunk and render bounds to Y -64 through 319.
+
+### Client
+
+- Classic and Jello keep separate keybinds and profile selections, migrate legacy settings and save the outgoing mode before disabling its modules and event listeners.
+- Switching modes now cancels music playback, network streams, cover processing and lyric workers, preventing stale background work from restarting Jello music or updating its artwork.
+
+### Build
+
+- Version bumped to `5.1.0b25pre6`.
+
+## 5.1.0b25pre2 — 2026-11-29
 
 ### Rendering
 
@@ -16,6 +74,7 @@ All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` s
 - Item icons are back on the upstream renderer: `RenderUtil.renderItem` restored to the `SigmaRebase Clear` implementation (flat GUI lighting, `GL_ALWAYS` depth compare, z-scale 0). The reworked lighting variants drew nothing usable and disturbed later HUD draws on some drivers, so the rewrite is rolled back rather than patched further.
 - `TargetHUD` animation slowed down (~45%) with larger, longer-lived particles; auto-anchor layout offsets adjusted.
 - `Waypoints` nameplate labels draw below the HUD (`@HighestPriority`) with a lighter background.
+- `HandShader` re-enabled after the hand overlay rewrite: the vanilla hand buffer is flushed before the pass, the overlay uses `GL_ALWAYS` depth, and Fill / Outline / Both are available again.
 
 ### GUI
 
@@ -28,7 +87,6 @@ All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` s
 ### Removed
 
 - `InputFix` and `ImeGuard`. The IME approach never produced typed CJK characters in 1.16, so the module, its tick hook, its registration and the enter/char guards are gone.
-- `HandShader` is disabled (unregistered, render call gated off) until the hand overlay is rewritten.
 - `HotbarHUD`, replaced by `InventoryHUD`.
 
 ### Fixed
@@ -36,6 +94,12 @@ All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` s
 - Crash while ticking a player underwater: `NoClassDefFoundError: UnderwaterAmbientSounds$UnderWaterSound` killed the client. The ambient sound path in `ClientPlayerEntity` and `UnderwaterAmbientSoundHandler` is now guarded, so a missing class degrades to silence instead of a crash. The root cause was a stale build output — IntelliJ and Maven both write `target/classes`, and an incremental build can drop classes that were not recompiled; a full rebuild regenerates them.
 - Crash when taking an F2 screenshot with OptiFine high-resolution screenshots: the resize-and-redraw branch re-entered the world render. Screenshots now always use the single-pass capture path, and a failure is reported instead of crashing.
 - Crash on start-up after enabling a module before the module manager exists.
+
+### Client
+
+- Account Manager now supports all Elara account types: offline, Microsoft web login, Cookie header login, Minecraft access token and Microsoft refresh token. The Jello Add Alt dialog has separate `Cookie` and `Token` fields and no longer needs a separate offline button.
+- Account identity is matched by UUID first, so multiple token accounts no longer overwrite each other; `authType` is persisted in `alts.json` and inferred for older accounts.
+- Added `Prediction` anti-knockback mode: it queues only the player's `SEntityVelocityPacket` and the matching transaction packet, releases them on yaw alignment, landing or timeout, and keeps an optional jump prediction and horizontal multiplier.
 
 ### Build
 

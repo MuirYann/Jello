@@ -7,6 +7,7 @@ import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.dropdown.Class7262;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
@@ -25,14 +26,33 @@ public class Dropdown extends Element {
     public List<String> values;
     public int selectedIdx;
     public boolean field21328;
+    private int plateColor = ClientColors.LIGHT_GREYISH_BLUE.getColor();
     private final Animation animation = new Animation(220, 220);
     private final Map<Integer, Sub> field21331 = new HashMap<Integer, Sub>();
 
     public Dropdown(CustomGuiScreen var1, String typeThingIdk, int x, int y, int width, int height, List<String> values, int selectedIdx) {
-        super(var1, typeThingIdk, x, y, width, height, field21325, false);
+        this(var1, typeThingIdk, x, y, width, height, values, selectedIdx, field21325);
+    }
+
+    /**
+     * Same control with a caller supplied palette. Required where the header sits directly on the blurred world
+     * instead of a panel: {@link #field21325} paints near black there and the closed state renders no background
+     * plate at all, so the selected value is unreadable.
+     */
+    public Dropdown(CustomGuiScreen var1, String typeThingIdk, int x, int y, int width, int height, List<String> values, int selectedIdx, ColorHelper textColor) {
+        super(var1, typeThingIdk, x, y, width, height, textColor, false);
         this.values = values;
         this.selectedIdx = selectedIdx;
         this.addButtons();
+    }
+
+    /**
+     * Colour of the plate drawn behind the header while the list is open. Only needed by dropdowns that float on
+     * the blurred world: the default light plate turns every header glyph invisible once a dark palette is used.
+     */
+    public Dropdown setPlateColor(int color) {
+        this.plateColor = color;
+        return this;
     }
 
     public void method13643(List<String> var1, int var2) {
@@ -83,8 +103,8 @@ public class Dropdown extends Element {
                             new ColorHelper(
                                     ClientColors.LIGHT_GREYISH_BLUE.getColor(),
                                     -1381654,
-                                    this.textColor.getPrimaryColor(),
-                                    this.textColor.getPrimaryColor(),
+                                    ClientColors.DEEP_TEAL.getColor(),
+                                    ClientColors.DEEP_TEAL.getColor(),
                                     FontSizeAdjust.field14488,
                                     FontSizeAdjust.NEGATE_AND_DIVIDE_BY_2
                             ),
@@ -142,12 +162,13 @@ public class Dropdown extends Element {
             this.method13658(false);
         }
 
-        int var5 = (newWidth - this.method13272()) / this.getHeightA() - 1;
+        UiTransform.Point local = this.screenToLocal(newHeight, newWidth);
+        int var5 = this.getHeightA() > 0 ? (int) Math.floor(local.y() / this.getHeightA()) - 1 : -1;
         if (var5 >= 0
                 && var5 < this.values.size()
                 && this.animation.getDirection() == Animation.Direction.FORWARDS
                 && this.animation.calcPercent() == 1.0F
-                && newHeight - this.method13271() < this.getWidthA()) {
+                && local.x() >= 0 && local.x() < this.getWidthA()) {
             for (Entry var9 : this.field21331.entrySet()) {
                 ((Sub) var9.getValue()).setSelfVisible((Integer) var9.getKey() == var5);
             }
@@ -165,7 +186,7 @@ public class Dropdown extends Element {
                 (float) this.getYA(),
                 (float) (this.getXA() + this.getWidthA()),
                 (float) (this.getYA() + this.getHeightA()),
-                RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), partialTicks * this.animation.calcPercent())
+                RenderUtil2.applyAlpha(this.plateColor, partialTicks * this.animation.calcPercent())
         );
         RenderUtil.drawRoundedRect(
                 (float) this.getXA(),
@@ -268,14 +289,15 @@ public class Dropdown extends Element {
 
     @Override
     public boolean method13114(int var1, int var2) {
+        if (!this.isWithinAncestorClips(var1, var2)) return false;
         for (Entry var6 : this.field21331.entrySet()) {
             if (((Sub) var6.getValue()).isSelfVisible() && ((Sub) var6.getValue()).method13114(var1, var2)) {
                 return true;
             }
         }
 
-        var1 -= this.method13271();
-        var2 -= this.method13272();
-        return var1 >= 0 && var1 <= this.getWidthA() && var2 >= 0 && var2 <= this.getHeightA() + this.method13648();
+        UiTransform.Point local = this.screenToLocal(var1, var2);
+        return local.x() >= 0 && local.x() < this.getWidthA()
+                && local.y() >= 0 && local.y() < this.getHeightA() + this.method13648();
     }
 }

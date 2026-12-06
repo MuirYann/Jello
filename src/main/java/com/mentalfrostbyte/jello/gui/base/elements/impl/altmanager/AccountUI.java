@@ -17,12 +17,13 @@ public class AccountUI extends AnimatedIconPanel {
     private final LoadingIndicator loadingIndicator;
     private boolean refreshing = false;
 
+    private static final float HOVER_BASE_WEIGHT = 0.88F;
+    private static final float SELECTED_BASE_WEIGHT = 0.68F;
     private final Animation field20803 = new Animation(814, 114, Animation.Direction.BACKWARDS);
     private float loadingProgress    = 0.0F;
     public Animation field20805 = new Animation(800, 300, Animation.Direction.BACKWARDS);
     private int errorState = 0;
     private int lastErrorState = 0;
-    private int color = RenderUtil2.shiftTowardsOther(ClientColors.LIGHT_GREYISH_BLUE.getColor(), ClientColors.DEEP_TEAL.getColor(), 20.0F);
 
     public AccountUI(CustomGuiScreen var1, String var2, int var3, int var4, int var5, int var6, Account var7) {
         super(var1, var2, var3, var4, var5, var6, false);
@@ -46,10 +47,24 @@ public class AccountUI extends AnimatedIconPanel {
         return this.field20803.getDirection() == Animation.Direction.FORWARDS;
     }
 
+    static int cardSurfaceColor(boolean selected, boolean hovered) {
+        int base = ClientColors.LIGHT_GREYISH_BLUE.getColor();
+        if (!selected && !hovered) {
+            return base;
+        }
+        // shiftTowardsOther weights the first color; keep it in [0, 1] to avoid
+        // extrapolation/channel wrap. Selection receives a stronger accent than hover.
+        float baseWeight = selected ? SELECTED_BASE_WEIGHT : HOVER_BASE_WEIGHT;
+        return RenderUtil2.shiftTowardsOther(base, ClientColors.DEEP_TEAL.getColor(), baseWeight);
+    }
+
+    private int currentSurfaceColor() {
+        return cardSurfaceColor(this.method13168(), this.method13212());
+    }
+
     @Override
     public void draw(float partialTicks) {
         this.method13225();
-        this.color = RenderUtil2.shiftTowardsOther(ClientColors.LIGHT_GREYISH_BLUE.getColor(), ClientColors.DEEP_TEAL.getColor(), 2.0F);
         int var4 = ((ScrollableContentPanel) this.parent.getParent()).getScrollBarOffset();
         int var5 = Math.max(0, this.yA - var4);
         int var6 = Math.max(0, this.heightA + Math.min(100, this.yA - var4 - var5));
@@ -64,7 +79,7 @@ public class AccountUI extends AnimatedIconPanel {
                         var5,
                         this.widthA,
                         Math.max(20, var6),
-                        RenderUtil2.applyAlpha(!this.method13212() ? ClientColors.LIGHT_GREYISH_BLUE.getColor() : this.color, var7)
+                        RenderUtil2.applyAlpha(this.currentSurfaceColor(), var7)
                 );
                 RenderUtil.startScissor(this.xA, var5, this.xA + this.widthA + 20, var5 + var6, true);
                 if (this.selectedAccount != null) {
@@ -78,7 +93,7 @@ public class AccountUI extends AnimatedIconPanel {
                                 18.0F * this.field20803.calcPercent() * (float) var6 / 100.0F,
                                 (float) (47 * var6) / 100.0F,
                                 Resources.selectPNG,
-                                !this.method13212() ? ClientColors.LIGHT_GREYISH_BLUE.getColor() : this.color
+                                this.currentSurfaceColor()
                         );
                     }
 
@@ -102,12 +117,12 @@ public class AccountUI extends AnimatedIconPanel {
                 100.0F,
                 100.0F,
                 Resources.cerclePNG,
-                !this.method13212() ? ClientColors.LIGHT_GREYISH_BLUE.getColor() : this.color
+                this.currentSurfaceColor()
         );
     }
 
     public void drawAccountUsername() {
-        if (this.selectedAccount.getPassword().isEmpty()) {
+        if (this.selectedAccount.getAuthType() == Account.Type.OFFLINE) {
             RenderUtil.drawString(
                     ResourceRegistry.JelloLightFont25, (float) (this.xA + 110), (float) (this.yA + 18), this.selectedAccount.getEmail(), ClientColors.DEEP_TEAL.getColor()
             );
@@ -115,7 +130,7 @@ public class AccountUI extends AnimatedIconPanel {
                     ResourceRegistry.JelloLightFont14,
                     (float) (this.xA + 110),
                     (float) (this.yA + 50),
-                    "Username: " + this.selectedAccount.getEmail(),
+                    "Type: Offline",
                     ClientColors.MID_GREY.getColor()
             );
             RenderUtil.drawString(
@@ -135,11 +150,14 @@ public class AccountUI extends AnimatedIconPanel {
                         ClientColors.MID_GREY.getColor()
                 );
             } else {
+                String token = this.selectedAccount.getToken();
+                String masked = token.isEmpty() ? "none" : token.substring(0, Math.min(6, token.length()))
+                        + "... (" + token.length() + ")";
                 RenderUtil.drawString(
                         ResourceRegistry.JelloLightFont14,
                         (float) (this.xA + 110),
                         (float) (this.yA + 50),
-                        "Token: " + "asdddddddddddddddddddddddddddddddddddddddddddd".replaceAll(".", Character.toString('·')),
+                        "Token: " + masked,
                         ClientColors.MID_GREY.getColor()
                 );
             }
@@ -148,7 +166,7 @@ public class AccountUI extends AnimatedIconPanel {
                     ResourceRegistry.JelloLightFont14,
                     (float) (this.xA + 110),
                     (float) (this.yA + 65),
-                    "Password: " + this.selectedAccount.getPassword().replaceAll(".", Character.toString('·')),
+                    "Type: " + this.selectedAccount.getTypeLabel(),
                     ClientColors.MID_GREY.getColor()
             );
         }

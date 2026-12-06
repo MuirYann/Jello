@@ -40,53 +40,64 @@ public class AntiVoid extends Module {
         this.fallDistanceAccumulated = 0.0;
         this.speedBoostTimer = 0;
         this.disableTimer = 0;
-        if (mc.player.isOnGround() || BlockUtil.isAboveBounds(mc.player, 0.001F)) {
+        this.lastSafePosition = null;
+        if (mc.player != null && (mc.player.isOnGround() || BlockUtil.isAboveBounds(mc.player, 0.001F))) {
             this.lastSafePosition = new Vector3d(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
         }
     }
 
+    @Override
+    public void onDisable() {
+        this.fallDistanceAccumulated = 0.0;
+        this.speedBoostTimer = 0;
+        this.disableTimer = 0;
+        this.lastSafePosition = null;
+    }
+
     @EventTarget
     public void onMove(EventMove event) {
-        if (this.isEnabled()) {
-            if (mc.player.isOnGround() || BlockUtil.isAboveBounds(mc.player, 0.001F)) {
-                this.lastSafePosition = new Vector3d(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
+        if (!this.isEnabled() || mc.player == null || mc.world == null) {
+            return;
+        }
+
+        if (mc.player.isOnGround() || BlockUtil.isAboveBounds(mc.player, 0.001F)) {
+            this.lastSafePosition = new Vector3d(mc.player.getPosX(), mc.player.getPosY(), mc.player.getPosZ());
+        }
+
+        if (this.disableTimer <= 0) {
+            Module flyModule = Client.getInstance().moduleManager.getModuleByClass(Fly.class);
+            Module highJumpModule = Client.getInstance().moduleManager.getModuleByClass(HighJump.class);
+            String flyMode = flyModule == null ? "" : flyModule.getStringSettingValueByName("Type");
+            String highJumpMode = highJumpModule == null ? "" : highJumpModule.getStringSettingValueByName("Type");
+            boolean shouldFly = flyModule != null && flyModule.isEnabled();
+
+            if ("Cubecraft".equals(flyMode) && event.getY() < -0.4) {
+                shouldFly = false;
+            }
+            if (highJumpModule != null && highJumpModule.isEnabled() && "Hypixel".equals(highJumpMode)) {
+                shouldFly = true;
             }
 
-            if (this.disableTimer <= 0) {
-                Module flyModule = Client.getInstance().moduleManager.getModuleByClass(Fly.class);
-                String flyMode = flyModule.getStringSettingValueByName("Type");
-                Module highJumpModule = Client.getInstance().moduleManager.getModuleByClass(HighJump.class);
-                String highJumpMode = highJumpModule.getStringSettingValueByName("Type");
-                boolean shouldFly = flyModule.isEnabled();
-
-                if (flyMode.equals("Cubecraft") && event.getY() < -0.4) {
-                    shouldFly = false;
-                }
-
-                if (highJumpModule.isEnabled() && highJumpMode.equals("Hypixel")) {
-                   shouldFly = true;
-                }
-
-                if (mc.player.getMotion().y < -0.08 && !shouldFly) {
-                    this.fallDistanceAccumulated -= mc.player.getMotion().y;
-                } else if (mc.player.isOnGround()) {
-                    this.fallDistanceAccumulated = 0.0;
-                }
-            } else {
-                MovementUtil.setMotion(event, 0.0);
-                event.setY(0.0);
-                this.disableTimer--;
-            }
-
-            if (this.fallDistanceAccumulated > (double) this.getNumberValueBySettingName("Fall Distance") && (isSafeToFall() || !this.getBooleanValueFromSettingName("Void"))) {
+            if (mc.player.getMotion().y < -0.08 && !shouldFly) {
+                this.fallDistanceAccumulated -= mc.player.getMotion().y;
+            } else if (mc.player.isOnGround()) {
                 this.fallDistanceAccumulated = 0.0;
-                handleVoidMode(this.getStringSettingValueByName("Mode"), event);
             }
+        } else {
+            MovementUtil.setMotion(event, 0.0);
+            event.setY(0.0);
+            this.disableTimer--;
+        }
 
-            if (this.speedBoostTimer > 0) {
-                this.speedBoostTimer--;
-                MovementUtil.setMotion(event, 0.1);
-            }
+        if (this.fallDistanceAccumulated > this.getNumberValueBySettingName("Fall Distance")
+                && (isSafeToFall() || !this.getBooleanValueFromSettingName("Void"))) {
+            this.fallDistanceAccumulated = 0.0;
+            handleVoidMode(this.getStringSettingValueByName("Mode"), event);
+        }
+
+        if (this.speedBoostTimer > 0) {
+            this.speedBoostTimer--;
+            MovementUtil.setMotion(event, 0.1);
         }
     }
 
@@ -132,20 +143,32 @@ public class AntiVoid extends Module {
 
         switch (mode) {
             case "Hypixel":
-                mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(0.0, -999.0, 0.0, true));
+                if (mc.getConnection() != null) {
+                    mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(0.0, -999.0, 0.0, true));
+                }
                 break;
             case "Motion":
                 event.setY(0.1);
                 mc.player.setMotion(mc.player.getMotion().x, event.getY(), mc.player.getMotion().z);
                 break;
             case "TP":
-                mc.player.setPosition(lastSafePosition.x, lastSafePosition.y, lastSafePosition.z);
-                event.cancelled = true;
+                if (lastSafePosition != null) {
+                    mc.player.setPosition(lastSafePosition.x, lastSafePosition.y, lastSafePosition.z);
+                    event.cancelled = true;
+                } else {
+                    event.setY(0.1);
+                    mc.player.setMotion(mc.player.getMotion().x, event.getY(), mc.player.getMotion().z);
+                }
                 break;
             case "Cubecraft":
                 double highPosition = 3.2E7;
-                mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(posX, highPosition, posZ, false));
-                Client.getInstance().moduleManager.getModuleByClass(Fly.class).setEnabled(false);
+                if (mc.getConnection() != null) {
+                    mc.getConnection().sendPacket(new CPlayerPacket.PositionPacket(posX, highPosition, posZ, false));
+                }
+                Module fly = Client.getInstance().moduleManager.getModuleByClass(Fly.class);
+                if (fly != null) {
+                    fly.setEnabled(false);
+                }
                 break;
             case "Legit":
                 this.disableTimer = 200;

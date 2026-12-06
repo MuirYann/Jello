@@ -113,7 +113,7 @@ public class Module {
     public JsonObject initialize(JsonObject config) throws JsonParseException {
         JsonArray options = config.getAsJsonArray("options");
 
-        this.enabled = config.get("enabled").getAsBoolean();
+        this.enabled = config.get("enabled").getAsBoolean() && this.isAvailableInCurrentMode();
 
         this.allowed = config.get("allowed").getAsBoolean();
 
@@ -209,15 +209,19 @@ public class Module {
         return this.category;
     }
 
+    public boolean isAvailableInCurrentMode() {
+        ClientMode mode = Client.getInstance().clientMode;
+        return mode == ClientMode.JELLO || mode == ClientMode.CLASSIC && this.isAvailableOnClassic();
+    }
+
     public boolean isEnabled() {
-        if (Client.getInstance().clientMode != ClientMode.NOADDONS) {
-            return (Client.getInstance().clientMode != ClientMode.CLASSIC || this.isAvailableOnClassic()) && this.enabled;
-        } else {
-            return false;
-        }
+        return this.enabled && this.isAvailableInCurrentMode();
     }
 
     public void setState(boolean enabled) {
+        if (enabled && !this.isAvailableInCurrentMode()) {
+            return;
+        }
         if (this.enabled != enabled) {
             if (!(this.enabled = enabled)) {
                 EventBus.unregister(this);
@@ -230,6 +234,9 @@ public class Module {
     }
 
     public void setEnabledBasic(boolean enabled) {
+        if (enabled && !this.isAvailableInCurrentMode()) {
+            return;
+        }
         this.enabled = enabled;
         if (!this.enabled) {
             EventBus.unregister(this);
@@ -239,6 +246,9 @@ public class Module {
     }
 
     public void setEnabled(boolean newEnabled) {
+        if (newEnabled && !this.isAvailableInCurrentMode()) {
+            return;
+        }
         boolean wasEnabled = this.enabled;
         if (this.enabled != newEnabled) {
             if (!(this.enabled = newEnabled)) {

@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.mainmenu;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.FloatingBubble;
@@ -86,12 +87,12 @@ public class MainMenuScreen extends Screen {
 
         this.field20974.changeDirection(Animation.Direction.BACKWARDS);
         this.field20975.changeDirection(Animation.Direction.BACKWARDS);
-        int var3 = Minecraft.getInstance().getMainWindow().getWidth() * Minecraft.getInstance().getMainWindow().getHeight() / 14000;
+        int var3 = GuiManager.getScreenWidth() * GuiManager.getScreenHeight() / 14000;
         Random var4 = new Random();
 
         for (int var5 = 0; var5 < var3; var5++) {
-            int var6 = var4.nextInt(Minecraft.getInstance().getMainWindow().getWidth());
-            int var7 = var4.nextInt(Minecraft.getInstance().getMainWindow().getHeight());
+            int var6 = var4.nextInt(GuiManager.getScreenWidth());
+            int var7 = var4.nextInt(GuiManager.getScreenHeight());
             int var8 = 7 + var4.nextInt(5);
             int var9 = (1 + var4.nextInt(4)) * (!var4.nextBoolean() ? 1 : -1);
             int var10 = 1 + var4.nextInt(2);
@@ -162,7 +163,7 @@ public class MainMenuScreen extends Screen {
         } else {
             this.field20974.changeDirection(Animation.Direction.FORWARDS);
             this.field20975.changeDirection(Animation.Direction.FORWARDS);
-            float parallaxFactor = 0.5F - (float) this.field20967 / (float) Minecraft.getInstance().getMainWindow().getWidth() * -1.0F;
+            float parallaxFactor = 0.5F - (float) this.field20967 / (float) GuiManager.getScreenWidth() * -1.0F;
             float backgroundOpacity = 1.0F - this.field20974.calcPercent();
             float foregroundOpacity = 1.0F - this.field20975.calcPercent();
 
@@ -187,9 +188,7 @@ public class MainMenuScreen extends Screen {
             );
 
             for (CustomGuiScreen bubble : this.bubbles) {
-                GL11.glPushMatrix();
-                bubble.draw(partialTicks);
-                GL11.glPopMatrix();
+                bubble.render(partialTicks);
             }
 
             RenderUtil.drawImage(
@@ -218,16 +217,11 @@ public class MainMenuScreen extends Screen {
 
             for (CustomGuiScreen object : this.getChildren()) {
                 if (object.isSelfVisible()) {
-                    GL11.glPushMatrix();
                     if (object instanceof ChangelogScreen) {
-                        if (transitionProgress > 0.0F) {
-                            object.draw(partialTicks);
-                        }
+                        if (transitionProgress > 0.0F) object.render(partialTicks);
                     } else {
-                        object.draw(partialTicks * (1.0F - transitionProgress));
+                        object.render(partialTicks * (1.0F - transitionProgress));
                     }
-
-                    GL11.glPopMatrix();
                 }
             }
 

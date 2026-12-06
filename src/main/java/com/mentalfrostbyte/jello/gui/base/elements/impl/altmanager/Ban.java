@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl.altmanager;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
@@ -69,7 +70,7 @@ public class Ban extends AnimatedIconPanel {
             this.field21248.changeDirection(Animation.Direction.BACKWARDS);
         }
 
-        if (this.method13272() + this.method13282() < Minecraft.getInstance().getMainWindow().getHeight() - 36 && this.method13272() + this.method13282() > 52) {
+        if (this.method13272() + this.method13282() < GuiManager.getScreenHeight() - 36 && this.method13272() + this.method13282() > 52) {
             if (this.field21244 != null && this.field21246 == null) {
                 try {
                     BufferedImage var6 = method13578(this.field21244.getBase64EncodedIconData());

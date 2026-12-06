@@ -57,7 +57,7 @@ public class CombatUtil implements MinecraftUtil {
     }
 
     public static boolean arePlayersOnSameTeam(PlayerEntity player) {
-        return getPlayerTeamColorCode(mc.player) == getPlayerTeamColorCode(player);
+        return com.mentalfrostbyte.jello.module.impl.combat.Teams.isTeammate(player);
     }
 
     public static int getPlayerTeamColorCode(PlayerEntity player) {

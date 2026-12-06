@@ -17,17 +17,16 @@ public class FastPlace extends Module {
 
     @EventTarget
     public void TickEvent(EventUpdate event) {
-        if (this.isEnabled()) {
-            if (mc.player.getHeldItemMainhand() != null) {
-                if (mc.player.getHeldItemMainhand().getItem() instanceof BlockItem) {
-                    if (mc.objectMouseOver instanceof BlockRayTraceResult) {
-                        if (!this.getBooleanValueFromSettingName("Reduce Delay")) {
-                            mc.rightClickDelayTimer = 0;
-                        } else {
-                            mc.rightClickDelayTimer--;
-                        }
-                    }
-                }
+        if (!this.isEnabled() || mc.player == null || mc.world == null) {
+            return;
+        }
+
+        if (mc.player.getHeldItemMainhand().getItem() instanceof BlockItem
+                && mc.objectMouseOver instanceof BlockRayTraceResult) {
+            if (!this.getBooleanValueFromSettingName("Reduce Delay")) {
+                mc.rightClickDelayTimer = 0;
+            } else {
+                mc.rightClickDelayTimer = Math.max(0, mc.rightClickDelayTimer - 1);
             }
         }
     }

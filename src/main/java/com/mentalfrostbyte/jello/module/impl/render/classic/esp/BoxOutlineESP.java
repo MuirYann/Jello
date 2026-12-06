@@ -83,7 +83,6 @@ public class BoxOutlineESP extends Module {
                                             Resources.shadowPNG,
                                             this.color,
                                             false);
-                                    Resources.shoutIconPNG.bind();
                                     GL11.glPopMatrix();
                                 }
                             });

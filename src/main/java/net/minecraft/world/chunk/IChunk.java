@@ -18,6 +18,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.ChunkPos;
 import net.minecraft.util.palette.UpgradeData;
 import net.minecraft.world.IBlockReader;
+import com.mentalfrostbyte.jello.util.game.world.WorldHeightHelper;
 import net.minecraft.world.IStructureReader;
 import net.minecraft.world.ITickList;
 import net.minecraft.world.biome.BiomeContainer;
@@ -88,19 +89,21 @@ default int getTopFilledSegment()
 
 default boolean isEmptyBetween(int startY, int endY)
     {
-        if (startY < 0)
+        if (startY < WorldHeightHelper.getMinY())
         {
-            startY = 0;
+            startY = WorldHeightHelper.getMinY();
         }
 
-        if (endY >= 256)
+        if (endY >= WorldHeightHelper.getMaxY())
         {
-            endY = 255;
+            endY = WorldHeightHelper.getMaxY() - 1;
         }
 
         for (int i = startY; i <= endY; i += 16)
         {
-            if (!ChunkSection.isEmpty(this.getSections()[i >> 4]))
+            int sectionIndex = (i >> 4) + WorldHeightHelper.getSectionOffset();
+            if (sectionIndex >= 0 && sectionIndex < this.getSections().length
+                    && !ChunkSection.isEmpty(this.getSections()[sectionIndex]))
             {
                 return false;
             }

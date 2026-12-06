@@ -1,6 +1,7 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello;
 
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.Waypoint2;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -38,7 +39,7 @@ public class Compass extends Module {
                 float var9 = 7.0F + this.method16662(mc.player.rotationYaw) - (float) var8;
                 double var10 = var9 / 15.0F * (float) var5;
                 RenderUtil.drawImage(
-                        (float) (mc.getMainWindow().getWidth() / 2) - (float) (var4 * var5) * 1.5F,
+                        (float) (GuiManager.getHudWidth() / 2) - (float) (var4 * var5) * 1.5F,
                         -40.0F,
                         (float) (var4 * var5 * 2) * 1.5F,
                         (float) (220 + var6),
@@ -52,7 +53,7 @@ public class Compass extends Module {
                     double var15 = Math.max(0.0, Math.min(((double) (var12 * var5) - var10) / (double) ((float) (var5 * var4)), 1.0));
                     double var17 = Math.max(0.0, Math.min(2.25 - ((double) (var12 * var5) - var10) / (double) ((float) (var5 * var4)), 1.0));
                     float var19 = (float) Math.min(var15, var17);
-                    this.method16658(mc.getMainWindow().getWidth() / 2 + var12 * var5 - (int) var10 - (var4 + 1) * var5 - 2, 30 + var6, var5, var14, var19 * 0.8F);
+                    this.method16658(GuiManager.getHudWidth() / 2 + var12 * var5 - (int) var10 - (var4 + 1) * var5 - 2, 30 + var6, var5, var14, var19 * 0.8F);
                 }
 
                 this.drawWaypointMarkers(var6);
@@ -67,7 +68,7 @@ public class Compass extends Module {
         }
 
         float yaw = this.method16662(mc.player.rotationYaw);
-        float centerX = (float) mc.getMainWindow().getWidth() / 2.0F;
+        float centerX = (float) GuiManager.getHudWidth() / 2.0F;
         float markerY = 92.0F + (float) debugOffset;
 
         for (Waypoint2 waypoint : waypoints) {
@@ -89,7 +90,7 @@ public class Compass extends Module {
             String name = waypoint.name == null ? "Waypoint" : waypoint.name;
             int nameWidth = ResourceRegistry.JelloLightFont14.getWidth(name);
             float x = Math.max(6.0F + nameWidth / 2.0F,
-                    Math.min(centerX + delta / 15.0F * 60.0F, (float) mc.getMainWindow().getWidth() - 6.0F - nameWidth / 2.0F));
+                    Math.min(centerX + delta / 15.0F * 60.0F, (float) GuiManager.getHudWidth() - 6.0F - nameWidth / 2.0F));
 
             RenderUtil.drawRoundedRect(x - 3.0F, markerY - 3.0F, x + 3.0F, markerY + 3.0F,
                     RenderUtil2.applyAlpha(color, alpha));

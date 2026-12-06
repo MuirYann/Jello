@@ -26,9 +26,11 @@ public class JelloOptions extends Screen {
       this.setListening(false);
       int var3 = Math.max((int)((float)this.heightA * 0.8F), 420);
       int var4 = (int)((float)this.widthA * 0.8F);
+      int panelHeight = Math.min(Math.max(480, var3 - (this.heightA - var3)), Math.max(1, this.heightA - Math.min(24, this.heightA / 8)));
+       int panelWidth = Math.min(Math.max(600, var4 - (this.widthA - var4)), Math.max(1, this.widthA - Math.min(24, this.widthA / 8)));
       this.addToList(
          this.field21114 = new JelloOptionsGroup(
-            this, "centerBlock", this.getWidthA() - var4, this.getHeightA() - var3, var4 - (this.getWidthA() - var4), var3 - (this.getHeightA() - var3)
+            this, "centerBlock", (this.widthA - panelWidth) / 2, (this.heightA - panelHeight) / 2, panelWidth, panelHeight
          )
       );
       field21112 = new Animation(300, 100);
@@ -46,6 +48,10 @@ public class JelloOptions extends Screen {
    @Override
    public void draw(float partialTicks) {
       float var4 = 1.3F - EasingFunctions.easeOutBack(field21112.calcPercent(), 0.0F, 1.0F, 1.0F) * 0.3F;
+      // render() begins with the prior frame's scale; keep the backdrop in screen space.
+      this.method13279(1.0F, 1.0F);
+      this.method13224();
+
       float var5 = 1.0F;
       if (field21112.getDirection() == Animation.Direction.BACKWARDS) {
          var4 = 0.7F + QuadraticEasing.easeOutQuad(field21112.calcPercent(), 0.0F, 1.0F, 1.0F) * 0.3F;

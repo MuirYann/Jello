@@ -22,6 +22,7 @@ public final class InventorySwitch {
 
     private static int restoreContainerSlot = -1;
     private static int restoreHotbarSlot = -1;
+    private static net.minecraft.entity.player.PlayerEntity restoreOwner;
 
     private InventorySwitch() {
     }
@@ -29,13 +30,13 @@ public final class InventorySwitch {
 
 
     public static ItemStack hotbarStack(int slot) {
-        return mc.player.inventory.getStackInSlot(slot);
+        return mc.player == null || slot < 0 || slot >= 9 ? ItemStack.EMPTY : mc.player.inventory.getStackInSlot(slot);
     }
 
     public static int findItem(Item item) {
         for (int slot = 0; slot < 9; slot++) {
             ItemStack stack = hotbarStack(slot);
-            if (stack != null && stack.getItem() == item) {
+            if (stack != null && !stack.isEmpty() && stack.getItem() == item) {
                 return slot;
             }
         }
@@ -86,7 +87,7 @@ public final class InventorySwitch {
         int count = 0;
         for (int slot = 0; slot < 41; slot++) {
             ItemStack stack = mc.player.inventory.getStackInSlot(slot);
-            if (stack != null && stack.getItem() == item) {
+            if (stack != null && !stack.isEmpty() && stack.getItem() == item) {
                 count += stack.getCount();
             }
         }
@@ -135,11 +136,19 @@ public final class InventorySwitch {
 
 
     public static void switchToSlot(int hotbarSlot) {
-        if (hotbarSlot < 0 || hotbarSlot > 8) {
-            return;
-        }
+        if (hotbarSlot < 0 || hotbarSlot > 8 || mc.player == null || mc.getConnection() == null) return;
         mc.player.inventory.currentItem = hotbarSlot;
-        mc.getConnection().sendPacket(new CHeldItemChangePacket(hotbarSlot));
+        if (mc.playerController != null) {
+            mc.playerController.syncCurrentPlayItem();
+        } else {
+            mc.getConnection().sendPacket(new CHeldItemChangePacket(hotbarSlot));
+        }
+    }
+
+    public static boolean canSwapInventory() {
+        return mc.player != null && mc.playerController != null && mc.getConnection() != null
+                && mc.player.openContainer == mc.player.container
+                && mc.player.inventory.getItemStack().isEmpty();
     }
 
     
@@ -147,27 +156,26 @@ public final class InventorySwitch {
 
 
     public static void silentSwap(int containerSlot, int hotbarSlot) {
-        if (containerSlot < 0) {
-            return;
-        }
-        if (containerSlot == hotbarSlot + 36 || containerSlot == hotbarSlot) {
+        if (!canSwapInventory() || containerSlot < 9 || containerSlot > 44
+                || hotbarSlot < 0 || hotbarSlot > 8 || isSwapPending()) return;
+        if (containerSlot == hotbarSlot + 36) {
             switchToSlot(hotbarSlot);
             return;
         }
+        mc.playerController.windowClick(mc.player.container.windowId, containerSlot, hotbarSlot, ClickType.SWAP, mc.player);
         restoreContainerSlot = containerSlot;
         restoreHotbarSlot = hotbarSlot;
-        mc.playerController.windowClick(
-                mc.player.openContainer.windowId, containerSlot, hotbarSlot, ClickType.SWAP, mc.player);
+        restoreOwner = mc.player;
     }
 
     public static void swapBack() {
-        if (restoreContainerSlot < 0) {
-            return;
+        if (restoreContainerSlot < 0) return;
+        if (mc.player == restoreOwner && canSwapInventory()) {
+            mc.playerController.windowClick(mc.player.container.windowId, restoreContainerSlot, restoreHotbarSlot, ClickType.SWAP, mc.player);
         }
-        mc.playerController.windowClick(
-                mc.player.openContainer.windowId, restoreContainerSlot, restoreHotbarSlot, ClickType.SWAP, mc.player);
         restoreContainerSlot = -1;
         restoreHotbarSlot = -1;
+        restoreOwner = null;
     }
 
     public static boolean isSwapPending() {

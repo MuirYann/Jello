@@ -6,6 +6,7 @@ import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderGUI;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.ActiveMods;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
@@ -106,9 +107,9 @@ public class ScoreboardHUD extends Module {
 
         int lineCount = scores.size();
         int totalHeight = lineCount * 9;
-        int bottom = mc.getMainWindow().getScaledHeight() / 2 + totalHeight / 3;
-        int left = mc.getMainWindow().getScaledWidth() - width - 3;
-        int right = mc.getMainWindow().getScaledWidth() - 1;
+        int bottom = GuiManager.getHudScaledHeight() / 2 + totalHeight / 3;
+        int left = GuiManager.getHudScaledWidth() - width - 3;
+        int right = GuiManager.getHudScaledWidth() - 1;
         int backgroundAlpha = mc.gameSettings.getTextBackgroundColor(0.3F);
         int titleAlpha = mc.gameSettings.getTextBackgroundColor(0.4F);
 
@@ -184,9 +185,9 @@ public class ScoreboardHUD extends Module {
 
         int lineCount = scores.size();
         int totalHeight = lineCount * 9;
-        int bottom = mc.getMainWindow().getScaledHeight() / 2 + totalHeight / 3;
-        int left = mc.getMainWindow().getScaledWidth() - width - 3;
-        int right = mc.getMainWindow().getScaledWidth() - 1;
+        int bottom = GuiManager.getHudScaledHeight() / 2 + totalHeight / 3;
+        int left = GuiManager.getHudScaledWidth() - width - 3;
+        int right = GuiManager.getHudScaledWidth() - 1;
         int top = bottom - lineCount * 9 - (hideTitle ? 0 : 10);
 
         this.blurX = this.toWindowX(left - 2);

@@ -3,7 +3,7 @@
 
     <groupId>com.mentalfrostbyte</groupId>
     <artifactId>sigma-jello</artifactId>
-    <version>5.1.0b25pre2</version>
+    <version>5.1.0b25pre6</version>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
@@ -152,20 +152,32 @@
     <dependencies>
         <dependency>
             <groupId>com.viaversion</groupId>
-            <artifactId>viaversion</artifactId>
-            <version>5.7.1-SNAPSHOT</version>
+            <artifactId>viaversion-common</artifactId>
+            <version>5.12.3</version>
         </dependency>
 
         <dependency>
             <groupId>com.viaversion</groupId>
-            <artifactId>viabackwards</artifactId>
-            <version>5.7.1-SNAPSHOT</version>
+            <artifactId>viabackwards-common</artifactId>
+            <version>5.12.3</version>
         </dependency>
 
         <dependency>
             <groupId>com.viaversion</groupId>
-            <artifactId>viarewind</artifactId>
-            <version>4.0.14-SNAPSHOT</version>
+            <artifactId>viarewind-common</artifactId>
+            <version>4.2.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.viaversion</groupId>
+            <artifactId>viaaprilfools-common</artifactId>
+            <version>4.2.4</version>
+        </dependency>
+
+        <dependency>
+            <groupId>net.raphimc</groupId>
+            <artifactId>ViaLegacy</artifactId>
+            <version>3.1.0</version>
         </dependency>
 
         <dependency>

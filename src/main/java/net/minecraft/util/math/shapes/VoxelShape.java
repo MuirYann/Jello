@@ -56,6 +56,12 @@ public abstract class VoxelShape
 
     protected abstract DoubleList getValues(Direction.Axis axis);
 
+    /** Coordinate planes, including interior planes removed by box merging. */
+    public final DoubleList getCoords(Direction.Axis axis)
+    {
+        return this.getValues(axis);
+    }
+
     public boolean isEmpty()
     {
         return this.part.isEmpty();

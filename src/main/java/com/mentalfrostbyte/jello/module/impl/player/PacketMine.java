@@ -379,6 +379,17 @@ public class PacketMine extends Module {
 
     
     public void mine(BlockPos pos) {
+        this.mine(pos, true);
+    }
+
+    /** Automated modules keep reach/visibility/priority guards without the manual aiming filter. */
+    public boolean mineAuto(BlockPos pos) {
+        if (!this.isEnabled()) return false;
+        this.mine(pos, false);
+        return pos != null && pos.equals(breakPos);
+    }
+
+    private void mine(BlockPos pos, boolean respectManualFov) {
         if (mc.player == null || mc.world == null || pos == null) {
             return;
         }
@@ -407,7 +418,7 @@ public class PacketMine extends Module {
         if (!this.inRange(pos)) {
             return;
         }
-        if (this.onlyLooking.getCurrentValue() && !inFov(pos, (float) this.fov.getCurrentValue())) {
+        if (respectManualFov && this.onlyLooking.getCurrentValue() && !inFov(pos, (float) this.fov.getCurrentValue())) {
             return;
         }
 

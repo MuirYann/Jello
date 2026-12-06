@@ -1,3 +1,8 @@
+/*
+ * Basic/None path adapted from LiquidBounce ModuleLongJump and LongJumpNCP3161Boost,
+ * Copyright (c) 2015-2026 CCBlueX. SPDX-License-Identifier: GPL-3.0-or-later
+ * Other speed/glide selections retain their historical Jello implementations.
+ */
 package com.mentalfrostbyte.jello.module.impl.movement.longjump;
 
 
@@ -20,6 +25,8 @@ import net.minecraft.util.math.BlockPos;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 public class NCPLongJump extends Module {
+    private final com.mentalfrostbyte.jello.module.impl.movement.compat.JumpCycle basicCycle =
+            new com.mentalfrostbyte.jello.module.impl.movement.compat.JumpCycle();
     private int groundTicks;
     private int airTicks;
     private boolean jumpEventTriggered;
@@ -29,25 +36,83 @@ public class NCPLongJump extends Module {
         super(ModuleCategory.MOVEMENT, "NCP", "Longjump for NoCheatPlus.");
         this.registerSetting(new NumberSetting<>("Boost", "Longjump boost", 3.0F, 1.0F, 5.0F, 0.01F));
         this.registerSetting(new NumberSetting<>("Duration", "Speed duration", 10.0F, 7.0F, 200.0F, 1.0F));
-        this.registerSetting(new ModeSetting("Glide Mode", "The way you will glide", 1, "None", "Basic", "High"));
+        this.registerSetting(new ModeSetting("Glide Mode", "The way you will glide", 0, "None", "Basic", "High"));
         this.registerSetting(new ModeSetting("Speed Mode", "The way you will speed", 0, "Basic", "Funcraft", "Hypixel"));
     }
 
     @Override
     public void onDisable() {
+        this.basicCycle.reset();
         this.jumpEventTriggered = false;
         mc.timer.timerSpeed = 1.0F;
-        MovementUtil.moveInDirection(MovementUtil.getDumberSpeed() * 0.7);
+        if (mc.player != null && !this.basicMode()) {
+            MovementUtil.moveInDirection(MovementUtil.getDumberSpeed() * 0.7);
+        }
     }
 
     @Override
     public void onEnable() {
+        this.basicCycle.reset();
         this.jumpEventTriggered = false;
         this.groundTicks = 0;
     }
 
+    private boolean basicMode() {
+        return "Basic".equals(this.getStringSettingValueByName("Speed Mode"))
+                && "None".equals(this.getStringSettingValueByName("Glide Mode"));
+    }
+
+    @EventTarget
+    public void onInput(com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveInput event) {
+        if (!this.isEnabled() || !this.basicMode() || mc.player == null || mc.world == null
+                || !mc.player.isOnGround() || mc.player.isPassenger() || mc.player.isInWater()
+                || mc.player.isInLava() || mc.player.isOnLadder() || event.sneaking
+                || !com.mentalfrostbyte.jello.module.impl.movement.compat.MovementPhysics.moving(event.forward, event.strafe)) {
+            return;
+        }
+        boolean jump = this.getParent().getBooleanValueFromSettingName("Auto Jump");
+        if (!jump && this.getParent().getBooleanValueFromSettingName("BorderJump")) {
+            var direction = com.mentalfrostbyte.jello.module.impl.movement.compat.MovementPhysics.strafe(
+                    0.0, 0.0, mc.player.rotationYaw, event.forward, event.strafe,
+                    Math.max(0.15, Math.hypot(mc.player.getMotion().x, mc.player.getMotion().z)), 1.0);
+            jump = mc.world.hasNoCollisions(mc.player,
+                    mc.player.getBoundingBox().offset(direction.x(), -0.6, direction.z()));
+        }
+        if (jump && !this.basicCycle.hasJumped()) {
+            event.jumping = true;
+        }
+    }
+
+    private void basicMove(EventMove event) {
+        if (mc.player.isPassenger() || mc.player.isInWater() || mc.player.isInLava() || mc.player.isOnLadder()) {
+            this.basicCycle.reset();
+            return;
+        }
+        if (this.basicCycle.updateGround(mc.player.isOnGround())) {
+            if (this.getParent().getBooleanValueFromSettingName("Auto Disable")) {
+                this.getParent().setEnabled(false);
+            }
+            return;
+        }
+        if (this.basicCycle.consumeBoost()) {
+            double boost = this.getNumberValueBySettingName("Boost");
+            event.setX(event.getX() * boost);
+            event.setZ(event.getZ() * boost);
+            mc.player.setMotion(event.getX(), mc.player.getMotion().y, event.getZ());
+        }
+        if (this.basicCycle.hasJumped() && !MovementUtil.isMoving()) {
+            event.setX(0.0);
+            event.setZ(0.0);
+            mc.player.setMotion(0.0, mc.player.getMotion().y, 0.0);
+        }
+    }
+
     @EventTarget
     public void onMove(EventMove e) {
+        if (this.isEnabled() && mc.player != null && this.basicMode()) {
+            this.basicMove(e);
+            return;
+        }
         if (this.isEnabled() && mc.player != null) {
             if (mc.player.isOnGround()) {
                 this.airTicks = 0;
@@ -141,6 +206,10 @@ public class NCPLongJump extends Module {
 
     @EventTarget
     public void onJump(EventJump event) {
+        if (this.isEnabled() && mc.player != null && this.basicMode()) {
+            this.basicCycle.jump();
+            return;
+        }
         if (this.isEnabled() && mc.player != null) {
             this.jumpEventTriggered = true;
             this.strafeSpeed = MovementUtil.getDumberSpeed();

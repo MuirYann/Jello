@@ -64,6 +64,6 @@ public class JelloOptionsButton extends IngameMenuScreen {
 
     @Override
     public boolean isPauseScreen() {
-        return false;
+        return Client.getInstance().clientMode != ClientMode.JELLO && super.isPauseScreen();
     }
 }

@@ -5,6 +5,7 @@ import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.base.elements.Element;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.button.types.BezierButton;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
 import com.mentalfrostbyte.jello.util.system.math.SmoothInterpolator;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
@@ -88,10 +89,12 @@ public class Bezier extends Element {
               RenderUtil2.applyAlpha(ClientColors.DARK_BLUE_GREY.getColor(), partialTicks)
       );
       List<Vector2d> var15 = var12.generateInterpolatedPoints(var11);
+       UiDrawContext context = UiDrawContext.current();
+       float inheritedOpacity = context == null ? 1.0F : context.opacity();
       GL11.glPushMatrix();
       GL11.glTranslatef((float)(this.xA + var5), (float)(this.yA + var5), 0.0F);
       GL11.glLineWidth(1.0F);
-      GL11.glColor4d(0.0, 0.0, 0.0, 0.6F * partialTicks);
+      GL11.glColor4d(0.0, 0.0, 0.0, 0.6F * partialTicks * inheritedOpacity);
       GL11.glAlphaFunc(519, 0.0F);
       RenderSystem.enableBlend();
       RenderSystem.disableTexture();
@@ -107,7 +110,7 @@ public class Bezier extends Element {
       GL11.glVertex2f(var6, 0.0F);
       GL11.glEnd();
       GL11.glLineWidth(3.0F);
-      GL11.glColor4d(0.0, 0.2F, 0.4F, 0.2F);
+      GL11.glColor4d(0.0, 0.2F, 0.4F, 0.2F * inheritedOpacity);
       GL11.glBegin(3);
       GL11.glVertex2f(0.0F, var6);
       GL11.glVertex2f((float)(this.field20608.getXA() - var5 + 5), (float)(this.field20608.getYA() - var5 + 5));

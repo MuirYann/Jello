@@ -3,7 +3,6 @@ package com.mentalfrostbyte.jello.module.impl.render.jello;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventReceivePacket;
 import com.mentalfrostbyte.jello.event.impl.game.network.EventSendPacket;
-import com.mentalfrostbyte.jello.event.impl.game.render.EventRender2DOffset;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
@@ -17,11 +16,11 @@ import com.mentalfrostbyte.jello.module.impl.render.jello.nametags.FurnaceTracke
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
-import com.mentalfrostbyte.jello.util.client.render.SigmaFont;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.player.PlayerUtil;
 import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
+import com.mentalfrostbyte.jello.util.game.render.HudWetness;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.world.PositionUtil;
 import com.mentalfrostbyte.jello.util.game.world.blocks.BlockUtil;
@@ -42,14 +41,12 @@ import net.minecraft.network.play.server.SOpenWindowPacket;
 import net.minecraft.network.play.server.SSetSlotPacket;
 import net.minecraft.network.play.server.SWindowPropertyPacket;
 import net.minecraft.util.math.BlockPos;
-import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 import org.newdawn.slick.TrueTypeFont;
 import org.newdawn.slick.opengl.Texture;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 import java.awt.*;
-import java.nio.FloatBuffer;
 import java.util.List;
 import java.util.*;
 import java.util.Map.Entry;
@@ -205,11 +202,14 @@ public class NameTags extends Module {
 
     @EventTarget
     public void on3D(EventRender3D event) {
-        if (this.isEnabled()) {
+        if (this.isEnabled() && mc.world != null && mc.player != null) {
+            // All tags sample this frame's world before any tag background or text is drawn.
+            // BlurEngine's later capture remains dedicated to the 2D HUD.
+            if (this.getBooleanValueFromSettingName("Blur") && Client.getInstance().guiManager.getHqIngameBlur()) {
+                BlurEngine.captureScene();
+            }
             RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
             boolean shouldMagnify = this.getBooleanValueFromSettingName("Magnify");
-
-            this.tagAnchors.clear();
 
             for (Entity entity : this.entities) {
                 float scale = 1.0F;
@@ -217,7 +217,13 @@ public class NameTags extends Module {
                     scale = (float) Math.max(1.0, Math.sqrt(PositionUtil.calculateDistanceSquared(entity) / 30.0));
                 }
 
-                this.addTagAnchor(entity, null, scale);
+                this.drawNametag(
+                        PositionUtil.getEntityPosition(entity).x,
+                        PositionUtil.getEntityPosition(entity).y + (double) entity.getHeight(),
+                        PositionUtil.getEntityPosition(entity).z,
+                        entity,
+                        scale,
+                        null);
                 entity.getDataManager().set(Entity.CUSTOM_NAME_VISIBLE, false);
             }
 
@@ -260,7 +266,13 @@ public class NameTags extends Module {
                                             Math.sqrt(PositionUtil.calculateDistanceSquared(entity) / 30.0));
                                 }
 
-                                this.addTagAnchor(entity, this.field24007.get(uuid), scale);
+                                this.drawNametag(
+                                        PositionUtil.getEntityPosition(entity).x,
+                                        PositionUtil.getEntityPosition(entity).y + (double) entity.getHeight(),
+                                        PositionUtil.getEntityPosition(entity).z,
+                                        entity,
+                                        scale,
+                                        this.field24007.get(uuid));
                                 entity.getDataManager().set(Entity.CUSTOM_NAME_VISIBLE, false);
                             }
                         }
@@ -289,8 +301,10 @@ public class NameTags extends Module {
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glDepthMask(false);
 
-        float smeltingProgress = Math.min(furnace.smeltTime / furnace.smeltProgress, 1.0F);
-        float cooldownProgress = Math.min((float) furnace.smeltDelay / (float) furnace.cooldown, 1.0F);
+        float smeltingProgress = furnace.smeltProgress > 0.0F
+                ? Math.max(0.0F, Math.min(furnace.smeltTime / furnace.smeltProgress, 1.0F)) : 0.0F;
+        float cooldownProgress = furnace.cooldown > 0
+                ? Math.max(0.0F, Math.min((float) furnace.smeltDelay / (float) furnace.cooldown, 1.0F)) : 0.0F;
         int padding = 14;
         GL11.glPushMatrix();
         GL11.glAlphaFunc(GL11.GL_GREATER, 0.0F);
@@ -315,8 +329,11 @@ public class NameTags extends Module {
 
         GL11.glTranslated(-boxWidth / 2, -boxHeight / 2, 0.0);
 
-        RenderUtil.drawRect(0.0F, 0.0F, (float) boxWidth, (float) boxHeight, this.backgroundColor);
-        RenderUtil.drawRoundedRect(0.0F, 0.0F, (float) boxWidth, (float) boxHeight, 20.0F, 0.5F);
+        boolean blurred = this.drawBackdrop(0, 0, boxWidth, boxHeight);
+        RenderUtil.drawRect(0.0F, 0.0F, (float) boxWidth, (float) boxHeight,
+                blurred ? RenderUtil.applyAlpha(this.backgroundColor, 0.32F) : this.backgroundColor);
+        RenderUtil.drawRoundedRect(0.0F, 0.0F, (float) boxWidth, (float) boxHeight, 20.0F, blurred ? 0.28F : 0.5F);
+        HudWetness.draw(0.0F, 0.0F, (float) boxWidth, (float) boxHeight, 20.0F, furnacePos.hashCode(), 1.0F);
 
         RenderUtil.drawString(font, padding, (float) (padding - 5), "Furnace", ClientColors.LIGHT_GREYISH_BLUE.getColor());
         if (outputItem == null) {
@@ -349,143 +366,124 @@ public class NameTags extends Module {
         GL11.glDisable(GL11.GL_BLEND);
     }
 
-    private final List<TagAnchor> tagAnchors = new ArrayList<>();
+    public void drawNametag(double x, double y, double z, Entity var7, float var8, String var9) {
+        TrueTypeFont var12 = ResourceRegistry.JelloLightFont25;
+        String var13 = var9 == null ? var7.getName().getString().replaceAll("§.", "") : var9;
+        if (Client.getInstance().moduleManager.getModuleByClass(NameProtect.class).isEnabled()
+                && var13.equals(mc.getSession().getUsername())) {
+            var13 = Client.getInstance().moduleManager.getModuleByClass(NameProtect.class)
+                    .getStringSettingValueByName("Username");
+        }
 
-    private record TagAnchor(Entity entity, String label, float centerX, float centerY, float unit) {
+        if (var13.length() == 0) {
+            return;
+        }
+
+        float var14 = (float) (x - mc.gameRenderer.getActiveRenderInfo().getPos().getX());
+        float var15 = (float) (y - mc.gameRenderer.getActiveRenderInfo().getPos().getY());
+        float var16 = (float) (z - mc.gameRenderer.getActiveRenderInfo().getPos().getZ());
+        GL11.glBlendFunc(770, 771);
+        GL11.glEnable(3042);
+        GL11.glEnable(2848);
+        GL11.glDisable(2929);
+        GL11.glDisable(2896);
+        GL11.glDepthMask(false);
+        String var17 = (float) Math.round(((LivingEntity) var7).getHealth() * 10.0F) / 10.0F + "";
+        float var18 = Math.min(((LivingEntity) var7).getHealth() / ((LivingEntity) var7).getMaxHealth(), 1.0F);
+
+
+        GL11.glPushMatrix();
+        GL11.glAlphaFunc(519, 0.0F);
+        GL11.glTranslated(var14, var15 + 0.6F - 0.33333334F * (1.0F - var8), var16);
+        GL11.glRotatef(mc.gameRenderer.getActiveRenderInfo().getYaw(), 0.0F, -1.0F, 0.0F);
+        GL11.glRotatef(mc.gameRenderer.getActiveRenderInfo().getPitch(), 1.0F, 0.0F, 0.0F);
+        GL11.glScalef(-0.009F * var8, -0.009F * var8, -0.009F * var8);
+
+
+        int var19 = this.backgroundColor;
+        if (!Client.getInstance().friendManager.isFriendPure(var7)) {
+            if (Client.getInstance().friendManager.isFriend(var7)) {
+                var19 = RenderUtil.applyAlpha(-6750208, 0.5F);
+            }
+        } else {
+            var19 = RenderUtil.applyAlpha(-16171506, 0.5F);
+        }
+
+        int var20 = RenderUtil
+                .applyAlpha(!(var7 instanceof PlayerEntity) ? ClientColors.LIGHT_GREYISH_BLUE.getColor()
+                        : new Color(Class8781.method31663((PlayerEntity) var7)).getRGB(), 0.5F);
+        int var21 = var12.getWidth(var13) / 2;
+        boolean special = field24003.containsKey(var13);
+        boolean blurActive = this.drawBackdrop(-var21 - 10 - (special ? 31 : 0), -25,
+                var21 * 2 + 20 + (special ? 58 : 0), var12.getHeight() + 27);
+        if (!special) {
+            RenderUtil.drawRoundedRect((float) (-var21 - 10), -25.0F, (float) (var21 * 2 + 20),
+                    (float) (var12.getHeight() + 27), 20.0F, blurActive ? 0.28F : 0.5F);
+            HudWetness.draw((float) (-var21 - 10), -25.0F, (float) (var21 * 2 + 20),
+                    (float) (var12.getHeight() + 27), 20.0F, var7.getEntityId(), 1.0F);
+        } else {
+            int var22 = Color.getHSBColor((float) (System.currentTimeMillis() % 10000L) / 10000.0F, 0.5F, 1.0F)
+                    .getRGB();
+
+            RenderUtil.drawImage(
+                    (float) (-var21 - 10 - 31),
+                    -25.0F, (float) (var12.getHeight() + 27),
+                    (float) (var12.getHeight() + 27),
+                    field24003.get(var13),
+                    RenderUtil.applyAlpha(var22, 0.7f)
+            );
+
+            RenderUtil.drawImage((float) (-var21 - 10 - 31 + var12.getHeight() + 27), -25.0F, 14.0F,
+                    (float) (var12.getHeight() + 27), Resources.shadowRightPNG,
+                    RenderUtil.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.6F));
+
+            RenderUtil.drawRoundedRect((float) (-var21 - 10 - 31), -25.0F, (float) (var21 * 2 + 20 + 31 + 27),
+                    (float) (var12.getHeight() + 27), 20.0F, blurActive ? 0.28F : 0.5F);
+            HudWetness.draw((float) (-var21 - 10 - 31), -25.0F, (float) (var21 * 2 + 20 + 31 + 27),
+                    (float) (var12.getHeight() + 27), 20.0F, var7.getEntityId(), 1.0F);
+            GL11.glTranslatef(27.0F, 0.0F, 0.0F);
+        }
+
+        if (blurActive) {
+            var19 = RenderUtil.applyAlpha(var19, 0.32F);
+        }
+
+        RenderUtil.drawRect((float) (-var21 - 10), -25.0F, (float) (var21 + 10), (float) (var12.getHeight() + 2),
+                var19);
+        RenderUtil.drawRect((float) (-var21 - 10),
+                (float) (var12.getHeight() - 1) - (float) ((LivingEntity) var7).hurtTime / 3.0F,
+                Math.min((float) (var21 * 2 + 20) * (var18 - 0.5F), (float) (var21 + 10)),
+                (float) (var12.getHeight() + 2), var20);
+
+
+        GL11.glTranslated(-var12.getWidth(var13) / 2, 0.0, 0.0);
+        int var26 = ResourceRegistry.JelloLightFont14.getWidth("Health: 20.0");
+        String var23 = "Health: ";
+        int var24 = var12.getWidth(var13);
+        if (var26 > var24) {
+            var23 = "H: ";
+        }
+
+        RenderUtil.drawString(var12, 0.0F, -20.0F, var13, ClientColors.LIGHT_GREYISH_BLUE.getColor());
+        RenderUtil.drawString(ResourceRegistry.JelloLightFont14, 0.0F, 10.0F, var23 + var17,
+                ClientColors.LIGHT_GREYISH_BLUE.getColor());
+
+
+        GL11.glPopMatrix();
+
+
+        GL11.glEnable(2929);
+        GL11.glEnable(2896);
+        GL11.glDisable(2848);
+        GL11.glDepthMask(true);
+        GL11.glDisable(3042);
     }
 
-    private void addTagAnchor(Entity entity, String label, float magnify) {
-        if (entity == null) {
-            return;
-        }
 
-        double posX = PositionUtil.getEntityPosition(entity).x;
-        double posY = PositionUtil.getEntityPosition(entity).y + (double) entity.getHeight() + 0.15D;
-        double posZ = PositionUtil.getEntityPosition(entity).z;
-
-        float[] head = this.projectToGui(posX, posY, posZ);
-        float[] below = this.projectToGui(posX, posY - 1.0D, posZ);
-        if (head == null || below == null) {
-            return;
-        }
-
-        float pixelsPerBlock = Math.abs(head[1] - below[1]);
-        if (pixelsPerBlock < 1.0F || pixelsPerBlock > 3000.0F) {
-            return;
-        }
-
-        this.tagAnchors.add(new TagAnchor(entity, label, head[0], head[1], 0.009F * magnify * pixelsPerBlock));
-    }
-
-    private float[] projectToGui(double worldX, double worldY, double worldZ) {
-        FloatBuffer modelView = BufferUtils.createFloatBuffer(16);
-        FloatBuffer projection = BufferUtils.createFloatBuffer(16);
-        GL11.glGetFloatv(GL11.GL_MODELVIEW_MATRIX, modelView);
-        GL11.glGetFloatv(GL11.GL_PROJECTION_MATRIX, projection);
-
-        float[] m = new float[16];
-        float[] p = new float[16];
-        modelView.get(m);
-        projection.get(p);
-
-        float vx = (float) worldX;
-        float vy = (float) worldY;
-        float vz = (float) worldZ;
-
-        float mx = m[0] * vx + m[4] * vy + m[8] * vz + m[12];
-        float my = m[1] * vx + m[5] * vy + m[9] * vz + m[13];
-        float mz = m[2] * vx + m[6] * vy + m[10] * vz + m[14];
-        float mw = m[3] * vx + m[7] * vy + m[11] * vz + m[15];
-
-        float cx = p[0] * mx + p[4] * my + p[8] * mz + p[12] * mw;
-        float cy = p[1] * mx + p[5] * my + p[9] * mz + p[13] * mw;
-        float cz = p[2] * mx + p[6] * my + p[10] * mz + p[14] * mw;
-        float cw = p[3] * mx + p[7] * my + p[11] * mz + p[15] * mw;
-
-        if (cw <= 0.0001F) {
-            return null;
-        }
-
-        float ndcX = cx / cw;
-        float ndcY = cy / cw;
-        float ndcZ = cz / cw;
-        if (ndcZ < -1.0F || ndcZ > 1.0F) {
-            return null;
-        }
-
-        float scale = (float) mc.getMainWindow().getGuiScaleFactor();
-        float width = (float) mc.getFramebuffer().framebufferWidth;
-        float height = (float) mc.getFramebuffer().framebufferHeight;
-        return new float[]{(ndcX + 1.0F) * 0.5F * width / scale, (1.0F - ndcY) * 0.5F * height / scale};
-    }
-
-    @EventTarget
-    public void onRender2D(EventRender2DOffset event) {
-        if (!this.isEnabled() || mc.player == null || mc.world == null || this.tagAnchors.isEmpty()) {
-            return;
-        }
-
-        boolean blur = this.getBooleanValueFromSettingName("Blur") && BlurEngine.frameBuff != null;
-        NameProtect nameProtect = (NameProtect) Client.getInstance().moduleManager.getModuleByClass(NameProtect.class);
-        int accentColor = ClientColors.LIGHT_GREYISH_BLUE.getColor();
-
-        for (TagAnchor anchor : this.tagAnchors) {
-            Entity entity = anchor.entity;
-            String name = anchor.label != null ? anchor.label : entity.getName().getString().replaceAll("§.", "");
-            if (name.isEmpty()) {
-                continue;
-            }
-
-            if (anchor.label == null && nameProtect != null && nameProtect.isEnabled()
-                    && name.equals(mc.getSession().getUsername())) {
-                name = nameProtect.getStringSettingValueByName("Username");
-            }
-
-            int nameSize = Math.max(6, Math.min(40, Math.round(22.0F * anchor.unit)));
-            int healthSize = Math.max(6, Math.round((float) nameSize * 0.55F));
-            int padding = Math.max(2, nameSize / 4);
-
-            float health = 0.0F;
-            float healthRatio = 0.0F;
-            if (entity instanceof LivingEntity living) {
-                health = Math.round(living.getHealth() * 10.0F) / 10.0F;
-                healthRatio = Math.max(0.0F, Math.min(1.0F, living.getHealth() / Math.max(0.01F, living.getMaxHealth())));
-            }
-
-            int boxWidth = Math.max(SigmaFont.width(name, nameSize),
-                    SigmaFont.width("Health: 20.0", healthSize)) + padding * 2;
-            int boxHeight = nameSize + healthSize + padding * 2 + 4;
-
-            int x = Math.round(anchor.centerX - (float) boxWidth / 2.0F);
-            int y = Math.round(anchor.centerY - (float) boxHeight - 4.0F);
-
-            int background = this.backgroundColor;
-            if (Client.getInstance().friendManager.isFriendPure(entity)) {
-                background = RenderUtil.applyAlpha(-16171506, 0.5F);
-            } else if (Client.getInstance().friendManager.isFriend(entity)) {
-                background = RenderUtil.applyAlpha(-6750208, 0.5F);
-            }
-
-            if (blur) {
-                RenderUtil.drawSampledBlur(x, y, boxWidth, boxHeight);
-                background = RenderUtil.applyAlpha(background, 0.30F);
-            }
-
-            RenderUtil.drawRect2((float) x, (float) y, (float) boxWidth, (float) boxHeight, background);
-            RenderUtil.drawRect2((float) x, (float) y, (float) boxWidth, 1.0F, RenderUtil.applyAlpha(0xFFFFFF, 0.10F));
-            RenderUtil.drawRect2((float) x, (float) y + (float) boxHeight - 1.0F, (float) boxWidth, 1.0F,
-                    RenderUtil.applyAlpha(0xFFFFFF, 0.10F));
-
-            SigmaFont.draw(name, (float) (x + padding), (float) (y + padding), nameSize, accentColor);
-
-            int healthColor = healthRatio > 0.5F ? 0xFF57D98B : healthRatio > 0.25F ? 0xFFF2C14E : 0xFFE05A5A;
-            int barTop = y + boxHeight - 3;
-            RenderUtil.drawRect2((float) x, (float) barTop, (float) boxWidth, 2.0F, RenderUtil.applyAlpha(0x000000, 0.35F));
-            RenderUtil.drawRect2((float) x, (float) barTop, (float) boxWidth * healthRatio, 2.0F,
-                    RenderUtil.applyAlpha(healthColor, 0.95F));
-            SigmaFont.draw("Health: " + health, (float) (x + padding), (float) (y + padding + nameSize),
-                    healthSize, RenderUtil.applyAlpha(accentColor, 0.72F));
-        }
+    private boolean drawBackdrop(int left, int top, int width, int height) {
+        return this.getBooleanValueFromSettingName("Blur")
+                && Client.getInstance().guiManager.getHqIngameBlur()
+                && RenderUtil.drawSampledBlur(left, top, width, height);
     }
 
     public static int[] waypointLabelSize(String text) {

@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -15,98 +16,115 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Hand;
 import team.sdhq.eventBus.annotations.EventTarget;
 
+/** Mending keeps running from the start threshold until the configured stop threshold. */
 public class AutoEXP extends Module {
-
     public static AutoEXP instance;
-
-    private final NumberSetting<Float> delay;
-    private final NumberSetting<Float> durability;
-    private final BooleanSetting down;
-    private final BooleanSetting onlyBroken;
-    private final BooleanSetting usingPause;
-    private final BooleanSetting onlyGround;
-
+    private final NumberSetting<Float> delay, durability, stopAt, bottlesPer;
+    private final BooleanSetting down, onlyBroken, usingPause, onlyGround, mendHands, inventory, autoDisable;
     private final Chronometer timer = new Chronometer(1_000_000L);
+    private boolean repairing;
+    private int lastThrowTick = Integer.MIN_VALUE;
 
     public AutoEXP() {
         super(ModuleCategory.COMBAT, "AutoEXP", "Throws experience bottles to repair gear");
-
-        registerSetting(delay = new NumberSetting<>("Delay", "Milliseconds between throws", 60.0F, 0.0F, 100.0F, 1.0F));
-        registerSetting(durability = new NumberSetting<>("Durability", "Throw once the worst mending piece drops below this percent", 20.0F, 1.0F, 100.0F, 1.0F));
+        registerSetting(delay = new NumberSetting<>("Delay", "Milliseconds between throws", 60.0F, 0.0F, 1000.0F, 1.0F));
+        registerSetting(durability = new NumberSetting<>("Durability", "Begin mending at this remaining durability percent", 20.0F, 1.0F, 100.0F, 1.0F));
+        registerSetting(stopAt = new NumberSetting<>("StopAt", "Continue until all mending gear reaches this percent", 90.0F, 1.0F, 100.0F, 1.0F));
+        registerSetting(bottlesPer = new NumberSetting<>("BottlesPer", "Bottles per throw batch", 1.0F, 1.0F, 16.0F, 1.0F));
         registerSetting(down = new BooleanSetting("Down", "Aim down while throwing", true));
         registerSetting(onlyBroken = new BooleanSetting("OnlyBroken", "Only throw when gear needs repair", true));
         registerSetting(usingPause = new BooleanSetting("UsingPause", "Pause while using an item", true));
         registerSetting(onlyGround = new BooleanSetting("OnlyGround", "Only throw while on ground", true));
-
+        registerSetting(mendHands = new BooleanSetting("MendHands", "Include held mending tools", true));
+        registerSetting(inventory = new BooleanSetting("InventorySwap", "Temporarily borrow bottles from the inventory", true));
+        registerSetting(autoDisable = new BooleanSetting("AutoDisable", "Disable after repair or when bottles run out", false));
         instance = this;
     }
 
-    @EventTarget
-    public void onUpdate(EventUpdate event) {
-        if (mc.player == null || mc.world == null || mc.currentScreen != null || mc.player.isSpectator()) {
-            return;
-        }
-        if (usingPause.getCurrentValue() && mc.player.isHandActive()) {
-            return;
-        }
-        if (onlyGround.getCurrentValue() && !mc.player.isOnGround()) {
-            return;
-        }
-        if (!timer.hasPassed((long) (float) delay.getCurrentValue())) {
-            return;
-        }
+    @Override public void onEnable() { reset(); }
+    @Override public void onDisable() { reset(); }
+    @EventTarget public void onWorldChange(EventLoadWorld event) { reset(); }
 
-        int slot = findExpSlot();
-        if (slot == -1) {
-            return;
-        }
-        if (onlyBroken.getCurrentValue() && !needsRepair()) {
-            return;
-        }
-
-        throwExp(slot);
+    private void reset() {
+        repairing = false;
+        lastThrowTick = Integer.MIN_VALUE;
+        timer.rewind(-1_000_000L);
     }
 
-    private void throwExp(int slot) {
+    @EventTarget public void onUpdate(EventUpdate event) {
+        if (!isEnabled() || mc.player == null || mc.world == null || mc.playerController == null
+                || mc.getConnection() == null || mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator()
+                || mc.player.openContainer != mc.player.container || !mc.player.inventory.getItemStack().isEmpty()) return;
+        if ((usingPause.getCurrentValue() && mc.player.isHandActive())
+                || (onlyGround.getCurrentValue() && !mc.player.isOnGround())
+                || lastThrowTick == mc.player.ticksExisted) return;
+
+        if (onlyBroken.getCurrentValue()) {
+            float start = durability.getCurrentValue();
+            float stop = Math.max(start, stopAt.getCurrentValue());
+            if (!repairing && needsRepair(start, true)) repairing = true;
+            if (!repairing || !needsRepair(stop, false)) {
+                boolean finished = repairing;
+                repairing = false;
+                if (finished && autoDisable.getCurrentValue()) setEnabled(false);
+                return;
+            }
+        }
+        if (!timer.hasPassed(delay.getCurrentValue().longValue())) return;
+
+        Hand hand = mc.player.getHeldItemOffhand().getItem() == Items.EXPERIENCE_BOTTLE
+                ? Hand.OFF_HAND : Hand.MAIN_HAND;
         int old = mc.player.inventory.currentItem;
-        boolean swapped = slot != old;
-        if (swapped) {
-            InventorySwitch.switchToSlot(slot);
+        int slot = hand == Hand.OFF_HAND ? old : InventorySwitch.findItem(Items.EXPERIENCE_BOTTLE);
+        boolean borrowed = false;
+        if (slot == -1 && inventory.getCurrentValue() && !InventorySwitch.isSwapPending()) {
+            int source = InventorySwitch.findItemContainerSlot(Items.EXPERIENCE_BOTTLE);
+            if (source >= 9 && source < 36 && InventorySwitch.canSwapInventory()) {
+                InventorySwitch.silentSwap(source, old);
+                borrowed = InventorySwitch.isSwapPending();
+                if (borrowed) slot = old;
+            }
         }
-        if (down.getCurrentValue()) {
-            Rotations.look(mc.player.rotationYaw, 88.0F);
+        if (slot == -1) {
+            if (autoDisable.getCurrentValue()) setEnabled(false);
+            return;
         }
-        mc.playerController.processRightClick(mc.player, mc.world, Hand.MAIN_HAND);
-        mc.player.swingArm(Hand.MAIN_HAND);
-        if (swapped) {
+        float pitch = mc.player.rotationPitch;
+        try {
+            if (hand == Hand.MAIN_HAND) InventorySwitch.switchToSlot(slot);
+            if (down.getCurrentValue()) {
+                Rotations.look(mc.player.rotationYaw, 90.0F, false);
+                // The protocol bridge may emit an additional full move in processRightClick.
+                mc.player.rotationPitch = 90.0F;
+            }
+            int limit = Math.min(bottlesPer.getCurrentValue().intValue(), mc.player.getHeldItem(hand).getCount());
+            for (int i = 0; i < limit; i++) {
+                if (!mc.playerController.processRightClick(mc.player, mc.world, hand).isSuccessOrConsume()) break;
+                lastThrowTick = mc.player.ticksExisted;
+            }
+            if (lastThrowTick == mc.player.ticksExisted) {
+                mc.player.swingArm(hand);
+                timer.reset();
+            }
+        } finally {
+            mc.player.rotationPitch = pitch;
+            if (borrowed) InventorySwitch.swapBack();
             InventorySwitch.switchToSlot(old);
         }
-        timer.reset();
     }
 
-    private boolean needsRepair() {
-        float threshold = (float) durability.getCurrentValue();
+    private boolean needsRepair(float percent, boolean inclusive) {
         for (ItemStack stack : mc.player.inventory.armorInventory) {
-            if (stack.isEmpty() || stack.getMaxDamage() == 0) {
-                continue;
-            }
-            if (EnchantmentHelper.getEnchantmentLevel(Enchantments.MENDING, stack) <= 0) {
-                continue;
-            }
-            float remaining = (float) (stack.getMaxDamage() - stack.getDamage()) / (float) stack.getMaxDamage() * 100.0F;
-            if (remaining <= threshold) {
-                return true;
-            }
+            if (needsRepair(stack, percent, inclusive)) return true;
         }
-        return false;
+        return mendHands.getCurrentValue() && (needsRepair(mc.player.getHeldItemMainhand(), percent, inclusive)
+                || needsRepair(mc.player.getHeldItemOffhand(), percent, inclusive));
     }
 
-    private int findExpSlot() {
-        for (int i = 0; i < 9; i++) {
-            if (mc.player.inventory.getStackInSlot(i).getItem() == Items.EXPERIENCE_BOTTLE) {
-                return i;
-            }
-        }
-        return -1;
+    private static boolean needsRepair(ItemStack stack, float percent, boolean inclusive) {
+        if (stack.isEmpty() || !stack.isDamageable() || stack.getDamage() <= 0
+                || EnchantmentHelper.getEnchantmentLevel(Enchantments.MENDING, stack) <= 0) return false;
+        double remaining = 100.0D * (stack.getMaxDamage() - stack.getDamage()) / stack.getMaxDamage();
+        return inclusive ? remaining <= percent : remaining < percent;
     }
 }

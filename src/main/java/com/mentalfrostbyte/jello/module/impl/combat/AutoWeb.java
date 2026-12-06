@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.module.impl.combat;
 
+import com.mentalfrostbyte.jello.event.impl.game.world.EventLoadWorld;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -16,6 +17,9 @@ import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.vector.Vector3d;
 import team.sdhq.eventBus.annotations.EventTarget;
+
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 
 
@@ -70,9 +74,33 @@ public class AutoWeb extends Module {
         instance = this;
     }
 
+    @Override
+    public void onDisable() {
+        resetState();
+    }
+
+    @EventTarget
+    public void onWorldChange(EventLoadWorld event) {
+        resetState();
+    }
+
+    private void resetState() {
+        hudTarget = null;
+        progress = 0;
+        timer.reset();
+    }
+
     @EventTarget
     public void onUpdate(EventUpdate event) {
+        if (!isEnabled()) {
+            return;
+        }
         if (mc.player == null || mc.world == null) {
+            resetState();
+            return;
+        }
+        if (mc.currentScreen != null || !mc.player.isAlive() || mc.player.isSpectator() || mc.player.isCreative()) {
+            resetState();
             return;
         }
         if (!timer.hasPassed((long) (float) placeDelay.getCurrentValue())) {
@@ -89,106 +117,117 @@ public class AutoWeb extends Module {
         hudTarget = null;
         float offsetValue = offset.getCurrentValue();
         int max = (int) (float) maxWebs.getCurrentValue();
+        int prediction = (int) (float) predictTicks.getCurrentValue();
 
         for (PlayerEntity enemy : CombatUtil.getEnemies(targetRange.getCurrentValue())) {
-            hudTarget = enemy;
-            Vector3d base = (int) (float) predictTicks.getCurrentValue() > 0
-                    ? CombatUtil.getEntityPosVec(enemy, (int) (float) predictTicks.getCurrentValue())
-                    : enemy.getPositionVec();
-
-            int webs = countWebs(enemy, base, offsetValue);
-
-
-
-            if (down.getCurrentValue() && placeWeb(new BlockPos(base.x, base.y, base.z))) {
-                webs++;
+            if (!isValidWebTarget(enemy)) {
+                continue;
             }
+            hudTarget = enemy;
+            Vector3d base = prediction > 0 ? CombatUtil.getEntityPosVec(enemy, prediction) : enemy.getPositionVec();
+            AxisAlignedBB predictedBounds = enemy.getBoundingBox().offset(
+                    base.x - enemy.getPosX(), base.y - enemy.getPosY(), base.z - enemy.getPosZ());
+            Set<BlockPos> candidates = buildCandidates(base, predictedBounds, offsetValue);
 
+            int webs = 0;
+            for (BlockPos pos : candidates) {
+                if (mc.world.getBlockState(pos).getBlock() == Blocks.COBWEB) {
+                    webs++;
+                }
+            }
             if (webs >= max) {
                 continue;
             }
 
-            if (feet.getCurrentValue()) {
-                webs = placeLayer(enemy, base, offsetValue, 0.0D, webs, max);
-            }
-            if (face.getCurrentValue() && webs < max) {
-                placeLayer(enemy, base, offsetValue, 1.1D, webs, max);
-            }
-        }
-    }
-
-
-    private int countWebs(PlayerEntity target, Vector3d base, float offsetValue) {
-        int webs = 0;
-        for (float x : new float[]{0.0F, offsetValue, -offsetValue}) {
-            for (float z : new float[]{0.0F, offsetValue, -offsetValue}) {
-                for (float y : new float[]{0.0F, 1.0F, -1.0F}) {
-                    BlockPos pos = new BlockPos(base.x + x, base.y + y, base.z + z);
-                    if (new AxisAlignedBB(pos).intersects(target.getBoundingBox())
-                            && mc.world.getBlockState(pos).getBlock() == Blocks.COBWEB) {
-                        webs++;
-                    }
+            for (BlockPos pos : candidates) {
+                if (webs >= max || progress >= (int) (float) blocksPer.getCurrentValue()) {
+                    break;
                 }
-            }
-        }
-        return webs;
-    }
-
-    private int placeLayer(PlayerEntity target, Vector3d base, float offsetValue, double dy, int webs, int max) {
-        for (float x : new float[]{0.0F, offsetValue, -offsetValue}) {
-            for (float z : new float[]{0.0F, offsetValue, -offsetValue}) {
-                BlockPos pos = new BlockPos(base.x + x, base.y + dy, base.z + z);
-                if (new AxisAlignedBB(pos).intersects(target.getBoundingBox()) && placeWeb(pos)) {
+                if (mc.world.getBlockState(pos).getBlock() == Blocks.COBWEB) {
+                    continue;
+                }
+                if (placeWeb(pos)) {
                     webs++;
-                    if (webs >= max) {
-                        return webs;
-                    }
                 }
             }
         }
-        return webs;
+    }
+
+    private boolean isValidWebTarget(PlayerEntity target) {
+        return target != null && target.isAlive() && !target.isSpectator() && !target.isCreative()
+                && CombatUtil.isValid(target, targetRange.getCurrentValue());
+    }
+
+
+
+    private Set<BlockPos> buildCandidates(Vector3d base, AxisAlignedBB bounds, float offsetValue) {
+        Set<BlockPos> candidates = new LinkedHashSet<>();
+        if (down.getCurrentValue()) {
+            candidates.add(new BlockPos(base.x, base.y, base.z).down());
+        }
+        if (feet.getCurrentValue()) {
+            addLayerCandidates(candidates, base, bounds, offsetValue, 0.0D);
+        }
+        if (face.getCurrentValue()) {
+            addLayerCandidates(candidates, base, bounds, offsetValue, 1.1D);
+        }
+        return candidates;
+    }
+
+    private void addLayerCandidates(Set<BlockPos> candidates, Vector3d base, AxisAlignedBB bounds,
+                                    float offsetValue, double dy) {
+        float[] offsets = {0.0F, offsetValue, -offsetValue};
+        for (float dx : offsets) {
+            for (float dz : offsets) {
+                BlockPos pos = new BlockPos(base.x + dx, base.y + dy, base.z + dz);
+                if (new AxisAlignedBB(pos).intersects(bounds)) {
+                    candidates.add(pos);
+                }
+            }
+        }
     }
 
     private boolean placeWeb(BlockPos pos) {
         if (progress >= (int) (float) blocksPer.getCurrentValue()) {
             return false;
         }
-        if (detectMining.getCurrentValue() && PacketMine.instance.isMining(pos)) {
+        if (detectMining.getCurrentValue() && PacketMine.instance != null && PacketMine.instance.isMining(pos)) {
             return false;
         }
-        if (!mc.world.getBlockState(pos).getMaterial().isReplaceable()) {
+        if (!BlockPlace.canReplace(pos)
+                || BlockPlace.getPlaceSide(pos, placeRange.getCurrentValue()) == null) {
             return false;
         }
 
-
-        if (mc.player.getEyePosition(1.0F).distanceTo(BlockPlace.center(pos)) > placeRange.getCurrentValue()) {
-            return false;
-        }
         int slot = findWebSlot();
         if (slot == -1) {
             return false;
         }
-
         int old = mc.player.inventory.currentItem;
-        if (slot != old) {
+        boolean swapped = slot != old;
+        if (swapped) {
             InventorySwitch.switchToSlot(slot);
         }
-        boolean placed = BlockPlace.placeRaw(pos, rotate.getCurrentValue());
-        if (slot != old) {
-            InventorySwitch.switchToSlot(old);
+        boolean placed;
+        try {
+            placed = BlockPlace.placeRaw(pos, rotate.getCurrentValue());
+        } finally {
+            if (swapped) {
+                InventorySwitch.switchToSlot(old);
+            }
         }
         if (placed) {
             progress++;
+            timer.reset();
         }
         return placed;
     }
 
     private int findWebSlot() {
-        for (int i = 0; i < 9; i++) {
-            if (mc.player.inventory.getStackInSlot(i).getItem() == Blocks.COBWEB.asItem()) {
-                return i;
-            }
+        if (!inventorySwap.getCurrentValue()) {
+            return mc.player.inventory.getStackInSlot(mc.player.inventory.currentItem).getItem() == Blocks.COBWEB.asItem()
+                    ? mc.player.inventory.currentItem : -1;
         }
-        return -1;
+        return InventorySwitch.findItem(Blocks.COBWEB.asItem());
     }
 }

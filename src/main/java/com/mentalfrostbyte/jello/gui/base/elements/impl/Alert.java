@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl;
 
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.alerts.AlertComponent;
 import com.mentalfrostbyte.jello.gui.base.alerts.ComponentType;
@@ -14,19 +15,17 @@ import com.mentalfrostbyte.jello.managers.util.account.microsoft.Account;
 import com.mentalfrostbyte.jello.util.client.network.microsoft.CookieLoginUtil;
 import com.mentalfrostbyte.jello.util.client.network.microsoft.MicrosoftLoginUtil;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
+import com.mentalfrostbyte.jello.util.client.render.ui.UiTransform;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.system.FileUtil;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
-import com.mentalfrostbyte.jello.util.system.network.ImageUtil;
 import net.minecraft.client.Minecraft;
 import org.newdawn.slick.opengl.Texture;
-import org.newdawn.slick.util.BufferedImageUtil;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -48,7 +47,7 @@ public class Alert extends Element {
     public List<Button> buttons = new ArrayList<>();
 
     public Alert(CustomGuiScreen screen, String iconName, boolean var3, String name, AlertComponent... var5) {
-        super(screen, iconName, 0, 0, Minecraft.getInstance().getMainWindow().getWidth(), Minecraft.getInstance().getMainWindow().getHeight(), false);
+        super(screen, iconName, 0, 0, GuiManager.getScreenWidth(), GuiManager.getScreenHeight(), false);
         this.field21283 = var3;
         this.alertName = name;
         this.setHovered(false);
@@ -104,6 +103,25 @@ public class Alert extends Element {
                         button.onClick((var1x, var2x) -> {
                             switch (button.text) {
                                 case "Cookie login" -> {
+                                    this.inputMap = this.method13599();
+                                    String pasted = this.inputMap.get("Cookie");
+                                    if (pasted != null && !pasted.trim().isEmpty()) {
+                                        new Thread(() -> {
+                                            Account account = Client.getInstance().accountManager.loginWithCookies(pasted);
+                                            Minecraft.getInstance().execute(() -> {
+                                                if (account == null) {
+                                                    Client.getInstance().soundManager.play("error");
+                                                } else {
+                                                    this.inputMap = this.method13599();
+                                                    this.method13603(false);
+                                                    if (AltManagerScreen.instance != null) {
+                                                        AltManagerScreen.instance.updateAccountList(false);
+                                                    }
+                                                }
+                                            });
+                                        }, "Sigma-Cookie-Login").start();
+                                        return;
+                                    }
                                     File file = FileUtil.getFileFromDialog();
                                     if (file != null) {
                                         try {
@@ -161,24 +179,35 @@ public class Alert extends Element {
                                 }
                                 case "Token login" -> {
                                     this.inputMap = this.method13599();
-                                    String token = this.inputMap.get("Email");
-                                    if (token != null && !token.isEmpty()) {
+                                    String token = this.inputMap.get("Token");
+                                    if (token == null || token.trim().isEmpty()) {
+                                        token = this.inputMap.get("Email");
+                                    }
+                                    final String finalToken = token == null ? "" : token.trim();
+                                    if (!finalToken.isEmpty()) {
                                         new Thread(() -> {
-                                            Account account = new Account("Token Account", "Token ID", token);
-                                            try {
-                                                if (Client.getInstance().accountManager.login(account)) {
-                                                    Client.getInstance().accountManager.updateAccount(account);
-                                                    Minecraft.getInstance().execute(() -> {
-                                                        this.method13603(false);
+                                            String clean = finalToken;
+                                            boolean refresh = clean.regionMatches(true, 0, "refresh:", 0, 8)
+                                                    || clean.startsWith("M.C")
+                                                    || clean.startsWith("0.A")
+                                                    || clean.length() > 300 && !clean.startsWith("eyJ");
+                                            Account account = refresh
+                                                    ? Client.getInstance().accountManager.loginWithRefreshToken(clean)
+                                                    : Client.getInstance().accountManager.loginWithAccessToken(clean);
+                                            if (account == null && !refresh) {
+                                                account = Client.getInstance().accountManager.loginWithRefreshToken(clean);
+                                            }
+                                            if (account != null) {
+                                                Minecraft.getInstance().execute(() -> {
+                                                    this.method13603(false);
+                                                    if (AltManagerScreen.instance != null) {
                                                         AltManagerScreen.instance.updateAccountList(false);
-                                                    });
-                                                } else {
-                                                    Client.getInstance().soundManager.play("error");
-                                                }
-                                            } catch (Exception e) {
+                                                    }
+                                                });
+                                            } else {
                                                 Client.getInstance().soundManager.play("error");
                                             }
-                                        }).start();
+                                        }, "Sigma-Token-Login").start();
                                     } else {
                                         Client.getInstance().soundManager.play("error");
                                     }
@@ -296,25 +325,40 @@ public class Alert extends Element {
                 : 0.5F + QuadraticEasing.easeOutQuad(var1, 0.0F, 1.0F, 1.0F) * 0.5F;
     }
 
+    private float animationScale(float progress) {
+        return this.method13602(progress, 1.0F);
+    }
+
+    @Override
+    protected UiTransform getContentTransform() {
+        float scale = this.animationScale(this.field21282.calcPercent());
+        double centerX = this.getWidthA() * 0.5;
+        double centerY = this.getHeightA() * 0.5;
+        return UiTransform.IDENTITY
+                .translate(centerX, centerY)
+                .scale(scale, scale)
+                .translate(-centerX, -centerY);
+    }
+
     @Override
     public void draw(float partialTicks) {
-        if (this.field21282.calcPercent() != 0.0F) {
+        float progress = this.field21282.calcPercent();
+        if (progress != 0.0F) {
             int var4 = this.field21284 + 60;
             int var5 = this.field21285 + 60;
-            float var7 = !this.isHovered() ? this.field21282.calcPercent() : Math.min(this.field21282.calcPercent() / 0.25F, 1.0F);
-            float var8 = this.method13602(this.field21282.calcPercent(), 1.0F);
+            float var7 = !this.isHovered() ? progress : Math.min(progress / 0.25F, 1.0F);
+            float var8 = this.animationScale(progress);
             var4 = (int) ((float) var4 * var8);
             var5 = (int) ((float) var5 * var8);
-            RenderUtil.drawTexture(
-                    -5.0F,
-                    -5.0F,
-                    (float) (this.getWidthA() + 10),
-                    (float) (this.getHeightA() + 10),
-                    this.field21281,
-                    RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), var7)
-            );
-            RenderUtil.drawRoundedRect(
-                    0.0F, 0.0F, (float) this.getWidthA(), (float) this.getHeightA(), RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.1F * var7)
+            // Use a stable solid dim layer instead of a framebuffer readback blur.
+            // The old blur texture could be captured with the wrong stride/state and
+            // produced full-screen scanline bands behind modal dialogs.
+            RenderUtil.drawRect(
+                    0.0F,
+                    0.0F,
+                    (float) this.getWidthA(),
+                    (float) this.getHeightA(),
+                    RenderUtil2.applyAlpha(ClientColors.DEEP_TEAL.getColor(), 0.62F * var7)
             );
             if (var4 > 0) {
                 RenderUtil.method11465(
@@ -322,8 +366,6 @@ public class Alert extends Element {
                 );
             }
 
-            super.method13279(var8, var8);
-            super.method13224();
             super.draw(var7);
         } else {
             if (this.isFocused()) {
@@ -339,10 +381,11 @@ public class Alert extends Element {
         if (!super.onClick(mouseX, mouseY, mouseButton)) {
             int var6 = this.field21284 + 60;
             int var7 = this.field21285 + 60;
-            if (mouseX > (this.widthA - var6) / 2
-                    && mouseX < (this.widthA - var6) / 2 + var6
-                    && mouseY > (this.heightA - var7) / 2
-                    && mouseY < (this.heightA - var7) / 2 + var7) {
+            UiTransform.Point local = this.getChildrenScreenTransform().inverse(mouseX, mouseY);
+            if (local.x() > (this.widthA - var6) / 2.0
+                    && local.x() < (this.widthA + var6) / 2.0
+                    && local.y() > (this.heightA - var7) / 2.0
+                    && local.y() < (this.heightA + var7) / 2.0) {
                 return false;
             } else {
                 this.method13603(false);
@@ -354,18 +397,9 @@ public class Alert extends Element {
     }
 
     public void method13603(boolean var1) {
-        if (var1 && !this.isHovered()) {
-            try {
-                if (this.field21281 != null) {
-                    this.field21281.release();
-                }
-
-                this.field21281 = BufferedImageUtil.getTexture(
-                        "blur", ImageUtil.method35036(0, 0, this.getWidthA(), this.getHeightA(), 5, 10, ClientColors.LIGHT_GREYISH_BLUE.getColor(), true)
-                );
-            } catch (IOException var5) {
-                Client.getInstance().logger.error(var5.getMessage());
-            }
+        if (!var1 && this.field21281 != null) {
+            this.field21281.release();
+            this.field21281 = null;
         }
 
         if (this.isHovered() != var1 && !var1) {
