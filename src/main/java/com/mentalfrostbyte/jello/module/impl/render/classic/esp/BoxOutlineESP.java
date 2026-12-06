@@ -4,6 +4,7 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.RenderShapeMode;
 import com.mentalfrostbyte.jello.module.settings.impl.ColorSetting;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
@@ -32,13 +33,24 @@ public class BoxOutlineESP extends Module {
 
     @EventTarget
     public void onRender(EventRender3D event) {
-        if (this.isEnabled()) {
-            if (mc.player != null && mc.world != null) {
+        if (!isEnabled() || mc.player == null || mc.world == null) return;
+        try (EspRenderState ignored = new EspRenderState()) {
+            boolean stencil = false;
+            try {
                 this.method16509();
                 RenderUtil.beginStencilWrite();
+                stencil = true;
+                RenderSystem.colorMask(false, false, false, false);
+                GL11.glColorMask(false, false, false, false);
+                RenderSystem.depthMask(false);
+                GL11.glDepthMask(false);
                 GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
                 this.method16508(false);
                 RenderUtil.configureStencilTest(RenderShapeMode.OUTLINE);
+                RenderSystem.colorMask(true, true, true, true);
+                GL11.glColorMask(true, true, true, true);
+                RenderSystem.depthMask(false);
+                GL11.glDepthMask(false);
                 GL11.glLineWidth(3.0F);
                 RenderSystem.alphaFunc(518, 0.0F);
                 RenderSystem.enableAlphaTest();
@@ -47,9 +59,8 @@ public class BoxOutlineESP extends Module {
                 GL11.glEnable(3042);
                 GL11.glDisable(2896);
                 this.method16508(true);
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                RenderUtil.endStencilWrite();
-                this.method16510();
+            } finally {
+                if (stencil) RenderUtil.endStencilWrite();
             }
         }
     }
@@ -83,6 +94,7 @@ public class BoxOutlineESP extends Module {
                                             Resources.shadowPNG,
                                             this.color,
                                             false);
+                                    Resources.shoutIconPNG.bind();
                                     GL11.glPopMatrix();
                                 }
                             });

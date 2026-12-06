@@ -31,7 +31,6 @@ import com.mentalfrostbyte.jello.util.client.render.SigmaFont;
 import com.mentalfrostbyte.jello.util.client.render.SkijaFontRenderer;
 import com.mentalfrostbyte.jello.util.client.network.youtube.YoutubeUtil;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
-import com.mentalfrostbyte.jello.util.system.network.ImageUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
 import org.newdawn.slick.opengl.Texture;
 
@@ -54,8 +53,7 @@ public class MusicPlayer extends AnimatedIconPanel {
     private final Button forwards;
     private final Button backwards;
     private final VolumeSlider volumeSlider;
-    private int field20863;
-    private Texture texture;
+    private final MusicPlayerHeader header;
     private final CustomGuiScreen field20865;
     public SearchBox searchBox;
     public ProgressBar field20867;

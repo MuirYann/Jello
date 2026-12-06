@@ -342,6 +342,7 @@ public class NetworkManager extends SimpleChannelInboundHandler<IPacket<?>> {
         } else {
             this.channel.eventLoop().execute(write);
         }
+        PacketSubmission.dispatched(this, inPacket);
     }
 
     private void writePacket(IPacket<?> packet, @Nullable GenericFutureListener<? extends Future<? super Void>> listener,

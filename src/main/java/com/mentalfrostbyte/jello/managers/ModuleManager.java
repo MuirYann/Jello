@@ -123,6 +123,7 @@ public class ModuleManager {
 
         this.register(new AutoClicker());        this.register(new AntiKnockback());
         this.register(new Criticals());
+        this.register(new NoHitDelay());
         this.register(new Teams());
         this.register(new Aimbot());
         this.register(new AntiBot());

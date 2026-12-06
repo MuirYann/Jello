@@ -51,7 +51,7 @@ public class KillAura extends Module {
     public static AutoBlockController autoBlockController;
     public final HashMap<Entity, Animation> entityAnimation = new HashMap<>();
 
-    private final AttackClock clicker = new AttackClock();
+    private final ClickTiming clicker = new ClickTiming();
     private final TargetCycle<Entity> targetTracker = new TargetCycle<>();
     private final List<TimedEntity> targets = new ArrayList<>();
     private final ModeSetting rotationMode;
@@ -77,8 +77,8 @@ public class KillAura extends Module {
         registerSetting(rotationMode = new ModeSetting("Rotation Mode", "Rise-style rotation choices with legacy aliases", 0,
                 "Linear", "Interpolation", "LockView", "None", "NCP", "AAC", "Smooth", "Test", "Test2", "Human", "JelloAI",
                 "Legit/Normal", "Snap", "AntiCheat", "Advanced", "Grim"));
-        registerSetting(clickMode = new ModeSetting("Click Delay Mode", "Normal timing, hit-select, or 1.9 cooldown timing", "Normal",
-                "Normal", "Hit Select", "1.9+", "1.9+ Anim"));
+        registerSetting(clickMode = new ModeSetting("Click Delay Mode", "1.8/Normal use Min/Max CPS; Hit Select or 1.9 cooldown timing", ClickTiming.DEFAULT_MODE,
+                ClickTiming.availableModes()));
         registerSetting(new NumberSetting<>("Range", "Attack reach measured to the target box", 4F, 1F, 8F, 0.05F));
         registerSetting(new NumberSetting<>("Scan Range", "Additional distance for acquiring and aiming", 1F, 0F, 6F, 0.1F));
         registerSetting(new NumberSetting<>("Wall Range", "Maximum hit distance through a block", 0F, 0F, 8F, 0.05F));
@@ -99,7 +99,6 @@ public class KillAura extends Module {
         registerSetting(new BooleanSetting("Raytrace", "Respect intervening entities when attacking", true));
         registerSetting(new BooleanSetting("Only attack when aimed", "Require the current rotation to reach the target", true));
         registerSetting(new NumberSetting<>("Aim tolerance", "Allowed remaining turn when raytrace is disabled", 12F, 1F, 45F, 0.5F));
-        registerSetting(new BooleanSetting("Cooldown", "Wait for the vanilla attack cooldown", false));
         registerSetting(new BooleanSetting("Keep Sprint", "Preserve sprint through supported attacks", true));
         registerSetting(new BooleanSetting("No swing", "Omit the swing animation and packet", false));
         registerSetting(new BooleanSetting("Disable on death", "Disable after death or world replacement", true));
@@ -112,7 +111,7 @@ public class KillAura extends Module {
 
     @Override
     public JsonObject initialize(JsonObject config) {
-        JsonObject migrated = config.deepCopy();
+        JsonObject migrated = ClickTiming.migrateConfig(config);
         JsonArray options = migrated.getAsJsonArray("options");
         if (options != null) {
             for (int i = 0; i < options.size(); i++) {
@@ -132,13 +131,14 @@ public class KillAura extends Module {
                         default -> value;
                     };
                     case "Rotation Mode" -> "Autistic AntiCheat".equals(value) ? "AntiCheat" : value;
-                    case "Click Delay Mode" -> "1.9+ With 1.8 Animations".equals(value) ? "1.9+ Anim" : value;
                     default -> value;
                 };
                 option.addProperty("value", replacement);
             }
         }
-        return super.initialize(migrated);
+        JsonObject initialized = super.initialize(migrated);
+        resetAttackTiming();
+        return initialized;
     }
 
     private void ensureControllers() {
@@ -335,19 +335,14 @@ public class KillAura extends Module {
         }
     }
 
-    private boolean usesCooldownClickTiming() {
-        return autoBlockController != null && !autoBlockController.isLegacyProtocol()
-                && clickMode.currentValue.startsWith("1.9+");
-    }
-
     private boolean ready() {
+        if (clicker.configure(clickMode.currentValue, getNumberValueBySettingName("Min CPS"),
+                getNumberValueBySettingName("Max CPS"))) autoBlockController.initializeClickDelayCalculator();
         if (skipAttackThisTick || attackCooldown > 0 || mc.player.ticksExisted == lastAttackTick
                 || !autoBlockController.canAttackThisTick()
-                || !clicker.isReady(System.nanoTime())) return false;
+                || !clicker.isReady(System.nanoTime(), () -> mc.player.getCooledAttackStrength(0F))) return false;
 
-        if (usesCooldownClickTiming()) return mc.player.getCooledAttackStrength(0F) >= 1F;
-        String clickTiming = clickMode.currentValue;
-        if ("Hit Select".equals(clickTiming) && targetEntity instanceof LivingEntity target) {
+        if (clicker.usesHitSelect() && targetEntity instanceof LivingEntity target) {
             int ping = 0;
             if (mc.getConnection() != null) {
                 var playerInfo = mc.getConnection().getPlayerInfo(mc.player.getUniqueID());
@@ -357,11 +352,7 @@ public class KillAura extends Module {
             if (target.hurtTime > hurtWindow && lastAttackTick != Integer.MIN_VALUE
                     && mc.player.ticksExisted - lastAttackTick < 10) return false;
         }
-        return !getBooleanValueFromSettingName("Cooldown") || mc.player.getCooledAttackStrength(0F) >= 1F;
-    }
-
-    private long attackIntervalNanos() {
-        return usesCooldownClickTiming() ? 250_000_000L : autoBlockController.getAttackIntervalNanos();
+        return true;
     }
 
     private boolean canHit() {
@@ -413,7 +404,7 @@ public class KillAura extends Module {
             }
         }
         lastAttackTick = mc.player.ticksExisted;
-        clicker.consume(System.nanoTime(), attackIntervalNanos());
+        clicker.consume(System.nanoTime(), autoBlockController.getAttackIntervalNanos());
         autoBlockController.updateCpsTimings();
         if (autoBlockController.canAutoBlock()) autoBlockController.performAutoBlock(targetEntity, currentRotation.yaw, currentRotation.pitch);
     }

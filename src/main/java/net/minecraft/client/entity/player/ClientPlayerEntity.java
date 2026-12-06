@@ -109,6 +109,7 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
      * player is not moving.
      */
     private boolean hasSentInitialPosition = false;
+    private boolean hasSubmittedRotation = false;
     private int positionUpdateTicks;
     private boolean hasValidHealth;
     private String serverBrand;
@@ -315,21 +316,33 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
                 movement = new CPlayerPacket(onGround);
             }
             if (movement != null) {
-                this.connection.sendPacket(movement.withHorizontalCollision(horizontalCollision));
+                try (net.minecraft.network.PacketSubmission.Capture submission = net.minecraft.network.PacketSubmission.capture(
+                        this.connection.getNetworkManager(), packet -> packet instanceof CPlayerPacket)) {
+                    this.connection.sendPacket(movement.withHorizontalCollision(horizontalCollision));
+                    net.minecraft.network.PacketSubmission.Movement submitted = submission.movement();
+                    if (submitted != null) {
+                        if (submitted.hasPosition()) {
+                            this.lastReportedPosX = submitted.x();
+                            this.lastReportedPosY = submitted.y();
+                            this.lastReportedPosZ = submitted.z();
+                            this.positionUpdateTicks = 0;
+                            this.hasSentInitialPosition = true;
+                        }
+                        if (submitted.hasRotation()) {
+                            this.lastReportedYaw = submitted.yaw();
+                            this.lastReportedPitch = submitted.pitch();
+                        }
+                        this.prevOnGround = submitted.onGround();
+                        this.prevHorizontalCollision = submitted.horizontalCollision();
+                        if (this.hasSentInitialPosition) event.setSubmittedMovement(this.lastReportedPosX, this.lastReportedPosY,
+                                this.lastReportedPosZ, this.lastReportedYaw, this.lastReportedPitch);
+                    }
+                }
+            } else if (this.hasSentInitialPosition && this.connection.getNetworkManager().isChannelOpen()) {
+                // Modern clients omit unchanged walking packets; the accepted view remains valid.
+                event.setSubmittedMovement(this.lastReportedPosX, this.lastReportedPosY,
+                        this.lastReportedPosZ, this.lastReportedYaw, this.lastReportedPitch);
             }
-            if (posMoved) {
-                this.lastReportedPosX = x;
-                this.lastReportedPosY = y;
-                this.lastReportedPosZ = z;
-                this.positionUpdateTicks = 0;
-                this.hasSentInitialPosition = true;
-            }
-            if (rotMoved) {
-                this.lastReportedYaw = yaw;
-                this.lastReportedPitch = pitch;
-            }
-            this.prevOnGround = onGround;
-            this.prevHorizontalCollision = horizontalCollision;
             this.autoJumpEnabled = this.mc.gameSettings.autoJump;
         }
         event.postUpdate();

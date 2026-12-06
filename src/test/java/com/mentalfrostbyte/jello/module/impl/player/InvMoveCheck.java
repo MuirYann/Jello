@@ -16,6 +16,28 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.holders.KeyboardHolder;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
+import com.mentalfrostbyte.jello.util.client.ClientMode;
+import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveButton;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.StairsBlock;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.MoverType;
+import net.minecraft.profiler.IProfiler;
+import net.minecraft.profiler.EmptyProfiler;
+import net.minecraft.util.MovementInputFromOptions;
+import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.shapes.VoxelShape;
+import net.minecraft.world.IBlockReader;
+import net.minecraft.world.World;
+import net.minecraft.world.border.WorldBorder;
+import net.minecraft.network.play.client.CPlayerPacket;
+import team.sdhq.eventBus.EventBus;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.GameSettings;
@@ -99,6 +121,7 @@ public final class InvMoveCheck {
         watchdogInputAndSpeed(f);
         watchdogChestTiming(f);
         legacyProfiles(f);
+        fractionalCollisionReplay(f);
         System.out.println("InvMoveCheck: " + checks + " assertions passed");
     }
 
@@ -160,7 +183,8 @@ public final class InvMoveCheck {
         check(jump.cancelled, "buffer cancels jump execution");
         EventMove move = movement(0.2, 0.5, 0.3);
         f.module.onMove(move);
-        check(move.getX() == 0 && move.getZ() == 0 && move.getY() == 0.5, "buffer freezes horizontal movement only");
+        check(move.getX() == 0.2 && move.getZ() == 0.3 && move.getY() == 0.5,
+                "buffer restricts input without overwriting displacement or vertical physics");
         f.tick();
         f.module.onUpdate(new EventUpdate());
         check(f.sent().size() == 2, "first update and duplicate same-tick callback do not prematurely flush");
@@ -311,14 +335,14 @@ public final class InvMoveCheck {
         EventMoveInput released = input(); f.module.onMoveInput(released);
         check(released.forward == 1 && released.strafe == 1, "input delay releases exactly at 60 ms");
         EventMove movement = movement(0.3, 0.5, 0.4); f.module.onMove(movement);
-        check(close(Math.hypot(movement.getX(), movement.getZ()), 0.09) && movement.getY() == 0.5,
-                "non-prediction limits total diagonal speed and preserves vertical movement");
+        check(close(Math.hypot(movement.getX(), movement.getZ()), 0.5) && movement.getY() == 0.5,
+                "non-prediction leaves native displacement and step movement unchanged");
         f.player.speed = new EffectInstance(Effects.SPEED, 100, 0);
         movement = movement(0.3, 0, 0.4); f.module.onMove(movement);
-        check(close(Math.hypot(movement.getX(), movement.getZ()), 0.0635), "Speed I uses the migrated Watchdog cap");
+        check(close(Math.hypot(movement.getX(), movement.getZ()), 0.5), "Speed I is handled by native travel physics");
         f.player.speed = new EffectInstance(Effects.SPEED, 100, 1);
         movement = movement(0.3, 0, 0.4); f.module.onMove(movement);
-        check(close(Math.hypot(movement.getX(), movement.getZ()), 0.037), "higher Speed levels use the level-scaled cap");
+        check(close(Math.hypot(movement.getX(), movement.getZ()), 0.5), "higher Speed levels are not replaced by arbitrary packet-speed caps");
         flag(f.module, "Prediction Mode", true);
         blocked = input(); f.module.onMoveInput(blocked);
         check(blocked.forward == 0 && !blocked.jumping, "prediction blocks Speed input and jumping");
@@ -329,8 +353,12 @@ public final class InvMoveCheck {
         blocked = input(); f.module.onMoveInput(blocked);
         check(blocked.forward == 0, "prediction blocks airborne inventory input");
         flag(f.module, "Prediction Mode", false);
+        blocked = input(); f.module.onMoveInput(blocked);
+        check(blocked.forward == 0 && blocked.strafe == 0 && !blocked.jumping,
+                "non-prediction prevents airborne acceleration at the input stage");
         movement = movement(0.3, -0.2, 0.4); f.module.onMove(movement);
-        check(movement.getX() == 0 && movement.getZ() == 0 && movement.getY() == -0.2, "non-prediction also prevents airborne horizontal motion");
+        check(movement.getX() == 0.3 && movement.getZ() == 0.4 && movement.getY() == -0.2,
+                "airborne inertia and gravity remain native even while input is blocked");
         f.minecraft.currentScreen = null;
         EventSprint finished = new EventSprint(); f.module.onSprint(finished);
         check(!finished.cancelled, "leaving the inventory resets Watchdog clicking/sprint state");
@@ -375,6 +403,113 @@ public final class InvMoveCheck {
         check("Normal".equals(f.module.getStringSettingValueByName("Mode")), "an explicit new mode takes priority over legacy booleans");
     }
 
+    private static void fractionalCollisionReplay(Fixture f) throws Exception {
+        PhysicsWorld world = (PhysicsWorld) unsafe().allocateInstance(PhysicsWorld.class);
+        world.blocks = new HashMap<>();
+        world.border = new WorldBorder();
+        world.blocks.put(new BlockPos(0, 64, 0), Blocks.STONE_SLAB.getDefaultState());
+        world.blocks.put(new BlockPos(1, 64, 0), Blocks.OAK_STAIRS.getDefaultState().with(StairsBlock.FACING, Direction.EAST));
+        world.blocks.put(new BlockPos(2, 64, 0), Blocks.STONE.getDefaultState());
+        for (int x = -2; x <= 6; x++) world.blocks.put(new BlockPos(x, 63, 0), Blocks.STONE.getDefaultState());
+        f.minecraft.world = world;
+        f.player.world = world;
+        set(ClientPlayerEntity.class, f.player, "mc", f.minecraft);
+        set(Entity.class, f.player, "motionMultiplier", Vector3d.ZERO);
+        set(Entity.class, f.player, "positionVec", new Vector3d(0.5, 64.5, 0.5));
+        set(Entity.class, f.player, "position", new BlockPos(0, 64, 0));
+        set(Entity.class, f.player, "eyeHeight", 1.62F);
+        f.player.stepHeight = 0.6F;
+        f.player.rotationYaw = -90F;
+        for (ProtocolVersion version : new ProtocolVersion[]{ProtocolVersion.v1_16_4, ProtocolVersion.v1_21_5}) {
+            f.connection.network.target = version;
+            for (String mode : new String[]{"Normal", "Buffer Abuse", "Watchdog"}) {
+                List<PhysicsFrame> baseline = physicsTrace(f, mode, false);
+                List<PhysicsFrame> inventory = physicsTrace(f, mode, true);
+                check(baseline.equals(inventory), version + ": " + mode
+                        + " keeps native fractional-Y position, collision, ground and inertia for the accepted inputs");
+                check(inventory.stream().anyMatch(frame -> frame.y > 64.5 && frame.y <= 65.0),
+                        mode + ": replay actually climbs from a slab onto the stair");
+                check(inventory.stream().anyMatch(frame -> frame.y == 65.0 && frame.ground),
+                        mode + ": native collision lands on the stair's upper surface");
+            }
+        }
+    }
+
+    private static List<PhysicsFrame> physicsTrace(Fixture f, String mode, boolean inventory) throws Exception {
+        f.start(mode);
+        f.player.setBoundingBox(new AxisAlignedBB(0.2, 64.5, 0.2, 0.8, 66.3, 0.8));
+        f.player.resetPositionToBB();
+        f.player.setMotion(0.14, -0.0784, 0.0);
+        MovementInputFromOptions input = new MovementInputFromOptions(f.settings);
+        f.player.movementInput = input;
+        f.minecraft.currentScreen = new InventoryScreen(f.player);
+        if ("Buffer Abuse".equals(mode)) {
+            number(f.module, "Clicks", 2);
+            f.send(f.click(201)); f.send(f.click(202));
+        }
+        if ("Watchdog".equals(mode)) {
+            f.send(new CClickWindowPacket(0, 9, 0, ClickType.PICKUP, new ItemStack(Items.STONE), (short) 203));
+            f.module.clock = 60_000_000L;
+        }
+        // Both traces use the same module policy; only the inventory trace installs its actual
+        // input/event handlers. The baseline applies those already-accepted buttons as real keys.
+        List<PhysicsFrame> frames = new ArrayList<>();
+        if (inventory) EventBus.register(f.module);
+        try {
+            for (int tick = 0; tick < 28; tick++) {
+                f.player.ticksExisted++;
+                if (tick == 2 && "Buffer Abuse".equals(mode)) {
+                    f.module.onUpdate(new EventUpdate());
+                    f.player.ticksExisted++;
+                    f.module.onUpdate(new EventUpdate());
+                }
+                f.settings.keyBindForward.setPressed(true);
+                EventMoveButton expected = new EventMoveButton(true, false, false, false, false, false);
+                f.module.onMoveButton(expected);
+                if (!inventory) f.settings.keyBindForward.setPressed(expected.forward);
+                input.tickMovement(false);
+                check(input.forwardKeyDown == expected.forward && (input.moveForward != 0) == expected.forward,
+                        "raw buttons and accepted acceleration agree for modern input packets");
+                f.player.moveRelative(0.05F, new Vector3d(input.moveStrafe, 0.0, input.moveForward));
+                f.player.move(MoverType.SELF, f.player.getMotion());
+                CPlayerPacket packet = new CPlayerPacket.PositionPacket(f.player.getPosX(), f.player.getPosY(),
+                        f.player.getPosZ(), f.player.isOnGround()).withHorizontalCollision(f.player.collidedHorizontally);
+                f.send(packet);
+                check(packet.isOnGround() == f.player.isOnGround() && packet.getY(0) == f.player.getBoundingBox().minY,
+                        "inventory packet listeners preserve collision ground and exact fractional feet Y");
+                frames.add(new PhysicsFrame(f.player.getPosX(), f.player.getPosY(), f.player.getPosZ(),
+                        f.player.getMotion().x, f.player.getMotion().y, f.player.isOnGround(), f.player.collidedHorizontally));
+                Vector3d motion = f.player.getMotion();
+                f.player.setMotion(motion.x * 0.91, (motion.y - 0.08) * 0.98, motion.z * 0.91);
+                f.module.clock += 50_000_000L;
+            }
+        } finally {
+            if (inventory) EventBus.unregister(f.module);
+        }
+        return frames;
+    }
+
+    private record PhysicsFrame(double x, double y, double z, double velocityX, double velocityY,
+                                boolean ground, boolean horizontalCollision) { }
+
+    private static final class PhysicsWorld extends ClientWorld {
+        Map<BlockPos, BlockState> blocks;
+        WorldBorder border;
+        private PhysicsWorld() { super(null, null, null, null, 0, null, null, false, 0); }
+        @Override public BlockState getBlockState(BlockPos pos) { return blocks.getOrDefault(pos, Blocks.AIR.getDefaultState()); }
+        @Override public IBlockReader getBlockReader(int x, int z) { return this; }
+        @Override public WorldBorder getWorldBorder() { return border; }
+        @Override public IProfiler getProfiler() { return EmptyProfiler.INSTANCE; }
+        @Override public Stream<VoxelShape> getCollisionShapes(Entity entity, AxisAlignedBB query) {
+            return blocks.entrySet().stream().map(entry -> entry.getValue().getCollisionShape(this, entry.getKey())
+                    .withOffset(entry.getKey().getX(), entry.getKey().getY(), entry.getKey().getZ()));
+        }
+        @Override public Stream<VoxelShape> func_230318_c_(Entity entity, AxisAlignedBB box, Predicate<Entity> predicate) {
+            return Stream.empty();
+        }
+        @Override public Stream<BlockState> getStatesInArea(AxisAlignedBB box) { return Stream.empty(); }
+    }
+
     private static final class Fixture {
         final Minecraft minecraft;
         final TestPlayer player;
@@ -401,6 +536,7 @@ public final class InvMoveCheck {
             connection = newConnection();
             set(ClientPlayerEntity.class, player, "connection", connection);
             Module.mc = minecraft;
+            Client.getInstance().clientMode = ClientMode.JELLO;
             Client.getInstance().guiManager = null;
         }
 
@@ -471,12 +607,23 @@ public final class InvMoveCheck {
         @Override public void setSprinting(boolean value) { sprinting = value; }
         @Override public boolean isPotionActive(Effect potion) { return potion == Effects.SPEED && speed != null; }
         @Override public EffectInstance getActivePotionEffect(Effect potion) { return potion == Effects.SPEED ? speed : null; }
+        @Override public boolean isDescending() { return false; }
+        @Override public boolean isSteppingCarefully() { return true; }
+        @Override public boolean isInWaterRainOrBubbleColumn() { return false; }
+        @Override protected Vector3d maybeBackOffFromEdge(Vector3d movement, MoverType mover) { return movement; }
+        @Override protected void updateFallState(double y, boolean ground, BlockState state, BlockPos pos) { }
+        @Override protected void doBlockCollisions() { }
+        @Override protected boolean canTriggerWalking() { return false; }
+        @Override protected float getSpeedFactor() { return 1F; }
+        @Override protected int getFireImmuneTicks() { return 1; }
     }
 
     private static final class RecordingNetwork extends NetworkManager {
         final List<IPacket<?>> packets = new ArrayList<>();
         boolean open = true;
+        ProtocolVersion target = ProtocolVersion.v1_16_4;
         RecordingNetwork() { super(PacketDirection.CLIENTBOUND); }
+        @Override public ProtocolVersion getTargetProtocolVersion() { return target; }
         @Override public boolean isChannelOpen() { return open; }
         @Override public void sendNoEventPacket(IPacket<?> packet) { packets.add(packet); }
     }

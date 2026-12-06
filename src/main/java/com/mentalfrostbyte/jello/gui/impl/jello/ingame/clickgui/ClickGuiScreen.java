@@ -6,6 +6,7 @@ import com.mentalfrostbyte.jello.gui.base.alerts.AlertComponent;
 import com.mentalfrostbyte.jello.gui.base.alerts.ComponentType;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.Alert;
+import com.mentalfrostbyte.jello.gui.base.elements.impl.button.Button;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.critical.Screen;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.image.types.SmallImage;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
@@ -15,11 +16,13 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.groups.SettingGr
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.panels.ModListView;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.TextField;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.holders.ClickGuiHolder;
+import com.mentalfrostbyte.jello.gui.impl.jello.ingame.holders.SpotlightHolder;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.musicplayer.MusicPlayer;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.BrainFreeze;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
+import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
 import com.mentalfrostbyte.jello.util.system.math.MathHelper;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
@@ -29,6 +32,7 @@ import com.mentalfrostbyte.jello.util.system.math.smoothing.EasingFunctions;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
+import net.minecraft.util.text.StringTextComponent;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,9 +86,11 @@ public class ClickGuiScreen extends Screen {
         ModListView.filterQuery = "";
 
 
-        int searchX = Math.min(320, Math.max(20, this.getWidthA() - 290));
+        int spotlightButtonWidth = 94;
+        int searchWidth = Math.min(270, Math.max(120, this.getWidthA() - spotlightButtonWidth - 70));
+        int searchX = Math.min(320, Math.max(20, this.getWidthA() - searchWidth - spotlightButtonWidth - 30));
         this.addToList(this.searchField = new TextField(
-                this, "clickGuiSearch", searchX, 10, 270, 40,
+                this, "clickGuiSearch", searchX, 10, searchWidth, 40,
                 TextField.field20742, "", "Search modules..."
         ));
         this.searchField.setFont(ResourceRegistry.JelloLightFont18);
@@ -112,6 +118,29 @@ public class ClickGuiScreen extends Screen {
                 }
             });
         });
+
+        Button spotlightButton = new Button(
+                this,
+                "spotlightEntry",
+                searchX + searchWidth + 10,
+                10,
+                spotlightButtonWidth,
+                40,
+                new ColorHelper(
+                        RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.12F),
+                        RenderUtil2.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.20F)
+                ).setTextColor(ClientColors.LIGHT_GREYISH_BLUE.getColor()),
+                "Spotlight",
+                ResourceRegistry.JelloLightFont18
+        );
+        spotlightButton.field20586 = 8;
+        this.addToList(spotlightButton);
+        spotlightButton.onClick((button, mouseButton) -> {
+            if (mouseButton == 0) {
+                mc.displayGuiScreen(new SpotlightHolder(new StringTextComponent("Spotlight")));
+            }
+        });
+
         SmallImage moreButton;
         this.addToList(moreButton = new SmallImage(this, "more", this.getWidthA() - 69, this.getHeightA() - 55, 55, 41, Resources.optionsPNG1));
 

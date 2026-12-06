@@ -82,7 +82,8 @@ public class ChestStealer extends Module {
 
     public static boolean shouldSilenceChestScreen() {
         net.minecraft.client.Minecraft minecraft = net.minecraft.client.Minecraft.getInstance();
-        if (!(minecraft.currentScreen instanceof ChestScreen screen)
+        if (!(minecraft.currentScreen instanceof ChestScreen screen) || minecraft.player == null
+                || screen.getContainer() != minecraft.player.openContainer
                 || Client.getInstance().moduleManager == null) return false;
         Module module = Client.getInstance().moduleManager.getModuleByClass(ChestStealer.class);
         return module instanceof ChestStealer stealer && stealer.isEnabled()
@@ -105,8 +106,8 @@ public class ChestStealer extends Module {
         this.registerSetting(new BooleanSetting("Auto Disable", "Disable on death or respawn", false));
         this.registerSetting(new BooleanSetting("Close", "Close the chest after looting finishes", true));
         this.registerSetting(new BooleanSetting("HUD", "Show the Jello chest panel above the open chest", true));
-        this.registerSetting(new BooleanSetting("Full Silent", "Hide the chest page while retaining the Jello panel", false));
-        this.registerSetting(new BooleanSetting("AntiGUI", "Loot with the chest GUI detached so the camera stays unlocked", false));
+        this.registerSetting(new BooleanSetting("Full Silent", "Hide only the chest page; use InvMove for movement", false));
+        this.registerSetting(new BooleanSetting("AntiGUI", "Legacy silent-page option; use InvMove for movement", false));
         this.registerSetting(new BooleanSetting("Sort", "Take equipment before supplies and blocks", true));
         this.registerSetting(new BooleanSetting("Fix ViaVersion", "Use compatible window-click stacks on older protocols", true));
         this.registerSetting(new NumberSetting<Float>("Start Delay", "Seconds before the first move in a newly opened chest", 0.35F, 0F, 1F, 0.01F));
@@ -175,11 +176,6 @@ public class ChestStealer extends Module {
                 && ItemStack.areItemStacksEqual(this.returnStack, container.getSlot(this.returnSlot).getStack())
                 && capacityFor(container, this.returnStack, -1) > 0) {
             this.click(container, new Move(this.returnSlot, 0, ClickType.QUICK_MOVE));
-        }
-        // A detached GUI must be closed while its actual container is still current.
-        if (this.acceptedScreen && mc.player != null && mc.getConnection() != null
-                && mc.player.openContainer == this.lootingContainer && mc.currentScreen == null) {
-            this.closeContainer();
         }
         this.resetSession();
         this.targetChest = null;
@@ -274,7 +270,7 @@ public class ChestStealer extends Module {
         }
         if (!this.session.isFor(container)) {
             this.resetSession();
-            // Cache validation before AntiGUI detaches the screen.
+            // The real screen remains active even when its rendering is hidden.
             if (!(mc.currentScreen instanceof ChestScreen screen) || screen.getContainer() != container
                     || !this.acceptsTitle(screen.getTitle().getString())) return;
             this.acceptedScreen = true;
@@ -284,14 +280,10 @@ public class ChestStealer extends Module {
             this.wandering = false;
         }
         this.field23621 = this.acceptedScreen;
-        if (!this.acceptedScreen || mc.currentScreen != null
-                && (!(mc.currentScreen instanceof ChestScreen screen) || screen.getContainer() != container)) {
+        if (!this.acceptedScreen || !(mc.currentScreen instanceof ChestScreen screen)
+                || screen.getContainer() != container) {
             this.session.hasWork();
             return;
-        }
-        if (this.getBooleanValueFromSettingName("AntiGUI") && mc.currentScreen instanceof ChestScreen screen
-                && screen.getContainer() == container) {
-            this.detachChestScreen(screen);
         }
         if (!mc.player.inventory.getItemStack().isEmpty() || !container.getCanCraft(mc.player)) {
             this.session.hasWork();
@@ -344,14 +336,6 @@ public class ChestStealer extends Module {
             this.hudNextSlot = next != null && next.slot() < chestSize(container) ? next.slot() : -1;
             if (next == null) this.finishIfIdle(container, this.clockMillis());
         }
-    }
-
-    protected void detachChestScreen(ChestScreen screen) {
-        if (mc.currentScreen != screen) return;
-        // Clear first: displayGuiScreen(null) would otherwise call ContainerScreen.onClose()
-        // and locally close the active container before the mouse is grabbed.
-        mc.currentScreen = null;
-        mc.displayGuiScreen(null);
     }
 
     private boolean acceptsTitle(String title) {

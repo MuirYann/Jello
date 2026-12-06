@@ -46,7 +46,7 @@ public final class ChestStealerCheck {
         boundedBurstAndSessionDelays(fixture);
         boostReturnsOwnedItems(fixture);
         screenAndLifecycle(fixture);
-        antiGuiLifecycle(fixture);
+        silentScreenLifecycle(fixture);
         profileMigration(fixture);
         System.out.println("ChestStealerCheck: " + checks + " checks passed");
     }
@@ -200,25 +200,41 @@ public final class ChestStealerCheck {
         f.module.onWorldLoad(new EventLoadWorld());
         check(!f.module.field23621, "world transition releases chest session");
         f.start();
+        number(f.module, "Start Delay", 0F);
         f.tick(0L);
+        ChestScreen screen = (ChestScreen) f.minecraft.currentScreen;
         f.minecraft.currentScreen = null;
+        f.chest.getSlot(0).putStack(new ItemStack(Items.GOLDEN_APPLE));
+        f.tick(50L);
+        check(f.module.clicks == 0, "a detached container is not treated as an active screen");
+        f.minecraft.currentScreen = screen;
+        f.tick(100L);
+        check(f.module.clicks == 1, "restoring the same live screen resumes the owned session");
         f.module.onDisable();
-        check(f.module.closed == 1 && !f.module.field23621, "disabling a detached session closes its live container");
+        check(f.module.closed == 0 && !f.module.field23621 && f.minecraft.currentScreen == screen,
+                "disable leaves the real screen and its vanilla close lifecycle intact");
     }
 
-    private static void antiGuiLifecycle(Fixture f) {
-        f.start();
-        flag(f.module, "AntiGUI", true);
-        number(f.module, "Start Delay", 0F);
-        number(f.module, "Min Delay", 0F);
-        number(f.module, "Max Delay", 0F);
-        f.chest.getSlot(0).putStack(new ItemStack(Items.GOLDEN_APPLE));
-        check(ChestStealer.shouldSilenceChestScreen(), "AntiGUI suppresses an accepted chest screen while it opens");
-        f.tick(0L);
-        check(f.module.detached == 1 && f.minecraft.currentScreen == null,
-                "AntiGUI detaches the actual chest screen");
-        check(f.player.openContainer == f.chest && f.module.clicks == 1 && f.module.field23621,
-                "detached chest remains active and continues looting");
+    private static void silentScreenLifecycle(Fixture f) {
+        for (String option : new String[]{"Full Silent", "AntiGUI"}) {
+            f.start();
+            flag(f.module, option, true);
+            number(f.module, "Start Delay", 0F);
+            number(f.module, "Min Delay", 0F);
+            number(f.module, "Max Delay", 0F);
+            f.chest.getSlot(0).putStack(new ItemStack(Items.GOLDEN_APPLE));
+            ChestScreen screen = (ChestScreen) f.minecraft.currentScreen;
+            check(ChestStealer.shouldSilenceChestScreen(), option + " suppresses rendering of an accepted chest");
+            f.tick(0L);
+            check(f.minecraft.currentScreen == screen && !screen.passEvents,
+                    option + " retains the real screen and native gameplay-input suppression");
+            check(f.player.openContainer == f.chest && f.module.clicks == 1 && f.module.field23621,
+                    option + " keeps its real container and normal looting session");
+            f.module.enabled = false;
+            f.module.onDisable();
+            check(!ChestStealer.shouldSilenceChestScreen() && f.minecraft.currentScreen == screen,
+                    "disabling " + option + " reveals the original screen without reopening or closing it");
+        }
     }
 
     private static void profileMigration(Fixture f) {
@@ -287,7 +303,7 @@ public final class ChestStealerCheck {
             module.resetModuleState();
             module.enabled = true;
             module.onEnable();
-            module.clicks = module.closed = module.detached = 0;
+            module.clicks = module.closed = 0;
             module.now = 0L;
             player.inventory.clear();
             player.inventory.setItemStack(ItemStack.EMPTY);
@@ -310,7 +326,6 @@ public final class ChestStealerCheck {
         long now;
         int clicks;
         int closed;
-        int detached;
         @Override public boolean isEnabled() { return enabled; }
         @Override protected long clockMillis() { return now; }
         @Override protected void click(ChestContainer container, Move move) {
@@ -321,10 +336,6 @@ public final class ChestStealerCheck {
             closed++;
             mc.player.openContainer = mc.player.container;
             mc.currentScreen = null;
-        }
-        @Override protected void detachChestScreen(ChestScreen screen) {
-            detached++;
-            if (mc.currentScreen == screen) mc.currentScreen = null;
         }
     }
 

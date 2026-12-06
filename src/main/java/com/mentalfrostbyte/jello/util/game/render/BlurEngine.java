@@ -45,8 +45,19 @@ public class BlurEngine {
     private static final int BLUR_RADIUS = 35;
     private static final int COVER_MARGIN = 10;
 
+    public static boolean isEnabled() {
+        GuiManager manager = Client.getInstance().guiManager;
+        return manager != null && manager.getHqIngameBlur();
+    }
+
+    public static void invalidateScene() {
+        sceneValid = false;
+        blurredPixels.invalidate();
+        blurredLeft = blurredTop = blurredRight = blurredBottom = 0;
+    }
+
     public static boolean isCoveredPixels(int x, int y, int width, int height) {
-        return frameBuff != null && sceneValid && sceneFramebuffer != null
+        return isEnabled() && frameBuff != null && sceneValid && sceneFramebuffer != null
                 && frameBuff.framebufferWidth == mc.getFramebuffer().framebufferWidth
                 && frameBuff.framebufferHeight == mc.getFramebuffer().framebufferHeight
                 && sceneFramebuffer.framebufferWidth == frameBuff.framebufferWidth
@@ -76,10 +87,8 @@ public class BlurEngine {
     }
 
     public static void captureScene() {
-        sceneValid = false;
-        blurredPixels.invalidate();
-        blurredLeft = blurredTop = blurredRight = blurredBottom = 0;
-        if (!Client.getInstance().guiManager.getHqIngameBlur()) {
+        invalidateScene();
+        if (!isEnabled()) {
             return;
         }
 
@@ -123,6 +132,10 @@ public class BlurEngine {
     }
 
     public static void blurNow(int pixelX, int pixelY, int pixelWidth, int pixelHeight) {
+        if (!isEnabled()) {
+            invalidateScene();
+            return;
+        }
         if (pixelWidth <= 0 || pixelHeight <= 0) {
             return;
         }
@@ -226,7 +239,7 @@ public class BlurEngine {
     }
 
     public static boolean isCovered(int x, int y, int width, int height) {
-        if (frameBuff == null || width <= 0 || height <= 0) {
+        if (!isEnabled() || !sceneValid || frameBuff == null || width <= 0 || height <= 0) {
             return false;
         }
 
@@ -244,6 +257,7 @@ public class BlurEngine {
     }
 
     public static void drawBlur(int var0, int var1, int var2, int var3) {
+        if (!isEnabled()) return;
         frameBuffWidth = Math.min(var0, frameBuffWidth);
         frameBuffHeight = Math.min(var1, frameBuffHeight);
         screenWidth = Math.max(var0 + var2, screenWidth);
@@ -279,7 +293,7 @@ public class BlurEngine {
     }
 
     public static void endBlur() {
-        if (!Client.getInstance().guiManager.getHqIngameBlur()) {
+        if (!isEnabled()) {
             return;
         }
         int framebufferWidth = mc.getFramebuffer().framebufferWidth;

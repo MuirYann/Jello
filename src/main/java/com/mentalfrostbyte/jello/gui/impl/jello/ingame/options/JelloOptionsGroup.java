@@ -51,7 +51,7 @@ public class JelloOptionsGroup extends CustomGuiScreen {
       var13.onPress(var1x -> Client.getInstance().guiManager.setGuiBlur(var13.method13703()));
       Checkbox var14;
       this.addToList(var14 = new Checkbox(this, "guiBlurIngameCheckBox", var5 / 2 + 130, var6 - 220, 25, 25));
-      var14.method13705(Client.getInstance().guiManager.getHqIngameBlur(), false);
+      var14.method13705(Client.getInstance().guiManager.isHqIngameBlurConfigured(), false);
       var14.onPress(var1x -> Client.getInstance().guiManager.setHqIngameBlur(var14.method13703()));
       GuiManager guiManager = Client.getInstance().guiManager;
       int[] scales = {100, 150, 175, 200};

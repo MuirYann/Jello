@@ -10,6 +10,7 @@ import com.mentalfrostbyte.jello.event.impl.player.EventSprint;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventJump;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMove;
+import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveButton;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMoveInput;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
@@ -310,9 +311,20 @@ public class InvMove extends Module {
 
     @EventTarget
     @LowestPriority
+    public synchronized void onMoveButton(EventMoveButton event) {
+        if (!prepare()) return;
+        if (blocksMovementInput()) {
+            event.forward = event.back = event.left = event.right = event.jump = false;
+        } else if (watchdogActive() && getBooleanValueFromSettingName("Prediction Mode")) {
+            event.jump = false;
+        }
+    }
+
+    @EventTarget
+    @LowestPriority
     public synchronized void onMoveInput(EventMoveInput event) {
         if (!prepare()) return;
-        if (bufferUpdates >= 0 || watchdogBlocksInput()) {
+        if (blocksMovementInput()) {
             event.forward = event.strafe = 0.0F;
             event.jumping = false;
         } else if (watchdogActive() && getBooleanValueFromSettingName("Prediction Mode")) {
@@ -328,30 +340,16 @@ public class InvMove extends Module {
         }
     }
 
-    @EventTarget
-    @LowestPriority
+    /** Compatibility hook: movement, gravity and step collision belong to the native physics path. */
     public synchronized void onMove(EventMove event) {
-        if (!prepare()) return;
-        if (bufferUpdates >= 0 || watchdogBlocksInput()) {
-            event.setX(0.0);
-            event.setZ(0.0);
-        } else if (watchdogActive() && !getBooleanValueFromSettingName("Prediction Mode")) {
-            if (!player.isOnGround() || mc.gameSettings.keyBindJump.isKeyDown()) {
-                event.setX(0.0);
-                event.setZ(0.0);
-                return;
-            }
-            double cap = 0.09;
-            if (player.isPotionActive(Effects.SPEED)) {
-                int level = 1 + player.getActivePotionEffect(Effects.SPEED).getAmplifier();
-                cap = level == 1 ? 0.0635 : 0.0185 * level;
-            }
-            double speed = Math.hypot(event.getX(), event.getZ());
-            if (speed > cap) {
-                event.setX(event.getX() * cap / speed);
-                event.setZ(event.getZ() * cap / speed);
-            }
-        }
+        // Input is restricted before acceleration. Editing the displacement here retains the old
+        // velocity and disagrees with the movement/buttons sent to modern servers, especially on steps.
+    }
+
+    private boolean blocksMovementInput() {
+        return bufferUpdates >= 0 || watchdogBlocksInput()
+                || watchdogActive() && !getBooleanValueFromSettingName("Prediction Mode")
+                    && (!player.isOnGround() || mc.gameSettings.keyBindJump.isKeyDown());
     }
 
     private boolean suppressSprint() {

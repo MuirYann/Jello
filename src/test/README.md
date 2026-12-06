@@ -52,6 +52,19 @@ java -cp "target/test-classes;target/classes" com.mentalfrostbyte.jello.module.i
 
 In-game checks are still required for actual damage, combined module behavior, shield animations, friendly entities obscuring a target, target-protocol behavior, bow inaccuracy/water/collisions and teleport-route acceptance.
 
+## Click-delay regressions
+
+After `test-compile`, include the runtime dependencies in `$cp` as described above:
+
+```powershell
+java -cp $cp com.mentalfrostbyte.jello.module.impl.combat.NoHitDelayCheck
+java -cp $cp com.mentalfrostbyte.jello.module.impl.combat.killaura.ClickTimingCheck
+```
+
+`NoHitDelayCheck` drives the production `Minecraft.clickMouse` and held block-input paths with recording fixtures. It checks vanilla behavior while disabled or unregistered, immediate removal of an existing ten-tick miss penalty, repeated air clicks followed by an entity attack on 1.8 and 1.16.4, disable restoration, screen/loading/focus suppression, item-use guards and click-event cancellation. It does not start a game, create a window or connect to a server. No Hit Delay changes the client's missed-click penalty; server damage immunity and weapon damage remain server-controlled.
+
+`ClickTimingCheck` exercises KillAura's production timing policy, profile migration and real mode-setting serialization. Normal/1.8/Hit Select use Min/Max CPS without querying the weapon cooldown, even when an imported profile retains `Cooldown=true`; only explicit 1.9+ modes wait for full weapon cooldown. It covers fixed 1–20 CPS, ranged/reversed bounds, modern weapon intervals independent of CPS, legacy aliases and missing-mode imports, explicit mode precedence, and timing resets after settings/profile changes. The old `Cooldown` field is read only when importing profiles that predate `Click Delay Mode`; the retired switch is no longer shown in either interface.
+
 ## BlockFly scaffold regressions
 
 Use JDK 17 and include runtime dependencies for the checks that load Minecraft data or the event bus:

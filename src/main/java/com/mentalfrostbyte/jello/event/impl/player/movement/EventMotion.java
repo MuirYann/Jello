@@ -18,6 +18,27 @@ public class EventMotion extends CancellableEvent {
     private float pitch;
     private boolean onGround;
     private boolean moving;
+    private boolean movementSubmitted;
+    private double submittedX, submittedY, submittedZ;
+    private float submittedYaw, submittedPitch;
+
+    /** An accepted packet (or an unchanged, previously submitted pose) establishes this view. */
+    public void setSubmittedMovement(double x, double y, double z, float yaw, float pitch) {
+        this.movementSubmitted = Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
+                && Float.isFinite(yaw) && Float.isFinite(pitch) && y != -999.0D;
+        this.submittedX = x;
+        this.submittedY = y;
+        this.submittedZ = z;
+        this.submittedYaw = yaw;
+        this.submittedPitch = pitch;
+    }
+
+    public boolean hasSubmittedMovement() { return movementSubmitted; }
+    public double getSubmittedX() { return submittedX; }
+    public double getSubmittedY() { return submittedY; }
+    public double getSubmittedZ() { return submittedZ; }
+    public float getSubmittedYaw() { return submittedYaw; }
+    public float getSubmittedPitch() { return submittedPitch; }
 
     public EventMotion(double x, double y, double z, float yaw, float pitch, boolean onGround) {
         this.x = x;

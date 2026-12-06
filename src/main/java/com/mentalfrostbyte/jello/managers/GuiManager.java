@@ -24,6 +24,7 @@ import com.mentalfrostbyte.jello.module.impl.gui.classic.TabGUI;
 import com.mentalfrostbyte.jello.util.client.render.DpiScale;
 import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
+import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
@@ -475,7 +476,9 @@ public class GuiManager {
     }
 
     public void setGuiBlur(boolean to) {
+        if (this.guiBlur == to) return;
         this.guiBlur = to;
+        this.onBlurSettingsChanged();
     }
 
     public boolean getGuiBlur() {
@@ -483,11 +486,25 @@ public class GuiManager {
     }
 
     public void setHqIngameBlur(boolean to) {
+        if (this.hqIngameBlur == to) return;
         this.hqIngameBlur = to;
+        this.onBlurSettingsChanged();
     }
 
+    /** Effective GPU blur state; GUI Blur is the master switch for every blur path. */
     public boolean getHqIngameBlur() {
+        return this.guiBlur && this.hqIngameBlur;
+    }
+
+    /** Keep the GPU preference when the master switch is temporarily disabled. */
+    public boolean isHqIngameBlurConfigured() {
         return this.hqIngameBlur;
+    }
+
+    private void onBlurSettingsChanged() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft != null && minecraft.getFramebuffer() != null) BlurEngine.invalidateScene();
+        if (this.screen != null) this.screen.onFrame();
     }
 
     public void setHidpiCocoa(boolean var1) {
@@ -517,11 +534,11 @@ public class GuiManager {
         }
 
         if (uiConfig.has("guiBlur")) {
-            this.guiBlur = uiConfig.get("guiBlur").getAsBoolean();
+            this.setGuiBlur(uiConfig.get("guiBlur").getAsBoolean());
         }
 
         if (uiConfig.has("hqIngameBlur")) {
-            this.hqIngameBlur = uiConfig.get("hqIngameBlur").getAsBoolean();
+            this.setHqIngameBlur(uiConfig.get("hqIngameBlur").getAsBoolean());
         }
     }
 

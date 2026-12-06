@@ -6,6 +6,8 @@ import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderEntity;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderBuffers;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.RenderShapeMode;
 import com.mentalfrostbyte.jello.module.settings.impl.ColorSetting;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
@@ -16,7 +18,6 @@ import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.entity.player.ClientPlayerEntity;
-import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.IRenderTypeBuffer;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -26,10 +27,13 @@ import net.minecraft.util.math.vector.Vector3d;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class ShadowESP extends Module {
     private static RenderState currentRenderMode = RenderState.DEFAULT;
-    // Sharing vanilla builders also overwrites their owner in IRenderTypeBuffer.Impl.
-    private final IRenderTypeBuffer.Impl renderBuffer = IRenderTypeBuffer.getImpl(new BufferBuilder(256));
+    private final EspRenderBuffers renderBuffer = new EspRenderBuffers(mc.getRenderTypeBuffers(), this::applyPassState);
+    private List<Entity> frameEntities;
 
     public ShadowESP() {
         super(ModuleCategory.RENDER, "Shadow", "Draws a line arround entities");
@@ -38,207 +42,159 @@ public class ShadowESP extends Module {
 
     @EventTarget
     public void onRenderEntity(EventRenderEntity event) {
-        if (currentRenderMode != RenderState.DEFAULT) {
-            event.setRender(false);
-        }
+        if (currentRenderMode != RenderState.DEFAULT) event.setRender(false);
     }
 
     @EventTarget
     public void onNametagRender(EventRenderNameTag event) {
-        if (currentRenderMode != RenderState.DEFAULT && event.getEntity() instanceof PlayerEntity) {
-            event.cancelled = true;
-        }
+        if (currentRenderMode != RenderState.DEFAULT && event.getEntity() instanceof PlayerEntity) event.cancelled = true;
     }
 
     @EventTarget
     public void onRender(EventRender3D event) {
-        if (mc.player != null && mc.world != null) {
-            this.setup();
-            RenderUtil.beginStencilWrite();
+        if (!isEnabled() || mc.player == null || mc.world == null) return;
+        frameEntities = new ArrayList<>();
+        for (Entity entity : mc.world.getAllEntities()) if (isValid(entity)) frameEntities.add(entity);
+        if (frameEntities.isEmpty()) { frameEntities = null; return; }
+        try (EspRenderState ignored = new EspRenderState()) {
+            boolean stencil = false;
             try {
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                this.applyRenderMode(RenderState.PRE_RENDER);
+                setup();
+                RenderUtil.beginStencilWrite();
+                stencil = true;
+                applyRenderMode(RenderState.PRE_RENDER);
                 RenderUtil.configureStencilTest(RenderShapeMode.OUTLINE);
-                GL11.glLineWidth(1.0F);
-                this.renderShadowSprites();
-                this.applyRenderMode(RenderState.OUTLINE);
+                // The original soft shadow sprite and model outline remain separate passes.
+                renderShadowSprites();
+                applyRenderMode(RenderState.OUTLINE);
             } finally {
-                // Recover the write masks even if rendering failed during the stencil-only pass.
-                RenderSystem.colorMask(true, true, true, true);
-                GL11.glColorMask(true, true, true, true);
-                RenderSystem.depthMask(false);
-                GL11.glDepthMask(false);
-                RenderUtil.endStencilWrite();
-                this.reset();
+                currentRenderMode = RenderState.DEFAULT;
+                renderBuffer.discard();
+                if (stencil) RenderUtil.endStencilWrite();
             }
+        } finally {
+            frameEntities = null;
+            currentRenderMode = RenderState.DEFAULT;
         }
     }
 
     public void renderShadowSprites() {
-        int color = RenderUtil.applyAlpha(this.parseSettingValueToIntBySettingName("Color"), 0.8F);
-        mc.world.entitiesById.forEach((i, entity) -> {
-            if (this.isValid(entity)) {
-                double x = PositionUtil.getRelativePosition(entity).x;
-                double y = PositionUtil.getRelativePosition(entity).y;
-                double z = PositionUtil.getRelativePosition(entity).z;
-                GL11.glPushMatrix();
-                try {
-                    GL11.glAlphaFunc(519, 0.0F);
-                    GL11.glTranslated(x, y, z);
-                    GL11.glTranslatef(0.0F, entity.getHeight(), 0.0F);
-                    GL11.glTranslatef(0.0F, 0.1F, 0.0F);
-                    GL11.glRotatef(mc.gameRenderer.getActiveRenderInfo().getYaw(), 0.0F, -1.0F, 0.0F);
-                    GL11.glScalef(-0.11F, -0.11F, -0.11F);
-                    RenderUtil.drawImage2(
-                            -entity.getWidth() * 22.0F,
-                            -entity.getHeight() * 5.5F,
-                            entity.getWidth() * 44.0F,
-                            entity.getHeight() * 21.0F,
-                            Resources.shadowPNG,
-                            color,
-                            false);
-                } finally {
-                    GL11.glPopMatrix();
-                }
+        int color = RenderUtil.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.8F);
+        for (Entity entity : frameEntities) {
+            Vector3d relative = PositionUtil.getRelativePosition(entity);
+            GL11.glPushMatrix();
+            try {
+                RenderSystem.disableDepthTest();
+                GL11.glDisable(GL11.GL_DEPTH_TEST);
+                RenderSystem.depthMask(false);
+                GL11.glDepthMask(false);
+                GL11.glAlphaFunc(GL11.GL_ALWAYS, 0.0F);
+                GL11.glTranslated(relative.x, relative.y, relative.z);
+                GL11.glTranslatef(0.0F, entity.getHeight() + 0.1F, 0.0F);
+                GL11.glRotatef(mc.gameRenderer.getActiveRenderInfo().getYaw(), 0.0F, -1.0F, 0.0F);
+                GL11.glScalef(-0.11F, -0.11F, -0.11F);
+                RenderUtil.drawImage2(-entity.getWidth() * 22.0F, -entity.getHeight() * 5.5F,
+                        entity.getWidth() * 44.0F, entity.getHeight() * 21.0F, Resources.shadowPNG, color, false);
+                Resources.shoutIconPNG.bind();
+            } finally {
+                GL11.glPopMatrix();
             }
-        });
+        }
     }
 
     public void applyRenderMode(RenderState renderState) {
-        GL11.glDepthFunc(519);
         currentRenderMode = renderState;
-
-        int colorValue = this.parseSettingValueToIntBySettingName("Color");
-        float alpha = (float) (colorValue >> 24 & 0xFF) / 255.0F;
-        float red = (float) (colorValue >> 16 & 0xFF) / 255.0F;
-        float green = (float) (colorValue >> 8 & 0xFF) / 255.0F;
-        float blue = (float) (colorValue & 0xFF) / 255.0F;
-
-        GL11.glEnable(2896);
-        GL11.glLightModelfv(2899, new float[]{red, green, blue, alpha});
-
-        RenderSystem.enableLighting();
-
-        if (currentRenderMode == RenderState.OUTLINE) {
-            GL11.glEnable(10754);
-            GL11.glLineWidth(2.0F);
-            GL11.glPolygonMode(1032, 6913);
-            GL11.glDisable(3553);
-            GL11.glEnable(3008);
-            GL11.glEnable(2896);
-        }
-
         try {
-            for (Entity entity : mc.world.getAllEntities()) {
-                if (this.isValid(entity)) {
-                    GL11.glPushMatrix();
-
-                    Vector3d cameraPos = mc.gameRenderer.getActiveRenderInfo().getPos();
-                    double renderPosX = cameraPos.getX();
-                    double renderPosY = cameraPos.getY();
-                    double renderPosZ = cameraPos.getZ();
-
-                    MatrixStack matrixStack = new MatrixStack();
-                    boolean previousShadowState = mc.gameSettings.entityShadows;
-
-                    RenderSystem.disableLighting();
-                    RenderSystem.color4f(0.0F, 0.0F, 1.0F, 0.5F);
-                    RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA, GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
-                    RenderSystem.enableBlend();
-
+            applyPassState();
+            Vector3d cameraPos = mc.gameRenderer.getActiveRenderInfo().getPos();
+            for (Entity entity : frameEntities) {
+                boolean previousShadowState = mc.gameSettings.entityShadows;
+                int fireTimer = entity.getFireTimer();
+                boolean burning = entity.getFlag(0);
+                GL11.glPushMatrix();
+                try {
                     mc.gameSettings.entityShadows = false;
-                    int fireTimer = entity.getFireTimer();
-                    boolean burning = entity.getFlag(0);
-
+                    // setFire takes seconds and cannot reduce a running timer. These are ticks.
                     entity.forceFireTicks(0);
                     entity.setFlag(0, false);
-
-                    try {
-                        this.renderEntity(entity, renderPosX, renderPosY, renderPosZ, mc.timer.renderPartialTicks, matrixStack, this.renderBuffer);
-                    } finally {
-                        // setFire accepts seconds and only increases the timer; restore the exact ticks.
-                        entity.forceFireTicks(fireTimer);
-                        entity.setFlag(0, burning);
-                        mc.gameSettings.entityShadows = previousShadowState;
-                        GL11.glPopMatrix();
-                    }
+                    RenderSystem.disableLighting();
+                    RenderSystem.color4f(0.0F, 0.0F, 1.0F, 0.5F);
+                    RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA,
+                            GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                            GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ZERO);
+                    RenderSystem.enableBlend();
+                    renderEntity(entity, cameraPos.x, cameraPos.y, cameraPos.z, mc.timer.renderPartialTicks,
+                            new MatrixStack(), renderBuffer);
+                    // No geometry may survive a change of entity, material or stencil pass.
+                    renderBuffer.finish();
+                } finally {
+                    renderBuffer.discard();
+                    entity.forceFireTicks(fireTimer);
+                    entity.setFlag(0, burning);
+                    mc.gameSettings.entityShadows = previousShadowState;
+                    GL11.glPopMatrix();
                 }
             }
-
-            // Flush this pass now: the caller switches the stencil func right after, and leftovers from the entity
-            // batch would otherwise be drawn under the next pass's stencil/polygon state.
-            this.renderBuffer.finish();
         } finally {
-            try {
-                // Flush before leaving this stencil pass, including a partially rendered entity.
-                this.renderBuffer.finish();
-            } finally {
-                if (currentRenderMode == RenderState.OUTLINE) {
-                    GL11.glPolygonMode(1032, 6914);
-                    GL11.glDisable(10754);
-                }
-                currentRenderMode = RenderState.DEFAULT;
-                RenderSystem.depthFunc(GL11.GL_LEQUAL);
-                GL11.glDepthFunc(GL11.GL_LEQUAL);
-            }
+            currentRenderMode = RenderState.DEFAULT;
         }
     }
 
-    public void renderEntity(Entity entity, double offsetX, double offsetY, double offsetZ, float partialTicks, MatrixStack matrixStack, IRenderTypeBuffer typeBuffer) {
-        double interpolatedX = MathHelper.lerp(partialTicks, entity.lastTickPosX, entity.getPosX());
-        double interpolatedY = MathHelper.lerp(partialTicks, entity.lastTickPosY, entity.getPosY());
-        double interpolatedZ = MathHelper.lerp(partialTicks, entity.lastTickPosZ, entity.getPosZ());
-        float interpolatedYaw = MathHelper.lerp(partialTicks, entity.prevRotationYaw, entity.rotationYaw);
+    private void applyPassState() {
+        if (currentRenderMode == RenderState.DEFAULT) return;
+        boolean mask = currentRenderMode == RenderState.PRE_RENDER;
+        // Raw stencil utilities and native RenderTypes both touch these writes. Set the
+        // driver as well as Minecraft's cache; cached setters alone may otherwise skip them.
+        RenderSystem.colorMask(!mask, !mask, !mask, !mask);
+        GL11.glColorMask(!mask, !mask, !mask, !mask);
+        RenderSystem.depthMask(false);
+        GL11.glDepthMask(false);
+        RenderSystem.disableDepthTest();
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        RenderSystem.depthFunc(GL11.GL_ALWAYS);
+        GL11.glDepthFunc(GL11.GL_ALWAYS);
+        GL11.glEnable(GL11.GL_STENCIL_TEST);
+        GL11.glStencilMask(mask ? 1 : 0);
+        GL11.glStencilFunc(mask ? GL11.GL_NEVER : GL11.GL_NOTEQUAL, 1, 1);
+        GL11.glStencilOp(mask ? GL11.GL_REPLACE : GL11.GL_KEEP, GL11.GL_KEEP, GL11.GL_KEEP);
+        GL11.glPolygonMode(GL11.GL_FRONT_AND_BACK, mask ? GL11.GL_FILL : GL11.GL_LINE);
+        if (mask) GL11.glDisable(GL11.GL_POLYGON_OFFSET_LINE);
+        else GL11.glEnable(GL11.GL_POLYGON_OFFSET_LINE);
+        GL11.glLineWidth(mask ? 1.0F : 2.0F);
+        int color = parseSettingValueToIntBySettingName("Color");
+        GL11.glLightModelfv(GL11.GL_LIGHT_MODEL_AMBIENT, new float[]{(color >> 16 & 255) / 255.0F,
+                (color >> 8 & 255) / 255.0F, (color & 255) / 255.0F, (color >>> 24) / 255.0F});
+    }
 
-        mc.worldRenderer.renderManager.renderEntityStatic(entity, interpolatedX - offsetX, interpolatedY - offsetY, interpolatedZ - offsetZ, interpolatedYaw, partialTicks, matrixStack, typeBuffer, 238);
+    public void renderEntity(Entity entity, double offsetX, double offsetY, double offsetZ, float partialTicks,
+                             MatrixStack matrixStack, IRenderTypeBuffer typeBuffer) {
+        double x = MathHelper.lerp(partialTicks, entity.lastTickPosX, entity.getPosX());
+        double y = MathHelper.lerp(partialTicks, entity.lastTickPosY, entity.getPosY());
+        double z = MathHelper.lerp(partialTicks, entity.lastTickPosZ, entity.getPosZ());
+        float yaw = MathHelper.lerp(partialTicks, entity.prevRotationYaw, entity.rotationYaw);
+        mc.worldRenderer.renderManager.renderEntityStatic(entity, x - offsetX, y - offsetY, z - offsetZ,
+                yaw, partialTicks, matrixStack, typeBuffer, 238);
     }
 
     public boolean isValid(Entity entity) {
-        if (!(entity instanceof LivingEntity)) {
-            return false;
-        }
-
-        if (!(entity instanceof PlayerEntity)) {
-            return false;
-        }
-
-        if (entity instanceof ClientPlayerEntity) {
-            return false;
-        }
-
-        return !entity.isInvisible()
+        return entity instanceof LivingEntity && entity instanceof PlayerEntity
+                && !(entity instanceof ClientPlayerEntity) && !entity.isInvisible()
                 && !Client.getInstance().botManager.isBot(entity);
     }
 
     public void setup() {
-        GL11.glLineWidth(3.0F);
         GL11.glPointSize(3.0F);
-        GL11.glEnable(2832);
-        GL11.glEnable(2848);
-        GL11.glEnable(3042);
-        GL11.glDisable(2896);
-        GL11.glEnable(3008);
-        GL11.glDisable(3553);
-        GL11.glDisable(2903);
-        GL11.glDisable(2929);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GL11.glEnable(GL11.GL_POINT_SMOOTH);
+        GL11.glEnable(GL11.GL_LINE_SMOOTH);
+        RenderSystem.enableBlend();
+        RenderSystem.disableLighting();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.disableTexture();
+        RenderSystem.disableColorMaterial();
+        RenderSystem.disableDepthTest();
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         mc.gameRenderer.lightmapTexture.enableLightmap();
     }
 
-    private void reset() {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glDisable(2896);
-        GL11.glEnable(3553);
-        GL11.glEnable(2903);
-        RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
-        mc.gameRenderer.lightmapTexture.enableLightmap();
-        GL11.glLightModelfv(2899, new float[]{0.4F, 0.4F, 0.4F, 1.0F});
-        currentRenderMode = RenderState.DEFAULT;
-    }
-
-    private enum RenderState {
-        DEFAULT,
-        PRE_RENDER,
-        OUTLINE
-    }
+    private enum RenderState { DEFAULT, PRE_RENDER, OUTLINE }
 }

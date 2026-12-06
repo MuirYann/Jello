@@ -115,6 +115,11 @@ public class RenderUtil2 implements MinecraftUtil {
 
     public static void updateGuiBlur(Object owner, float radius) {
         RenderSystem.assertThread(RenderSystem::isOnRenderThreadOrInit);
+        if (Client.getInstance().guiManager == null || !Client.getInstance().guiManager.getGuiBlur()) {
+            endGuiBlur(owner);
+            return;
+        }
+        if (!guiBlurGroup.isOwnedBy(owner)) beginGuiBlur(owner);
         ShaderGroup installed = guiBlurGroup.activeResource(owner, mc.gameRenderer.shaderGroup);
         if (installed == null) return;
         float value = Float.isFinite(radius) ? Math.max(0.0F, Math.min(64.0F, radius)) : 0.0F;

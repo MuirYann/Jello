@@ -457,7 +457,7 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static boolean drawSampledBlur(MatrixStack matrixStack, int x, int y, int width, int height) {
-        if (width <= 0 || height <= 0) {
+        if (width <= 0 || height <= 0 || !BlurEngine.isEnabled()) {
             return false;
         }
 

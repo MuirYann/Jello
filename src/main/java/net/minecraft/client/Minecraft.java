@@ -8,6 +8,7 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.player.EventRunLoop;
 import com.mentalfrostbyte.jello.event.impl.player.action.EventPlace;
 import com.mentalfrostbyte.jello.event.impl.player.action.EventUseItem;
+import com.mentalfrostbyte.jello.module.impl.combat.NoHitDelay;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
 import com.mentalfrostbyte.jello.event.impl.game.action.EventClick;
 import com.mentalfrostbyte.jello.event.impl.game.EventRayTraceResult;
@@ -1324,6 +1325,8 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
     public void sendClickBlockToController(boolean leftClick) {
         if (!leftClick) {
             this.leftClickCounter = 0;
+        } else if (this.isNoHitDelayEnabled()) {
+            this.clearAttackDelay();
         }
 
         if (this.leftClickCounter <= 0 && !this.player.isHandActive()) {
@@ -1349,7 +1352,21 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
         return this.leftClickCounter;
     }
 
+    /** Clears only the ten-tick miss penalty, preserving screen/focus input suppression. */
+    public void clearAttackDelay() {
+        if (this.currentScreen == null && this.loadingGui == null
+                && this.leftClickCounter > 0 && this.leftClickCounter <= 10) {
+            this.leftClickCounter = 0;
+        }
+    }
+
+    private boolean isNoHitDelayEnabled() {
+        return this.currentScreen == null && this.loadingGui == null && NoHitDelay.isActive();
+    }
+
     public void clickMouse() {
+        boolean noHitDelay = this.isNoHitDelayEnabled();
+        if (noHitDelay) this.clearAttackDelay();
         EventClick eventClick = new EventClick(EventClick.Button.LEFT);
         EventBus.call(eventClick);
 
@@ -1362,7 +1379,7 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
                 LOGGER.error("Null returned as 'hitResult', this shouldn't happen!");
 
                 if (this.playerController.isNotCreative()) {
-                    this.leftClickCounter = 10;
+                    this.leftClickCounter = noHitDelay ? 0 : 10;
                 }
             } else if (!this.player.isRowingBoat()) {
                 EventRayTraceResult rayTraceEvent = null;
@@ -1395,7 +1412,7 @@ public class Minecraft extends RecursiveEventLoop<Runnable> implements ISnooperI
 
                     case MISS:
                         if (this.playerController.isNotCreative()) {
-                            this.leftClickCounter = 10;
+                            this.leftClickCounter = noHitDelay ? 0 : 10;
                         }
 
                         this.player.resetCooldown();
