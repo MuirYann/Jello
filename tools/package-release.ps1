@@ -98,8 +98,25 @@ foreach ($jar in $sources) {
         }
     } finally { $zip.Dispose() }
 }
+$bootstrapDir = Join-Path $repo 'release\bootstrap-classes'
+if (Test-Path -LiteralPath $bootstrapDir) {
+    Write-Host '       injecting jelloprelauncher bootstrap classes'
+    $injected = 0
+    Get-ChildItem -LiteralPath $bootstrapDir -Recurse -File | ForEach-Object {
+        $name = [System.IO.Path]::GetRelativePath($bootstrapDir, $_.FullName).Replace('\', '/')
+        if ($written.Add($name)) {
+            $fs = $_.OpenRead()
+            try { Add-StreamEntry $archive $name $fs } finally { $fs.Dispose() }
+            $injected++
+        }
+    }
+    Write-Host ("       {0} bootstrap entries injected" -f $injected)
+}
+
 $archive.Dispose()
 Write-Host ("       {0} entries written, {1} duplicates skipped" -f $written.Count, $skipped)
+
+Write-Host '[4/6] sha256'
 
 Write-Host '[4/6] sha256'
 $hash = (Get-FileHash -LiteralPath $fatJar -Algorithm SHA256).Hash

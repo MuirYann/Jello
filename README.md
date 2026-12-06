@@ -79,6 +79,8 @@ pwsh tools/package-release.ps1
 3. 写 `Main-Class: com.mentalfrostbyte.launcher.SigmaVerifier`；
 4. 生成 sha256，并把 `Sigma 5.jar` + `Sigma 5.json` 打成一个启动器可用的 zip。
 
+合并时会把 `release/bootstrap-classes/` 下的 JelloPrelauncher 启动画面类（`info.sigmaclient.jelloprelauncher.**`）和 `logo.png` 一并注入 fat jar——`Main-Class` 里的 `SigmaVerifier` 依赖这组类显示 Bootstrap 进度窗口，缺了会报 `ClassNotFoundException` 并跳过启动画面。
+
 参数：
 
 | 参数 | 作用 |
