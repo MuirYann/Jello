@@ -1,0 +1,268 @@
+{
+  "checks": [
+    {
+      "name": "prototype loaded",
+      "passed": true
+    },
+    {
+      "name": "default Store selected",
+      "passed": true
+    },
+    {
+      "name": "strict 16:9 Hero",
+      "passed": true
+    },
+    {
+      "name": "opaque flat panels and no blur",
+      "passed": true
+    },
+    {
+      "name": "no horizontal viewport overflow",
+      "passed": true
+    },
+    {
+      "name": "two independently overflowing rails",
+      "passed": true
+    },
+    {
+      "name": "full two shelves fit presentation viewport",
+      "passed": true
+    },
+    {
+      "name": "carousel next and indicator",
+      "passed": true
+    },
+    {
+      "name": "carousel previous",
+      "passed": true
+    },
+    {
+      "name": "rank rail advances",
+      "passed": true
+    },
+    {
+      "name": "Local shows three installed entries",
+      "passed": true
+    },
+    {
+      "name": "search filters actual content",
+      "passed": true
+    },
+    {
+      "name": "empty search and recovery",
+      "passed": true
+    },
+    {
+      "name": "single selected filter",
+      "passed": true
+    },
+    {
+      "name": "category dropdown and navigation stay in sync",
+      "passed": true
+    },
+    {
+      "name": "sort works",
+      "passed": true
+    },
+    {
+      "name": "visuals switch toggles",
+      "passed": true
+    },
+    {
+      "name": "details dialog and visuals semantics",
+      "passed": true
+    },
+    {
+      "name": "installation loading state",
+      "passed": true
+    },
+    {
+      "name": "install becomes apply without automatic apply",
+      "passed": true
+    },
+    {
+      "name": "apply reaches stable Applied state",
+      "passed": true
+    },
+    {
+      "name": "Escape closes modal first",
+      "passed": true
+    },
+    {
+      "name": "Create is a distinct view",
+      "passed": true
+    },
+    {
+      "name": "Create updates cover and title",
+      "passed": true
+    },
+    {
+      "name": "publish confirmation view",
+      "passed": true
+    },
+    {
+      "name": "publish remains a local demonstration",
+      "passed": true
+    },
+    {
+      "name": "six responsive sizes stay within viewport",
+      "passed": true
+    },
+    {
+      "name": "no JavaScript runtime exceptions",
+      "passed": true
+    }
+  ],
+  "layout": {
+    ".store": {
+      "x": 240,
+      "y": 96,
+      "width": 1120,
+      "height": 1008,
+      "scrollHeight": 1008,
+      "clientHeight": 1008
+    },
+    ".sidebar": {
+      "x": 240,
+      "y": 96,
+      "width": 168,
+      "height": 1008,
+      "scrollHeight": 1008,
+      "clientHeight": 1008
+    },
+    ".main": {
+      "x": 408,
+      "y": 96,
+      "width": 952,
+      "height": 1008,
+      "scrollHeight": 1008,
+      "clientHeight": 1008
+    },
+    "#feed": {
+      "x": 436,
+      "y": 262,
+      "width": 896,
+      "height": 820,
+      "scrollHeight": 820,
+      "clientHeight": 820
+    },
+    ".hero": {
+      "x": 436,
+      "y": 262,
+      "width": 896,
+      "height": 504,
+      "scrollHeight": 504,
+      "clientHeight": 504
+    },
+    "#top-rail": {
+      "x": 436,
+      "y": 816,
+      "width": 896,
+      "height": 101,
+      "scrollHeight": 101,
+      "clientHeight": 101
+    },
+    "#trending-rail": {
+      "x": 436,
+      "y": 965,
+      "width": 896,
+      "height": 101,
+      "scrollHeight": 101,
+      "clientHeight": 101
+    }
+  },
+  "responsive": [
+    {
+      "viewport": [
+        1920,
+        1080
+      ],
+      "window": [
+        1120,
+        993.59375
+      ],
+      "fits": true,
+      "noHorizontalOverflow": true,
+      "heroAspect": 1.7777777777777777,
+      "feedScroll": false
+    },
+    {
+      "viewport": [
+        1440,
+        900
+      ],
+      "window": [
+        1120,
+        828
+      ],
+      "fits": true,
+      "noHorizontalOverflow": true,
+      "heroAspect": 1.7777777777777777,
+      "feedScroll": true
+    },
+    {
+      "viewport": [
+        1024,
+        768
+      ],
+      "window": [
+        976,
+        706.546875
+      ],
+      "fits": true,
+      "noHorizontalOverflow": true,
+      "heroAspect": 1.7777777777777777,
+      "feedScroll": true
+    },
+    {
+      "viewport": [
+        760,
+        900
+      ],
+      "window": [
+        728,
+        828
+      ],
+      "fits": true,
+      "noHorizontalOverflow": true,
+      "heroAspect": 1.7777777777777777,
+      "feedScroll": true
+    },
+    {
+      "viewport": [
+        640,
+        820
+      ],
+      "window": [
+        608,
+        754.390625
+      ],
+      "fits": true,
+      "noHorizontalOverflow": true,
+      "heroAspect": 1.7777777777777777,
+      "feedScroll": true
+    },
+    {
+      "viewport": [
+        390,
+        844
+      ],
+      "window": [
+        370,
+        776.46875
+      ],
+      "fits": true,
+      "noHorizontalOverflow": true,
+      "heroAspect": 1.7777777777777777,
+      "feedScroll": false
+    }
+  ],
+  "runtimeErrors": [],
+  "screenshots": [
+    "jello-content-store.png",
+    "jello-content-store-details.png",
+    "jello-content-store-compact.png"
+  ],
+  "browser": "Microsoft Edge headless / CDP",
+  "notes": "DOM geometry and real browser interaction checks; original artwork generated locally; no live service requests."
+}

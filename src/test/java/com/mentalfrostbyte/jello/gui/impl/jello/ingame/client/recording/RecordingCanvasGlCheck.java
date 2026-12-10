@@ -120,7 +120,7 @@ public final class RecordingCanvasGlCheck {
         s.frame();s.geometry(300,200);s.palette();require(s.has("filter-all")&&s.has("filter-kills"),"minimum window keeps both library filters");
         s.scroll(-100);require(s.state.scroll>0,"minimum library has clipped scrolling");s.state.scroll=0;s.frame();
         s.controller.open(entries.get(0));s.frame();s.scroll(-5);s.frame();require(s.has("editor-export"),"minimum editor retains accessible export control");s.primary("editor-export");s.capture("recording-native-minimum-editor.png");
-        s.controller.settings();s.frame();s.scroll(-100);require(s.has("settings-edit"),"minimum settings retain Continue editing after scrolling");s.controller.back();require(!s.state.modal(),"returning from minimum settings needs no confirmation");
+        s.controller.settings();s.frame();s.scroll(-100);require(s.has("settings-edit"),"minimum settings retain Continue editing after scrolling");s.click("settings-edit");require(s.state.page==RecordingState.Page.EDITOR&&!s.state.modal(),"Continue editing returns from minimum settings without confirmation");
         s.state.busy=true;s.controller.back();require(s.state.page==RecordingState.Page.LIST&&!s.state.modal(),"unmodified editor returns directly to library");s.state.busy=false;s.frame();s.geometry(300,200);
         s.controller.rename(entries.get(0));s.frame();s.geometry(300,200);s.controlsInside();require(s.hits().size()==2,"minimum rename modal clips and traps controls");s.capture("recording-native-minimum-rename.png");
         require(GL11.glGetError()==0,"minimum rendering has no GL errors");}}

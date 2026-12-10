@@ -239,7 +239,7 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
         rect(x,top,w,67,10,RAISED);icon("record",x+14,top+20,23,ACCENT);
         text(fit(state.selected.name(),16,(int)w-72),x+49,top+12,16,TEXT);
         text(fit("Choose the output for this clip",10,(int)w-62),x+49,top+40,10,MUTED);
-        float y=top+81,h=Math.max(1,heightA-y-16);contentHeight=602;state.scroll=StoreLayout.clampScroll(state.scroll,contentHeight,h);
+        float y=top+81,h=Math.max(1,heightA-y-16);contentHeight=556;state.scroll=StoreLayout.clampScroll(state.scroll,contentHeight,h);
         UiRect bounds=new UiRect(x,y,w,h);scrollRect=bounds;scrollViewport=h;try(UiDrawContext.Scope ignored=UiDrawContext.current().push()){
             UiDrawContext.current().pushClip(bounds);clip=bounds;float sy=y-state.scroll;
             setting(x,sy,w,"Resolution","Keep source aspect ratio",state.exportWidth+" × "+state.exportHeight);

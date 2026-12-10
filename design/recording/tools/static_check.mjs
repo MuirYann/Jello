@@ -1,0 +1,34 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {Script} from 'node:vm';
+import {createHash} from 'node:crypto';
+
+const dir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const html=await fs.readFile(path.join(dir,'jello-recording.html'),'utf8');
+const source=await fs.readFile(path.join(dir,'prototype.template.html'),'utf8');
+const store=await fs.readFile(path.join(dir,'../content-store/jello-content-store.html'),'utf8');
+const checks=[];
+function check(name,passed){checks.push({name,passed:!!passed});if(!passed)throw new Error('Static check failed: '+name)}
+const scripts=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+check('exactly one inline application script',scripts.length===1);
+for(const match of scripts)new Script(match[1],{filename:'jello-recording.inline.js'});
+check('inline JavaScript parses in Node',true);
+check('all resource placeholders replaced',!/__+[A-Z_]+__/.test(html));
+check('no external script, stylesheet, font or image dependency',!/<script[^>]+src=/i.test(html)&&!/<link[^>]+(?:href|rel)=/i.test(html)&&!/(?:src|href)=["']https?:\/\//i.test(html)&&!/url\(["']?https?:\/\//i.test(html));
+const assets=[...new Set([...html.matchAll(/data:(?:font\/ttf|image\/svg\+xml);base64,[A-Za-z0-9+/=]+/g)].map(m=>m[0]))];
+check('exactly three fonts and four original voxel illustrations embedded',assets.length===7&&assets.filter(s=>s.startsWith('data:font/ttf')).length===3);
+check('all embedded assets exactly reuse existing Content Store resources',assets.every(value=>store.includes(value)));
+check('shared Jello blue, opaque panels and sidebar width declared',source.includes('--blue:#29A6FF')&&source.includes('--panel:#14161A')&&source.includes('--sidebar:#111317')&&source.includes('.sidebar{width:168px;min-width:168px;'));
+check('no CSS gradient wash or backdrop blur',!/(?:linear|radial|conic)-gradient\s*\(/i.test(source)&&!/backdrop-filter\s*:/i.test(source));
+check('all four pages and fullscreen editor present',['function listMarkup','function settingsMarkup','function exportMarkup','function storeMarkup','id="editor"'].every(s=>source.includes(s)));
+check('single combined overlay switch represented',source.match(/role="switch"/g)?.length===1&&source.includes('Include Sigma HUD / GUI')&&source.includes('Both are included or excluded together'));
+check('demo and native capability labels explicit',source.includes('No file was created')&&source.includes('Demo progress — not an actual export.')&&source.includes('silent AVI / MJPEG')&&source.includes('1080p / 30 FPS'));
+check('Back confirmation and cancellation represented',source.includes('Leave the editor?')&&source.includes('Keep editing')&&source.includes('Discard & back')&&source.includes('Save & back'));
+check('reduced motion, keyboard focus and modal inert behavior implemented',source.includes('prefers-reduced-motion:reduce')&&source.includes(':focus-visible')&&source.includes('aria-modal="true"')&&source.includes("$('#editor').inert=true"));
+check('hidden UI retains Enable UI and Back controls',source.includes('.editor.hide-ui .editor-ui,.editor.hide-ui .recorded-overlay{display:none!important}')&&source.includes('id="enable-ui"')&&source.includes('id="editor-back"'));
+check('cut acts on split segment while I/O remains output range',source.includes('Cut segment')&&source.includes('const bounds=[edit.in,...edit.splits.filter')&&source.includes('remaining<.04'));
+const assetHashes=assets.map(value=>({type:value.slice(5,value.indexOf(';')),bytes:Buffer.from(value.slice(value.indexOf(',')+1),'base64').length,sha256:createHash('sha256').update(value).digest('hex')}));
+const report={kind:'static-validation',browserVerified:false,checks,htmlBytes:Buffer.byteLength(html),assetHashes,notes:['This report does not claim browser execution or screenshots.','Edge could not launch in the confined child session: Windows Mojo platform_channel and Crashpad OpenProcess access denied.','Browser reproduction script is supplied separately; it writes validation.json only after all checks pass.']};
+await fs.writeFile(path.join(dir,'static-validation.json'),JSON.stringify(report,null,2)+'\n');
+console.log(JSON.stringify(report,null,2));

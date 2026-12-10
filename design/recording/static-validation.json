@@ -1,0 +1,109 @@
+{
+  "kind": "static-validation",
+  "browserVerified": false,
+  "checks": [
+    {
+      "name": "exactly one inline application script",
+      "passed": true
+    },
+    {
+      "name": "inline JavaScript parses in Node",
+      "passed": true
+    },
+    {
+      "name": "all resource placeholders replaced",
+      "passed": true
+    },
+    {
+      "name": "no external script, stylesheet, font or image dependency",
+      "passed": true
+    },
+    {
+      "name": "exactly three fonts and four original voxel illustrations embedded",
+      "passed": true
+    },
+    {
+      "name": "all embedded assets exactly reuse existing Content Store resources",
+      "passed": true
+    },
+    {
+      "name": "shared Jello blue, opaque panels and sidebar width declared",
+      "passed": true
+    },
+    {
+      "name": "no CSS gradient wash or backdrop blur",
+      "passed": true
+    },
+    {
+      "name": "all four pages and fullscreen editor present",
+      "passed": true
+    },
+    {
+      "name": "single combined overlay switch represented",
+      "passed": true
+    },
+    {
+      "name": "demo and native capability labels explicit",
+      "passed": true
+    },
+    {
+      "name": "Back confirmation and cancellation represented",
+      "passed": true
+    },
+    {
+      "name": "reduced motion, keyboard focus and modal inert behavior implemented",
+      "passed": true
+    },
+    {
+      "name": "hidden UI retains Enable UI and Back controls",
+      "passed": true
+    },
+    {
+      "name": "cut acts on split segment while I/O remains output range",
+      "passed": true
+    }
+  ],
+  "htmlBytes": 2530556,
+  "assetHashes": [
+    {
+      "type": "font/ttf",
+      "bytes": 136416,
+      "sha256": "154b8f441263d5427901a0a5b45d86ed012bb5a5d2bc8607671b8dfca88b2e38"
+    },
+    {
+      "type": "font/ttf",
+      "bytes": 39656,
+      "sha256": "a72fa447db33e17410f8d649919fcc8623d5ebef6a942016efe10b7ea678a3bc"
+    },
+    {
+      "type": "font/ttf",
+      "bytes": 268724,
+      "sha256": "d0c94169f8542e8066acb48666a7b3a99db4d2a9a2d9b430c2a41e3108dc3311"
+    },
+    {
+      "type": "image/svg+xml",
+      "bytes": 351565,
+      "sha256": "ea1c383292c7385de77af3e44f2990384935546e96f9e4dedb7f464b4e6b0067"
+    },
+    {
+      "type": "image/svg+xml",
+      "bytes": 349704,
+      "sha256": "e290bf50a6b9b6465a25a80e98903013cf754b057acc83b4b5e75f3ff76de0ad"
+    },
+    {
+      "type": "image/svg+xml",
+      "bytes": 347966,
+      "sha256": "cabc7f38306f03276a66cdf19ecc778b8c7de9c24ab06772fb45db2636ad520e"
+    },
+    {
+      "type": "image/svg+xml",
+      "bytes": 341503,
+      "sha256": "40c953dc4ca5d9c0d606faf4fbcdcadcbcdbbf68fa875f834412b13b8e77e3d9"
+    }
+  ],
+  "notes": [
+    "This report does not claim browser execution or screenshots.",
+    "Edge could not launch in the confined child session: Windows Mojo platform_channel and Crashpad OpenProcess access denied.",
+    "Browser reproduction script is supplied separately; it writes validation.json only after all checks pass."
+  ]
+}

@@ -7,6 +7,7 @@ import com.mentalfrostbyte.jello.command.impl.Config;
 import com.mentalfrostbyte.jello.managers.util.chat.ChatChannel;
 import com.mentalfrostbyte.jello.managers.util.chat.ChatService;
 import com.mentalfrostbyte.jello.managers.util.command.ChatCommandArguments;
+import com.mentalfrostbyte.jello.managers.util.command.CommandType;
 import com.mentalfrostbyte.jello.managers.util.notifs.Notification;
 import com.mentalfrostbyte.jello.managers.util.profile.ProfileStorage;
 import com.mentalfrostbyte.jello.module.Module;
@@ -166,6 +167,9 @@ public final class NotificationOperationsCheck {
     }
 
     private static void commandAndAutomaticSaves(Notifications settings, TestNotifications notifications, Client client) throws Exception {
+        check(new ChatCommandArguments("save").getCommandType() == CommandType.TEXT, "command actions are classified as text");
+        check(new ChatCommandArguments("-1.5").getCommandType() == CommandType.NUMBER, "signed decimal arguments remain numeric");
+        check(new ChatCommandArguments(null).getCommandType() == CommandType.TEXT, "missing arguments are not numeric");
         Path output = Path.of("target").toAbsolutePath().normalize();
         Files.createDirectories(output);
         Path root = Files.createTempDirectory(output, "notification-config-check-");

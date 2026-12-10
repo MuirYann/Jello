@@ -111,6 +111,10 @@ public final class InvMoveCheck {
     private static void runChecks() throws Exception {
         net.minecraft.util.SharedConstants.useDatafixers = false;
         check(!net.minecraft.util.registry.Registry.ITEM.keySet().isEmpty(), "item registry initializes");
+        // Unsafe-created connections skip the join-game tag reset. Bind the helper tags before
+        // Entity.move queries FENCES/WALLS; this stone/slab/stair fixture has neither.
+        net.minecraft.tags.TagRegistryManager.checkHelperRegistrations();
+        net.minecraft.tags.TagRegistryManager.fetchTags();
         Fixture f = new Fixture();
         keyboardOwnership(f);
         realClickBuffer(f);
@@ -597,6 +601,11 @@ public final class InvMoveCheck {
         @Override protected boolean canPollMovementKeys() { return poll; }
         @Override protected boolean physicalKeyDown(KeyBinding key) { return down.contains(key); }
         @Override protected long nowNanos() { return clock; }
+        // EventBus discovers declared handlers only, so expose the production input handlers.
+        @Override @team.sdhq.eventBus.annotations.EventTarget
+        public void onMoveButton(EventMoveButton event) { super.onMoveButton(event); }
+        @Override @team.sdhq.eventBus.annotations.EventTarget
+        public void onMoveInput(EventMoveInput event) { super.onMoveInput(event); }
     }
 
     private static final class TestPlayer extends ClientPlayerEntity {

@@ -9,12 +9,14 @@ All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` s
 - Added `Client` and `Spotlight` launcher modules to More, with saved keybinds. Client opens responsive light Jello windows for Content, Chat and Recording, sharing DPI-aware layout and input coordinates.
 - Added a Content Store for local and GitHub-hosted configurations, with search, filters, sorting, details, installation tracking and optional visual-setting imports. Scripts remains an unavailable placeholder.
 - Moved music titles and scroll fades into a dedicated header component, and changed startup-logo phases to cubic ease-in-out.
+- Fixed export settings scrolling so Continue editing remains reachable in very small windows.
 
 ### Configurations
 
 - Migrated legacy `sigma5/profiles/*.profile` files into `sigma5/Config/*.json` without deleting the originals. Global UI, keybind, chat and recording preferences stay outside shareable module configs.
 - Unified config saves, loads and deletions through shared storage. Online catalogue refreshes and downloads run off the render thread, validate entries and avoid overwriting local files. The initial `client-config` catalogue is empty.
 - Added operation notifications for explicit config downloads, saves and deletions; automatic saves and startup loads remain quiet.
+- Fixed command argument classification so textual `.config` actions are recognized instead of being rejected as numbers.
 
 ### Chat
 

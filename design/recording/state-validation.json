@@ -1,0 +1,135 @@
+{
+  "kind": "application-state-only",
+  "browserVerified": false,
+  "checks": [
+    {
+      "name": "default demo library and native-aligned defaults",
+      "passed": true
+    },
+    {
+      "name": "initial I/O range is internally valid",
+      "passed": true
+    },
+    {
+      "name": "editor enters and makes shell inert",
+      "passed": true
+    },
+    {
+      "name": "next kill control advances to next event",
+      "passed": true
+    },
+    {
+      "name": "previous kill control goes back to prior event",
+      "passed": true
+    },
+    {
+      "name": "K marker action hides panel and timeline markers",
+      "passed": true
+    },
+    {
+      "name": "K marker action restores panel and timeline markers",
+      "passed": true
+    },
+    {
+      "name": "I/O changes output range",
+      "passed": true
+    },
+    {
+      "name": "in after out is rejected",
+      "passed": true
+    },
+    {
+      "name": "split adds one boundary and rejects duplicate",
+      "passed": true
+    },
+    {
+      "name": "cut removes the segment at playhead",
+      "passed": true
+    },
+    {
+      "name": "undo restores current segment",
+      "passed": true
+    },
+    {
+      "name": "speed change uses actual event handler",
+      "passed": true
+    },
+    {
+      "name": "reset requests confirmation before changing edit",
+      "passed": true
+    },
+    {
+      "name": "confirmed reset restores source range",
+      "passed": true
+    },
+    {
+      "name": "reset can be undone",
+      "passed": true
+    },
+    {
+      "name": "hide UI leaves recovery controls and suppresses notices",
+      "passed": true
+    },
+    {
+      "name": "Back asks confirmation in hidden mode",
+      "passed": true
+    },
+    {
+      "name": "Back cancellation retains hidden mode and edits",
+      "passed": true
+    },
+    {
+      "name": "discard restores entry snapshot and shell",
+      "passed": true
+    },
+    {
+      "name": "save retains edit and navigates to Settings",
+      "passed": true
+    },
+    {
+      "name": "blank rename stays open with validation error",
+      "passed": true
+    },
+    {
+      "name": "rename updates actual recording and export filename",
+      "passed": true
+    },
+    {
+      "name": "reserved filename characters rejected",
+      "passed": true
+    },
+    {
+      "name": "start creates simulated progress state",
+      "passed": true
+    },
+    {
+      "name": "timer advances demo progress",
+      "passed": true
+    },
+    {
+      "name": "pause freezes demo timer",
+      "passed": true
+    },
+    {
+      "name": "resume advances demo timer again",
+      "passed": true
+    },
+    {
+      "name": "cancel export asks confirmation",
+      "passed": true
+    },
+    {
+      "name": "confirmed cancellation keeps settings and edit",
+      "passed": true
+    },
+    {
+      "name": "demo completion state is stable",
+      "passed": true
+    }
+  ],
+  "notes": [
+    "Runs the delivered inline JavaScript with a minimal DOM stub; does not prove browser rendering, geometry, accessibility or screenshots.",
+    "Actual source event handlers and editor/export state transitions are exercised.",
+    "All outputs are confined to design/recording/."
+  ]
+}

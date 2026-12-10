@@ -134,10 +134,12 @@ public class ChangelogScreen extends CustomGuiScreen {
         changes.add("GUI: added Client and Spotlight launcher modules in More, with saved keybinds and responsive light Jello windows for Content, Chat and Recording");
         changes.add("GUI: Content Store combines local and online configs with search, filters, sorting, details, install tracking and optional visual-setting imports; Scripts remains unavailable");
         changes.add("GUI: music titles and scroll fades now use a header component; startup logo phases use cubic ease-in-out");
+        changes.add("GUI: export settings keep Continue editing reachable when scrolling very small windows");
 
         changes.add("Configs: migrate legacy profiles to sigma5/Config/*.json without deleting originals; keep global UI, keybind, chat and recording settings separate");
         changes.add("Configs: refresh and download the GitHub client-config catalogue asynchronously, validate entries and avoid overwriting existing local configs; the initial online catalogue is empty");
         changes.add("Configs: save, load and delete through shared storage, with explicit operation notifications and quiet automatic saves");
+        changes.add("Configs: fixed argument classification so textual config command actions are recognized instead of being rejected as numbers");
 
         changes.add("Chat: added opt-in IRC World, Party and direct messages, grouped contacts, unread counts, per-conversation drafts and connection settings; no server is built in and connections require an explicit action");
         changes.add("Chat: TLS verifies certificates and hostnames; settings and contacts are saved separately from configs while message history stays in memory");

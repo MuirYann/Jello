@@ -1,5 +1,7 @@
 package com.mentalfrostbyte.jello.module.impl.gui.jello.targethud;
 
+import com.mentalfrostbyte.Client;
+import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.util.client.render.ui.UiDrawContext;
 import com.mentalfrostbyte.jello.util.client.render.ui.UiShapeRenderer;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
@@ -478,6 +480,7 @@ public final class SimpleJelloGlCheck {
     private static final class Fixture implements AutoCloseable {
         private final Field singleton;
         private final Object previousMinecraft;
+        private final GuiManager previousGuiManager;
         private final Framebuffer previousBlur;
         private final Object previousScene;
         private final boolean previousValid;
@@ -503,6 +506,13 @@ public final class SimpleJelloGlCheck {
             accessible(Minecraft.class, "framebuffer").set(minecraft,
                     framebuffer(unsafe, target.framebuffer, target.texture));
             singleton.set(null, minecraft);
+            Client client = Client.getInstance();
+            previousGuiManager = client.guiManager;
+            GuiManager guiManager = (GuiManager) unsafe.allocateInstance(GuiManager.class);
+            // Unsafe skips the field initializers; cached sampling requires both blur switches.
+            accessible(GuiManager.class, "guiBlur").setBoolean(guiManager, true);
+            accessible(GuiManager.class, "hqIngameBlur").setBoolean(guiManager, true);
+            client.guiManager = guiManager;
             // Initialize BlurEngine only after Minecraft has a non-null main framebuffer.
             previousBlur = BlurEngine.frameBuff;
             Field scene = accessible(BlurEngine.class, "sceneFramebuffer");
@@ -536,6 +546,7 @@ public final class SimpleJelloGlCheck {
             accessible(BlurEngine.class, "sceneValid").setBoolean(null, previousValid);
             String[] names = {"left", "top", "right", "bottom"};
             for (int i = 0; i < names.length; i++) accessible(region.getClass(), names[i]).setInt(region, previousBounds[i]);
+            Client.getInstance().guiManager = previousGuiManager;
             singleton.set(null, previousMinecraft);
         }
 
