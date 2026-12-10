@@ -103,7 +103,9 @@ if (Test-Path -LiteralPath $bootstrapDir) {
     Write-Host '       injecting jelloprelauncher bootstrap classes'
     $injected = 0
     Get-ChildItem -LiteralPath $bootstrapDir -Recurse -File | ForEach-Object {
-        $name = [System.IO.Path]::GetRelativePath($bootstrapDir, $_.FullName).Replace('\', '/')
+        # Path.GetRelativePath is .NET Core only; Windows PowerShell 5.1 runs on
+        # .NET Framework, where it does not exist.
+        $name = $_.FullName.Substring($bootstrapDir.Length).TrimStart('\').Replace('\', '/')
         if ($written.Add($name)) {
             $fs = $_.OpenRead()
             try { Add-StreamEntry $archive $name $fs } finally { $fs.Dispose() }
