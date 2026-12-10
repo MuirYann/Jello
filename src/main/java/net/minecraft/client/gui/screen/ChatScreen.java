@@ -9,6 +9,7 @@ import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.IFormattableTextComponent;
 import net.minecraft.util.text.Style;
+import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.text.TranslationTextComponent;
 
 public class ChatScreen extends Screen
@@ -169,31 +170,31 @@ public class ChatScreen extends Screen
 
     public boolean mouseClicked(double mouseX, double mouseY, int button)
     {
+        NewChatGui newchatgui = this.minecraft.ingameGUI.getChatGUI();
+        if (newchatgui.handleFilterBarClick(mouseX, mouseY, button, this.font, this.height))
+        {
+            return true;
+        }
         if (this.commandSuggestionHelper.onClick((double)((int)mouseX), (double)((int)mouseY), button))
         {
             return true;
         }
-        else
+
+        if (button == 0)
         {
-            if (button == 0)
+            if (newchatgui.func_238491_a_(mouseX, mouseY))
             {
-                NewChatGui newchatgui = this.minecraft.ingameGUI.getChatGUI();
-
-                if (newchatgui.func_238491_a_(mouseX, mouseY))
-                {
-                    return true;
-                }
-
-                Style style = newchatgui.func_238494_b_(mouseX, mouseY);
-
-                if (style != null && this.handleComponentClicked(style))
-                {
-                    return true;
-                }
+                return true;
             }
 
-            return this.inputField.mouseClicked(mouseX, mouseY, button) ? true : super.mouseClicked(mouseX, mouseY, button);
+            Style style = newchatgui.func_238494_b_(mouseX, mouseY);
+            if (style != null && this.handleComponentClicked(style))
+            {
+                return true;
+            }
         }
+
+        return this.inputField.mouseClicked(mouseX, mouseY, button) ? true : super.mouseClicked(mouseX, mouseY, button);
     }
 
     protected void insertText(String text, boolean overwrite)
@@ -253,6 +254,13 @@ public class ChatScreen extends Screen
         fill(matrices, 2, this.height - 14, this.width - 2, this.height - 2, (int)(minecraft.gameSettings.accessibilityTextBackgroundOpacity * 255) << 24);
         this.inputField.render(matrices, mouseX, mouseY, delta);
         this.commandSuggestionHelper.drawSuggestionList(matrices, mouseX, mouseY);
+        NewChatGui chatGui = this.minecraft.ingameGUI.getChatGUI();
+        chatGui.renderFilterBar(matrices, this.font, mouseX, mouseY, this.height);
+        String filterTooltip = chatGui.getFilterBarTooltip(this.font, mouseX, mouseY, this.height);
+        if (filterTooltip != null)
+        {
+            this.renderTooltip(matrices, new StringTextComponent(filterTooltip), mouseX, mouseY);
+        }
         Style style = this.minecraft.ingameGUI.getChatGUI().func_238494_b_((double)mouseX, (double)mouseY);
 
         if (style != null && style.getHoverEvent() != null)

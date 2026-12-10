@@ -614,7 +614,7 @@ public final class InvMoveCheck {
         @Override protected void updateFallState(double y, boolean ground, BlockState state, BlockPos pos) { }
         @Override protected void doBlockCollisions() { }
         @Override protected boolean canTriggerWalking() { return false; }
-        @Override protected float getSpeedFactor() { return 1F; }
+        @Override public float getSpeedFactor() { return 1F; }
         @Override protected int getFireImmuneTicks() { return 1; }
     }
 

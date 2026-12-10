@@ -395,13 +395,53 @@ public class ImmediateModeOGLRenderer implements SGL {
     public void glTexImage2D(int target, int i, int dstPixelFormat,
                              int width, int height, int j, int srcPixelFormat,
                              int glUnsignedByte, ByteBuffer textureBuffer) {
-        GL11.glTexImage2D(target, i, dstPixelFormat, width, height, j, srcPixelFormat, glUnsignedByte, textureBuffer);
+        withPackedUnpack(() -> GL11.glTexImage2D(target, i, dstPixelFormat, width, height, j,
+                srcPixelFormat, glUnsignedByte, textureBuffer));
     }
 
     public void glTexSubImage2D(int glTexture2d, int i, int pageX, int pageY,
                                 int width, int height, int glBgra, int glUnsignedByte,
                                 ByteBuffer scratchByteBuffer) {
-        GL11.glTexSubImage2D(glTexture2d, i, pageX, pageY, width, height, glBgra, glUnsignedByte, scratchByteBuffer);
+        withPackedUnpack(() -> GL11.glTexSubImage2D(glTexture2d, i, pageX, pageY, width, height,
+                glBgra, glUnsignedByte, scratchByteBuffer));
+    }
+
+    /**
+     * Slick supplies tightly packed direct buffers. Minecraft's NativeImage and
+     * atlas upload paths leave row/skip values active, and a bound unpack PBO
+     * changes a direct-buffer upload into an offset upload. Keep those states out
+     * of Slick's packed uploads, then restore the caller's state exactly.
+     */
+    private static void withPackedUnpack(Runnable upload) {
+        int previousSwapBytes = GL11.glGetInteger(GL11.GL_UNPACK_SWAP_BYTES);
+        int previousLsbFirst = GL11.glGetInteger(GL11.GL_UNPACK_LSB_FIRST);
+        int previousRowLength = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        int previousSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        int previousSkipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
+        int previousAlignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+        int previousUnpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SWAP_BYTES, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_LSB_FIRST, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
+        // RGB rows are not necessarily a multiple of four bytes (for example a
+        // two-pixel row is six bytes), so alignment one is required for all Slick
+        // image formats, including the power-of-two padded RGB path.
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+        try {
+            upload.run();
+        } finally {
+            GL11.glPixelStorei(GL11.GL_UNPACK_SWAP_BYTES, previousSwapBytes);
+            GL11.glPixelStorei(GL11.GL_UNPACK_LSB_FIRST, previousLsbFirst);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, previousRowLength);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, previousSkipRows);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, previousSkipPixels);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, previousAlignment);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, previousUnpackBuffer);
+        }
     }
 
     @Override

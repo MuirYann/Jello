@@ -113,6 +113,7 @@ public class ChangelogScreen extends CustomGuiScreen {
 
         JsonArray combined = new JsonArray();
         combined.add(this.buildLocalChangelog());
+        combined.add(this.buildB25Pre6Changelog());
         combined.add(this.buildB25Pre2Changelog());
         combined.add(this.buildB25Pre1Changelog());
         combined.add(this.buildB23Changelog());
@@ -129,6 +130,45 @@ public class ChangelogScreen extends CustomGuiScreen {
     private JsonObject buildLocalChangelog() {
         JsonObject entry = new JsonObject();
         entry.addProperty("title", "Sigma Rebase " + Client.FULL_VERSION);
+        JsonArray changes = new JsonArray();
+        changes.add("GUI: added Client and Spotlight launcher modules in More, with saved keybinds and responsive light Jello windows for Content, Chat and Recording");
+        changes.add("GUI: Content Store combines local and online configs with search, filters, sorting, details, install tracking and optional visual-setting imports; Scripts remains unavailable");
+        changes.add("GUI: music titles and scroll fades now use a header component; startup logo phases use cubic ease-in-out");
+
+        changes.add("Configs: migrate legacy profiles to sigma5/Config/*.json without deleting originals; keep global UI, keybind, chat and recording settings separate");
+        changes.add("Configs: refresh and download the GitHub client-config catalogue asynchronously, validate entries and avoid overwriting existing local configs; the initial online catalogue is empty");
+        changes.add("Configs: save, load and delete through shared storage, with explicit operation notifications and quiet automatic saves");
+
+        changes.add("Chat: added opt-in IRC World, Party and direct messages, grouped contacts, unread counts, per-conversation drafts and connection settings; no server is built in and connections require an explicit action");
+        changes.add("Chat: TLS verifies certificates and hostnames; settings and contacts are saved separately from configs while message history stays in memory");
+        changes.add("Chat: separate HUD views for Vanilla, World, Party, Friends and Client messages; IRC sending is available in the Client chat window");
+
+        changes.add("Recording: capture clean-world and HUD/GUI tracks with shared timestamps, GPU scaling, asynchronous PBO readback and bounded reusable frame queues");
+        changes.add("Recording: added a local library, preview, trimming, playback speed, kill markers and exports; prefer H.264/MP4 with hardware, software and legacy JPEG/MJPEG fallbacks");
+        changes.add("Recording: persistent resolution/FPS, bitrate, Start/Stop hotkeys and library-folder settings; configuration supports up to 4K/200 FPS, subject to actual capture and encoder throughput");
+        changes.add("Recording: preserve real timestamps when frames drop and atomically publish completed video indexes; audio capture is not available");
+        changes.add("Notifications: separate Download/Save/Delete Config and Start/Stop Recording controls report explicit successes, failures and background save errors");
+
+        changes.add("Rendering: TargetHUD cards slide and fade reversibly, keep bounded outgoing visuals and stable slots, and select nearby fallbacks in one pass retaining only the nearest required distinct targets");
+        changes.add("Rendering: chunk updates and uploads share the frame deadline, prioritize nearby edits and bound queued work; cancelled or stale-world tasks cannot upload into reused sections");
+        changes.add("Rendering: upload complete chunk sections before committing metadata; preserve forward progress when a frame is late");
+        changes.add("Rendering: ESP uses per-entity buffers and restores submission state; GUI Blur gates the HUD blur pipeline and invalidates cached coverage when blur settings change");
+        changes.add("Rendering: Slick texture uploads isolate packed buffers from inherited unpack offsets, row alignment and PBO bindings, then restore the caller's upload state");
+
+        changes.add("Combat: KillAura separates CPS-based legacy click modes from explicit modern weapon-cooldown modes, with legacy-setting migration and timing resets");
+        changes.add("Combat: added No Hit Delay to remove the client missed-click penalty while preserving screen, focus, item-use and click-event guards");
+        changes.add("Movement: Full Silent hides the chest interface while keeping its container active, so InvMove continues to own movement and buffered clicks");
+
+        changes.add("Build: release jars retain .mcassetsroot markers and include JelloPrelauncher bootstrap classes and artwork");
+        changes.add("Build: added standalone checks for Client UI, configs, IRC chat, recording, notifications, TargetHUD motion and chunk scheduling");
+        changes.add("Build: version bumped to " + Client.FULL_VERSION);
+        entry.add("changes", changes);
+        return entry;
+    }
+
+    private JsonObject buildB25Pre6Changelog() {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("title", "Sigma Rebase 5.1.0b25pre6");
         JsonArray changes = new JsonArray();
         changes.add("GUI: persistent 100%, 150%, 175% and 200% DPI scaling, shared layout/input coordinates and compact options for small windows");
         changes.add("GUI: unified component transforms, clipping and opacity so animated dialogs, Keybind Manager, Maps and ToGo draw and accept clicks in the same coordinate space");
@@ -167,7 +207,7 @@ public class ChangelogScreen extends CustomGuiScreen {
 
         changes.add("Client: Classic and Jello keep separate keybinds and profile selections, migrate legacy settings and save the outgoing mode before disabling its modules and listeners");
         changes.add("Client: switching modes cancels music playback, streams, cover processing and lyric workers so stale work cannot restart playback or update artwork");
-        changes.add("Build: version bumped to " + Client.FULL_VERSION);
+        changes.add("Build: version bumped to 5.1.0b25pre6");
         entry.add("changes", changes);
         return entry;
     }

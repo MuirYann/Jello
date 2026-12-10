@@ -89,7 +89,10 @@ final class StartupLogoAnimation {
         if (elapsed <= start) return 0;
         if (elapsed >= end) return 1;
         float t = (float) (elapsed - start) / (end - start);
-        return t * t * (3 - 2 * t);
+        // Cubic ease-in-out gives every phase a slower start and finish, with a faster middle.
+        if (t < 0.5F) return 4.0F * t * t * t;
+        float remaining = 1.0F - t;
+        return 1.0F - 4.0F * remaining * remaining * remaining;
     }
 
     static void release() {

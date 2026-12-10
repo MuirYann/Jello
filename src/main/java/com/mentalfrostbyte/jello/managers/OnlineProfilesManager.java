@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.interfaces.OnlineProfileListener;
 import com.mentalfrostbyte.jello.managers.util.profile.Profile;
+import com.mentalfrostbyte.jello.managers.util.profile.ProfileStorage;
 import com.mentalfrostbyte.jello.module.Module;
 import org.apache.commons.io.IOUtils;
 import org.apache.http.HttpEntity;
@@ -80,10 +81,16 @@ public class OnlineProfilesManager {
     }
 
     public Profile createProfileFromOnlineConfig(Profile baseProfile, String profileName) {
+        return createProfileFromOnlineConfig(baseProfile, profileName, fetchProfileConfig(profileName));
+    }
+
+    /** The caller fetches JSON off-thread, then invokes this module merge on the client thread. */
+    public Profile createProfileFromOnlineConfig(Profile baseProfile, String profileName, JsonObject downloaded) {
+        JsonObject modules = ProfileStorage.readModuleConfig(downloaded);
         Profile newProfile = new Profile(profileName, baseProfile);
         try {
             newProfile.disableNonGuiModules();
-            Profile settingsProfile = new Profile("settings", fetchProfileConfig(profileName).getAsJsonObject("modConfig"));
+            Profile settingsProfile = new Profile("settings", modules);
             for (Module module : Client.getInstance().moduleManager.getModuleMap().values()) {
                 JsonObject moduleConfig = settingsProfile.getModuleConfig(module);
                 if (moduleConfig != null) {

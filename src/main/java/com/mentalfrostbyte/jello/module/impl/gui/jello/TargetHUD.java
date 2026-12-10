@@ -18,6 +18,8 @@ import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.SimpleJelloRend
 import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudStyle;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudLayout;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModel;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudMotion;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudMotion.Entry;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModel.Card;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModel.Target;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
@@ -66,6 +68,8 @@ public class TargetHUD extends Module {
 
     // Slots, health and animation state belong to each entity, not the primary target.
     private final TargetHudModel<LivingEntity> model = new TargetHudModel<>();
+    private final TargetHudMotion<LivingEntity> motion = new TargetHudMotion<>();
+    private float frameShake;
     private final List<BurstParticle> particles = new ArrayList<>();
     private final Random random = new Random();
     private TargetHudLayout grid;
@@ -126,11 +130,11 @@ public class TargetHUD extends Module {
         this.blurPrepared = this.getBooleanValueFromSettingName("Blur")
                 && Client.getInstance().guiManager.getHqIngameBlur();
         if (this.blurPrepared) {
-            for (Card<LivingEntity> card : this.model.cards()) {
-                if (card.presence() > 0.02F) {
-                    BlurEngine.drawBlur((int) Math.floor(this.cardX(card)), (int) Math.floor(this.cardY(card)),
+            for (Entry<LivingEntity> entry : this.motion.entries()) {
+                if (entry.presence() > 0.02F) {
+                    BlurEngine.drawBlur((int) Math.floor(this.cardX(entry)), (int) Math.floor(this.cardY(entry)),
                             (int) Math.ceil(this.frameStyle.width() * this.grid.scale()) + 1,
-                            (int) Math.ceil((this.frameStyle.height() + card.extra()) * this.grid.scale()) + 1);
+                            (int) Math.ceil((this.frameStyle.height() + entry.card().extra()) * this.grid.scale()) + 1);
                 }
             }
         }
@@ -156,16 +160,16 @@ public class TargetHUD extends Module {
         try (UiDrawContext context = UiDrawContext.begin(mc.getMainWindow().getFramebufferWidth(),
                 mc.getMainWindow().getFramebufferHeight(), GuiManager.getRenderScaleFactor())) {
             prepareOverlay();
-            for (Card<LivingEntity> card : this.model.cards()) {
-                if (card.presence() <= 0.02F) {
+            for (Entry<LivingEntity> entry : this.motion.entries()) {
+                if (entry.presence() <= 0.02F) {
                     continue;
                 }
                 try (UiDrawContext.Scope ignored = context.push()) {
-                    context.translate(this.cardX(card), this.cardY(card));
+                    context.translate(this.cardX(entry), this.cardY(entry));
                     context.scale(this.grid.scale(), this.grid.scale());
                     // All layers, including the sampled blur, inherit presence exactly once.
-                    context.multiplyOpacity(card.presence());
-                    this.drawCard(card, useBlur && BlurEngine.frameBuff != null);
+                    context.multiplyOpacity(entry.presence());
+                    this.drawCard(entry.card(), useBlur && BlurEngine.frameBuff != null);
                 }
             }
             this.drawParticles();
@@ -208,10 +212,12 @@ public class TargetHUD extends Module {
                 snapshots.add(this.snapshot(entity, false, mc));
             }
         }
-        float delta = this.model.update(snapshots, multi, this.getBooleanValueFromSettingName("Keep Last"),
-                System.nanoTime());
-        this.updateParticles(delta);
+        long now = System.nanoTime();
+        float delta = this.model.update(snapshots, multi, this.getBooleanValueFromSettingName("Keep Last"), now);
+        this.frameShake = (float) Math.sin(now / 4_000_000.0D);
         this.layout(multi);
+        this.motion.update(this.model.cards(), this.grid, this.frameStyle, multi, delta);
+        this.updateParticles(delta);
         if (projectFollow) {
             this.updateFollowPosition(mc, multi);
         }
@@ -271,22 +277,23 @@ public class TargetHUD extends Module {
         this.followValid = true;
     }
 
-    private float cardX(Card<LivingEntity> card) {
-        float x = this.followValid ? this.followX : this.grid.x(card.slot(), this.panelX);
+    private float cardX(Entry<LivingEntity> entry) {
+        float x = this.followValid ? this.followX : this.panelX + entry.x();
         if (this.frameStyle == TargetHudStyle.NORMAL && !this.followValid) {
-            x += (float) Math.sin(System.nanoTime() / 4_000_000.0D) * card.shake() * this.grid.scale();
+            x += this.frameShake * entry.card().shake() * this.grid.scale();
         }
-        return Math.max(0.0F, Math.min(GuiManager.getHudWidth() - this.frameStyle.width() * this.grid.scale(), x));
+        // Slide offsets may cross the viewport edge; clipping them here cancels Side In/Out.
+        return x;
     }
 
-    private float cardY(Card<LivingEntity> card) {
+    private float cardY(Entry<LivingEntity> entry) {
         if (this.followValid) {
             return this.followY;
         }
-        float y = this.grid.y(card.slot(), this.panelY);
+        float y = this.panelY + entry.y();
         if (this.frameStyle == TargetHudStyle.NORMAL && !this.getBooleanValueFromSettingName("Multi Show")) {
-            y -= (1.0F - card.switchIntro())
-                    * ((this.frameStyle.height() + card.extra()) * this.grid.scale() + 8.0F);
+            y -= (1.0F - entry.card().switchIntro())
+                    * ((this.frameStyle.height() + entry.card().extra()) * this.grid.scale() + 8.0F);
         }
         return Math.max(0.0F, y);
     }
@@ -489,7 +496,12 @@ public class TargetHUD extends Module {
 
     private List<LivingEntity> resolveTargets(Minecraft mc, boolean multi) {
         List<LivingEntity> result = new ArrayList<>();
-        this.addTarget(result, this.resolveTarget(mc), mc);
+        List<LivingEntity> nearby = null;
+        this.addTarget(result, this.resolvePriorityTarget(mc), mc);
+        if (result.isEmpty()) {
+            nearby = this.nearbyTargets(mc, multi ? MAX_TARGETS : 1, Set.of());
+            if (!nearby.isEmpty()) this.addTarget(result, nearby.get(0), mc);
+        }
         if (!multi) {
             return result;
         }
@@ -508,22 +520,49 @@ public class TargetHUD extends Module {
                 }
             }
         }
-        List<LivingEntity> nearby = new ArrayList<>();
-        for (Entity entity : mc.world.getAllEntities()) {
-            if (this.validSearchTarget(entity, mc)) {
-                nearby.add((LivingEntity) entity);
-            }
+        int remaining = (multi ? MAX_TARGETS : 1) - result.size();
+        if (remaining <= 0) {
+            return result;
         }
-        // Stable tie-breaking prevents equal-distance candidates from flickering at capacity.
-        nearby.sort(Comparator.comparingDouble((LivingEntity entity) -> mc.player.getDistanceSq(entity))
-                .thenComparing(Entity::getUniqueID));
+        if (nearby == null) {
+            Set<UUID> selected = new HashSet<>();
+            for (LivingEntity entity : result) selected.add(entity.getUniqueID());
+            nearby = this.nearbyTargets(mc, remaining, selected);
+        }
         for (LivingEntity entity : nearby) {
             this.addTarget(result, entity, mc);
-            if (result.size() >= MAX_TARGETS) {
-                break;
-            }
+            if (result.size() >= MAX_TARGETS) break;
         }
         return result;
+    }
+
+    private List<LivingEntity> nearbyTargets(Minecraft mc, int limit, Set<UUID> selected) {
+        Comparator<LivingEntity> nearest = Comparator.comparingDouble((LivingEntity entity) -> mc.player.getDistanceSq(entity))
+                .thenComparing(Entity::getUniqueID);
+        List<LivingEntity> nearby = new ArrayList<>(limit);
+        for (Entity entity : mc.world.getAllEntities()) {
+            if (!this.validSearchTarget(entity, mc) || selected.contains(entity.getUniqueID())) continue;
+            LivingEntity candidate = (LivingEntity) entity;
+            // Keep only the nearest distinct UUIDs; sorting every loaded entity each frame is unnecessary.
+            LivingEntity duplicate = null;
+            for (LivingEntity kept : nearby) {
+                if (kept.getUniqueID().equals(candidate.getUniqueID())) {
+                    duplicate = kept;
+                    break;
+                }
+            }
+            if (duplicate != null) {
+                if (nearest.compare(candidate, duplicate) >= 0) continue;
+                nearby.remove(duplicate);
+            }
+            int index = 0;
+            while (index < nearby.size() && nearest.compare(nearby.get(index), candidate) <= 0) index++;
+            if (index < limit) {
+                nearby.add(index, candidate);
+                if (nearby.size() > limit) nearby.remove(limit);
+            }
+        }
+        return nearby;
     }
 
     private void addTarget(List<LivingEntity> targets, LivingEntity entity, Minecraft mc) {
@@ -576,7 +615,7 @@ public class TargetHUD extends Module {
         return Float.isFinite(damage) && damage > 0.0F ? damage : 0.0F;
     }
 
-    private LivingEntity resolveTarget(Minecraft mc) {
+    private LivingEntity resolvePriorityTarget(Minecraft mc) {
         if (this.getBooleanValueFromSettingName("Crystal Priority")) {
             LivingEntity crystal = this.crystalTarget(mc);
             if (crystal != null) {
@@ -601,24 +640,12 @@ public class TargetHUD extends Module {
         if (crystal != null) {
             return crystal;
         }
-        LivingEntity closest = null;
-        double closestDistance = Double.POSITIVE_INFINITY;
-        for (Entity entity : mc.world.getAllEntities()) {
-            if (!this.validSearchTarget(entity, mc)) {
-                continue;
-            }
-            double distance = mc.player.getDistanceSq(entity);
-            if (distance < closestDistance || distance == closestDistance
-                    && closest != null && entity.getUniqueID().compareTo(closest.getUniqueID()) < 0) {
-                closestDistance = distance;
-                closest = (LivingEntity) entity;
-            }
-        }
-        return closest;
+        return null;
     }
 
     private void resetCards() {
         this.model.clear();
+        this.motion.clear();
         this.particles.clear();
         this.grid = null;
         this.followValid = false;
@@ -658,7 +685,7 @@ public class TargetHUD extends Module {
             particle.vy += 100.0D * delta;
             particle.vx *= Math.max(0.0F, 1.0F - delta * 3.0F);
             particle.life -= delta * 1.7F;
-            if (particle.life <= 0.0F || !this.model.contains(particle.card)) {
+            if (particle.life <= 0.0F || this.motion.entry(particle.card) == null) {
                 iterator.remove();
             }
         }
@@ -667,10 +694,12 @@ public class TargetHUD extends Module {
     private void drawParticles() {
         prepareOverlay();
         for (BurstParticle particle : this.particles) {
-            float alpha = Math.max(0.0F, Math.min(1.0F, particle.life)) * particle.card.presence();
+            Entry<LivingEntity> entry = this.motion.entry(particle.card);
+            if (entry == null || entry.presence() <= 0.02F) continue;
+            float alpha = Math.max(0.0F, Math.min(1.0F, particle.life)) * entry.presence();
             float size = particle.size * (0.5F + alpha * 0.5F) * this.grid.scale();
-            RenderUtil.drawImage(this.cardX(particle.card) + (float) particle.x * this.grid.scale() - size / 2.0F,
-                    this.cardY(particle.card) + (float) particle.y * this.grid.scale() - size / 2.0F, size, size,
+            RenderUtil.drawImage(this.cardX(entry) + (float) particle.x * this.grid.scale() - size / 2.0F,
+                    this.cardY(entry) + (float) particle.y * this.grid.scale() - size / 2.0F, size, size,
                     Resources.particlePNG, RenderUtil2.applyAlpha(particle.color, alpha * 0.9F));
         }
     }

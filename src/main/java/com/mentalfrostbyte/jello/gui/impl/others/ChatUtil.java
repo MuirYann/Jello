@@ -7,8 +7,7 @@ import java.util.regex.Pattern;
 import net.minecraft.network.play.client.CChatMessagePacket;
 import org.newdawn.slick.TrueTypeFont;
 import org.newdawn.slick.Color;
-import net.minecraft.client.Minecraft;
-import net.minecraft.util.text.StringTextComponent;
+import com.mentalfrostbyte.jello.managers.util.chat.ChatService;
 
 import static com.mentalfrostbyte.jello.module.Module.mc;
 
@@ -22,7 +21,7 @@ public class ChatUtil {
    }
 
    public static void printMessage(String message) {
-      Minecraft.getInstance().ingameGUI.getChatGUI().printChatMessage(new StringTextComponent(message));
+      ChatService.getInstance().publishClient(message);
    }
    public static void sendChatMessage(String text) {
       mc.getConnection().sendPacket(new CChatMessagePacket(text));

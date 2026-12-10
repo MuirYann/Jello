@@ -5,6 +5,7 @@ import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
+import net.minecraft.client.Minecraft;
 
 
 
@@ -16,8 +17,6 @@ import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
 
 
 public class Chat extends Module {
-    private static Chat instance;
-
     public Chat() {
         super(ModuleCategory.GUI, "Chat", "Blurs the vanilla chat background");
 
@@ -36,22 +35,35 @@ public class Chat extends Module {
                 "Keep the original chat background on top of the blur",
                 false
         ));
-        instance = this;
     }
 
 
 
 
     public static Chat getInstance() {
-        if (Client.getInstance().moduleManager != null) {
-            Module module = Client.getInstance().moduleManager.getModuleByClass(Chat.class);
-            if (module instanceof Chat chat) {
-                instance = chat;
-                return chat;
-            }
+        Client client = Client.getInstance();
+        if (client == null || client.moduleManager == null
+                || client.clientMode == com.mentalfrostbyte.jello.util.client.ClientMode.INDETERMINATE) {
+            return null;
         }
+        Module module = client.moduleManager.getModuleByClass(Chat.class);
+        return module instanceof Chat chat ? chat : null;
+    }
 
-        return instance;
+    @Override
+    public void onEnable() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.ingameGUI != null) {
+            minecraft.ingameGUI.getChatGUI().setGuiChatEnabled(true);
+        }
+    }
+
+    @Override
+    public void onDisable() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.ingameGUI != null) {
+            minecraft.ingameGUI.getChatGUI().setGuiChatEnabled(false);
+        }
     }
 
     public boolean shouldBlur() {

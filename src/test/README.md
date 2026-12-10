@@ -143,21 +143,24 @@ java -cp $cp com.mentalfrostbyte.jello.util.client.render.ui.UiManualDrawGlCheck
 
 `UiShapeGlCheck` and `UiManualDrawGlCheck` require a desktop compatibility OpenGL driver and GLFW natives. They use hidden windows to check actual shader pixels, rounded stencil masks, nested component transforms, opacity inherited exactly once, clipping, exception recovery, and raw RGB upload state. They do not start Minecraft. In-game verification is still useful for the complete maps, modal dialog and ToGo screens.
 
-## Simple Jello TargetHUD regressions
+## Jello TargetHUD regressions
 
-Select Jello's `TargetHUD` module, `Mode: Simple Jello`. Enable `Multi Show` to display up to six targets in stable screen-space slots. The HUD prioritizes active combat sources, then crosshair/nearby candidates; `Crystal Priority` changes the primary source order. `Range` and `Players Only` apply to crosshair/nearby candidates, which also respect AntiBot. Active combat sources retain their own selection rules with a 32-block HUD safety limit. `Keep Last` retains lost live targets for 1.5 seconds before fading. Open chat to drag the entire grid; position is saved on release. There is no entity-follow or 3D mode, and obsolete `FollowTarget` settings are ignored.
+Jello's `TargetHUD` supports `Mode: Normal` (the legacy default) and `Simple Jello`. Enable `Multi Show` to display up to six live targets in stable screen-space slots. Each card slides in from its column's side over 280 ms and slides out over 220 ms, with a reversible fade when a target returns during its exit. Unloads and capacity replacements can finish a visual exit without remaining in the live target model; at most six additional outgoing visuals are retained. Column and scale changes ease the slot positions, and blur, content and particles use the same prepared frame coordinates. Normal retains its single-target `FollowTarget` option; multi-target and Simple Jello positioning stay in screen space.
+
+The HUD prioritizes active combat sources, then crosshair/nearby candidates; `Crystal Priority` changes the primary source order. `Range` and `Players Only` apply to crosshair/nearby candidates, which also respect AntiBot. Nearby fallback scans entities once and keeps only the nearest required distinct UUIDs; a valid priority target plus a full combat roster skips the scan. When the primary combat reference has become invalid, the nearest fallback still receives its original primary position before filling the remaining combat slots. Active combat sources retain their own selection rules with a 32-block HUD safety limit. `Keep Last` retains lost live targets for 1.5 seconds before the exit starts. Open chat to drag the entire grid; position is saved on release.
 
 Use JDK 17 after `test-compile`, with the dependency classpath (`$cp`) described above. These are standalone `main` checks, not automatic Surefire tests:
 
 ```powershell
 java -cp $cp com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudModelCheck
+java -cp $cp com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudMotionCheck
 java -cp $cp com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.TargetHudIntegrationCheck
 java -cp $cp com.mentalfrostbyte.jello.module.impl.gui.jello.targethud.SimpleJelloGlCheck
 java -cp $cp com.mentalfrostbyte.jello.util.game.render.HudBlurMathCheck
 java -cp $cp com.mentalfrostbyte.jello.util.game.render.HudBlurGlCheck
 ```
 
-`TargetHudModelCheck` exercises the production UUID roster, independent health/damage/intro state, stable slot reuse, capacity eviction, single/multi transitions, retained-target expiry, resets, clock boundaries, invalid values, and viewport-constrained layout. `TargetHudIntegrationCheck` drives the production module's target selection and lifecycle with in-memory entities, including combat-source priorities, range, AntiBot, UUID deduplication, unloads and stale disabled sources.
+`TargetHudModelCheck` exercises the production UUID roster, independent health/damage/intro state, stable slot reuse, capacity eviction, single/multi transitions, retained-target expiry, resets, clock boundaries, invalid values, and viewport-constrained layout. `TargetHudMotionCheck` covers both designs' side in/out, unloaded-card retirement, interrupted exits and UUID reappearance, frame-rate-independent motion, stable source reordering, responsive layouts, synchronized coordinate queries, keep-last timing and bounded rapid replacements; it has no game or OpenGL dependencies. `TargetHudIntegrationCheck` drives the production module's target selection and lifecycle with in-memory entities, including configuration migration, combat-source priorities, one-pass bounded nearby selection, reversed iteration, nearest UUID deduplication, range, AntiBot, unloads and stale disabled sources.
 
 `SimpleJelloGlCheck` requires a working compatibility OpenGL desktop driver and GLFW natives. It uses a hidden window to exercise the production card/rounded-avatar renderer and actual sampled Jello Blur path against a prepared texture, checking inherited presence, transformed sampling, independent masks and GL state restoration. `HudBlurGlCheck` separately validates the actual Jello blur shader convolution. These checks do not start a Minecraft game or connect to a server.
 
@@ -189,3 +192,68 @@ java -cp "target/test-classes;target/classes" com.mentalfrostbyte.jello.gui.base
 ```
 
 `SpriteSheetLayoutCheck` validates the actual 32×18 checkbox atlas as two 16×18 frames, row-major offsets, and rejects invalid/undersized sprite sheets before rendering.
+
+## Recording GPU capture and codec regressions
+
+Use JDK 17 after `mvn -o -DskipTests test-compile`, with the dependency classpath (`$cp`) described above:
+
+```powershell
+& "$env:JAVA_HOME/bin/java.exe" -Xms16m -Xmx256m -XX:+UseSerialGC -cp $cp com.mentalfrostbyte.jello.module.impl.gui.jello.MoreScreenEntriesCheck
+& "$env:JAVA_HOME/bin/java.exe" -Xms16m -Xmx256m -XX:+UseSerialGC -cp $cp com.mentalfrostbyte.jello.util.client.recording.RecordingBackendCheck
+& "$env:JAVA_HOME/bin/java.exe" -Xms16m -Xmx512m -XX:+UseSerialGC -cp $cp com.mentalfrostbyte.jello.util.client.recording.GpuCaptureGlCheck
+```
+
+`MoreScreenEntriesCheck` covers the Client and Spotlight entries in More, one-shot launch state, search, saved module bindings and existing holder bindings. `RecordingBackendCheck` exercises the legacy JPEG library, bounded writer, clip timing, recovery and exact AVI exports without a game or external codec. `GpuCaptureGlCheck` needs desktop OpenGL 3.0 plus sync support and GLFW natives; it checks real PBO transfers, GPU scaling/vertical flip, BGRA colors, matched clean/HUD timestamps, bounded buffer admission/reuse, state restoration and resource cleanup. A test may wait for a synthetic GPU fixture; production uses a shared-context background worker for fence waits and pixel copies, keeping those waits off the normal render path.
+
+FFmpeg integration checks use an isolated executable supplied by `-Dsigma.ffmpeg=<absolute path>` or `SIGMA_FFMPEG`. Hardware availability must be established by a real encode with the current driver, dimensions, frame rate and concurrent track count. Configuration accepts up to 3840×2160 and 200 FPS; tests do not promise that a particular GPU sustains dual-track 4K/200 FPS during Minecraft gameplay. Live measurements remain necessary for game FPS, encode utilization, shader packs, resizing/minimizing, source bandwidth and long recordings.
+
+## Recording settings and operation notifications
+
+After `mvn -o -DskipTests test-compile`, use JDK 17 and the dependency classpath (`$cp`) described above:
+
+```powershell
+java -cp $cp com.mentalfrostbyte.jello.util.client.recording.RecordingSettingsCheck
+java -cp $cp com.mentalfrostbyte.jello.util.client.recording.RecordingServiceSettingsCheck
+java -cp $cp com.mentalfrostbyte.jello.managers.NotificationOperationsCheck
+```
+
+`RecordingSettingsCheck` covers UTF-8 atomic preferences, independent recovery of invalid fields, source dimensions/frame rates, all encoder bitrate arguments, and legacy constructors. Passing an isolated FFmpeg executable path as the main class's final argument also encodes real dual-track footage at different bitrates. `RecordingServiceSettingsCheck` exercises persisted settings through new service instances, switching between real synthetic libraries, Unicode directories, failed directory/preferences writes, recording/export locks, and the production hotkey handler (repeat, text screen, focus and unbound guards, actual writer stop). These checks do not open a game or access saved user configurations.
+
+`NotificationOperationsCheck` exercises the actual operation APIs, per-category and master switches, settings serialization and silent loading, client-thread dispatch and duplicate merging, and explicit command saves/deletions versus quiet automatic saves. `RecordingCanvasGlCheck` additionally checks the production Settings controls, custom bitrate validation, key capture/cancel/clear, Unicode directory input, modal input isolation, and clipped inputs in the smallest viewport. It requires desktop OpenGL and GLFW natives as described below.
+
+## Chunk rendering scheduling regressions
+
+After `test-compile`, run with JDK 17:
+
+```powershell
+java -Xms16m -Xmx128m -XX:+UseSerialGC -cp "target/test-classes;target/classes" net.minecraft.client.renderer.chunk.ChunkRenderSchedulingCheck
+```
+
+`ChunkRenderSchedulingCheck` exercises the production admission queue, upload queue and monotonic deadline helpers without Minecraft, OpenGL, runtime libraries or network access. It covers nearest-first priority, capacity accounting before the worker mailbox runs and while builders await upload, concurrent producers, repeated cancellation/replacement, world reset/shutdown, late cancellation before GPU work, fixed-builder draw-state order, complete-section upload units, exceptional futures and nanoTime wraparound.
+
+Normal rendering now applies the caller's frame deadline to both chunk uploads and update scheduling. Nearby player edits join the prioritized budgeted update phase; background compilation admits bounded work and cancelled results cannot upload into a reused section or a replacement world. All layers of a section upload together before its metadata is committed. At least one upload and one update attempt can progress in a late frame; a single large rebuild or section upload is indivisible and can exceed the deadline. OptiFine's explicit pause path retains its full drain. These checks verify scheduling and lifecycle correctness, not in-game FPS. Live checks remain necessary for fast travel, mass block edits, render-distance changes, extended-height worlds, translucency, resource reloads and shader packs.
+
+## Light Jello Client UI regressions
+
+After `mvn -o -DskipTests test-compile`, use the dependency classpath (`$cp`) described above:
+
+```powershell
+java -cp $cp com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.store.StoreModelCheck
+java -cp $cp com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.store.StoreCanvasGlCheck
+java -cp $cp com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.chat.ChatScreenGlCheck
+java -cp $cp com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.recording.RecordingCanvasGlCheck
+```
+
+The Client apps share the Maps window geometry (up to 850×550 logical pixels), light surfaces, blue accents, Helvetica Neue typography, content opening transform and clipped pointer coordinates. The GPU checks require a desktop compatibility OpenGL driver and GLFW natives. They draw the production components into hidden framebuffer targets and save PNG readbacks and reports under `target/store-canvas-gl-check`, `target/chat-screen-gl-check`, and `target/recording-canvas-gl-check`.
+
+`StoreModelCheck` covers the real catalogue, preferences and responsive bounds. `StoreCanvasGlCheck` exercises actual light pixels, font loading, catalogue filters, installation/apply dispatch, transformed input, scroll clipping and compact dialogs. `ChatScreenGlCheck` covers drafts, focus, dialogs, channel navigation, transcript scrolling, connection/JOIN gating and sending through an isolated loopback IRC fixture. `RecordingCanvasGlCheck` uses temporary synthetic footage to exercise library filters, rename, windowed clip editing, timeline controls, export options, dialog input isolation and short viewport scrolling. These checks do not start a Minecraft game, access saved user configurations, or contact a public IRC server. A live game remains useful for reviewing the world blur, recording capture and overall display appearance.
+
+## Slick texture upload regressions
+
+After `test-compile`, use JDK 17 and the dependency classpath (`$cp`) described above:
+
+```powershell
+java -cp $cp org.newdawn.slick.opengl.renderer.SlickTextureUploadGlCheck
+```
+
+`SlickTextureUploadGlCheck` requires a desktop compatibility OpenGL driver and GLFW natives. It uploads actual `BufferedImageUtil` textures and direct Slick subimages in a hidden window, checking exact RGBA/RGB readback, tightly packed six-byte RGB rows, inherited row lengths/skips/alignment and unpack PBOs, preserved buffer bounds, allocation-only uploads, and state restoration after success, GL rejection and a Java exception. The first case safely detects the old stride bug within the source allocation; hazardous inherited states run only after that case passes. It does not start Minecraft or access game settings. The production uploader temporarily isolates packed Slick buffers from Minecraft's pixel unpack state and restores the caller's values afterward.

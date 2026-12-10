@@ -8,6 +8,14 @@ public final class UiScreenLayout {
     private UiScreenLayout() { }
 
     public record Fit(float scale, int x, int y) { }
+    public record Window(int x, int y, int width, int height) { }
+
+    /** The compact Jello Maps window, shared by the Client apps. Tiny viewports remain bounded. */
+    public static Window jelloWindow(int viewportWidth, int viewportHeight) {
+        int width = Math.min(Math.max(1, viewportWidth), Math.max(300, Math.min(850, viewportWidth - 40)));
+        int height = Math.min(Math.max(1, viewportHeight), Math.max(200, Math.min(550, viewportHeight - 80)));
+        return new Window((viewportWidth - width) / 2, (viewportHeight - height) / 2, width, height);
+    }
 
     /** Fit content plus asymmetric decoration insets without changing its logical dimensions. */
     public static Fit fit(int viewportWidth, int viewportHeight, int width, int height,

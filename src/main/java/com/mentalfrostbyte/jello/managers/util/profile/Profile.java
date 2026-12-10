@@ -21,17 +21,23 @@ public class Profile {
 
     public Profile(String profileName, Profile profile) {
         this.profileName = profileName;
-        this.moduleConfig = profile.moduleConfig;
+        this.moduleConfig = profile == null || profile.moduleConfig == null ? new JsonObject() : profile.moduleConfig.deepCopy();
     }
 
     public Profile loadFromJson(JsonObject jsonObject) throws JsonParseException {
-        this.moduleConfig = jsonObject.getAsJsonObject("modConfig");
-        this.profileName = jsonObject.get("name").getAsString();
+        if (jsonObject == null || !jsonObject.has("modConfig") || !jsonObject.get("modConfig").isJsonObject()) {
+            throw new JsonParseException("Profile must contain a modConfig object");
+        }
+        this.moduleConfig = jsonObject.getAsJsonObject("modConfig").deepCopy();
+        if (jsonObject.has("name") && jsonObject.get("name").isJsonPrimitive()
+                && jsonObject.getAsJsonPrimitive("name").isString()) {
+            this.profileName = jsonObject.get("name").getAsString();
+        }
         return this;
     }
 
     public JsonObject saveToJson(JsonObject jsonObject) {
-        jsonObject.add("modConfig", this.moduleConfig);
+        jsonObject.add("modConfig", this.moduleConfig == null ? new JsonObject() : this.moduleConfig.deepCopy());
         jsonObject.addProperty("name", this.profileName);
         return jsonObject;
     }
@@ -41,7 +47,7 @@ public class Profile {
     }
 
     public Profile cloneWithName(String newName) {
-        return new Profile(newName, this.moduleConfig);
+        return new Profile(newName, this);
     }
 
     public void disableNonGuiModules() throws JsonParseException {
@@ -58,7 +64,7 @@ public class Profile {
                 String moduleName = null;
 
                 try {
-                    moduleName = moduleObject.getAsJsonObject("name").getAsString();
+                    moduleName = moduleObject.get("name").getAsString();
                 } catch (JsonParseException e) {
                     System.out.println("Invalid name in mod list config");
                 }

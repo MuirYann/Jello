@@ -19,9 +19,9 @@ import com.mentalfrostbyte.jello.util.system.math.MathHelper;
 import com.mentalfrostbyte.jello.util.system.math.SmoothInterpolator;
 import com.mentalfrostbyte.jello.util.client.render.FontSizeAdjust;
 
-import java.io.File;
+import com.mentalfrostbyte.jello.managers.util.notifs.Notification;
+
 import java.io.IOException;
-import java.nio.file.Files;
 
 public class ProfileGroup extends AnimatedIconPanel {
    public CustomGuiScreen buttonList;
@@ -77,19 +77,7 @@ public class ProfileGroup extends AnimatedIconPanel {
       this.profileName.setSelfVisible(false);
       this.profileName.addKeyPressListener((var2x, var3x) -> {
          if (this.profileName.isFocused() && var3x == 257) {
-            this.profileName.setSelfVisible(false);
-            this.profileName.setFocused(false);
-            if (Client.getInstance().moduleManager.getConfigurationManager().getConfigByCaseInsensitiveName(this.profileName.getText())) {
-               return;
-            }
-
-            config.profileName = this.profileName.getText();
-
-            try {
-               System.out.println("Saving and replacing old configs with new names.");
-               Client.getInstance().moduleManager.getConfigurationManager().saveAndReplaceConfigs();
-            } catch (IOException ignored) {
-            }
+            this.finishRename();
          }
       });
       var13.setFont(ResourceRegistry.JelloLightFont18);
@@ -99,24 +87,29 @@ public class ProfileGroup extends AnimatedIconPanel {
          var0.setXA(Math.round((float)var1x.getWidthA() / 2.0F));
          var0.setWidthA(Math.round((float)var1x.getWidthA() / 2.0F));
       });
-      deleteButton.onClick((var1x, var2x) -> {
-         this.animation.changeDirection(Animation.Direction.FORWARDS);
-          try {
-             boolean profileDeleted = Files.deleteIfExists(new File(Client.getInstance().file + "/profiles/" + this.profileName.getText() + ".profile").toPath());
-
-             if (!profileDeleted) {
-                File profilesFolder = new File(Client.getInstance().file + "/profiles/");
-                File[] filesInProfiles = profilesFolder.listFiles();
-                if (filesInProfiles == null || filesInProfiles.length == 0) {
-                   System.out.println("Removing " + this.currentConfig.profileName);
-                   Client.getInstance().moduleManager.getConfigurationManager().removeConfig(this.currentConfig);
-                   this.currentConfig.profileName = "";
-                }
-             }
-          } catch (IOException e) {
-              System.out.println("Failed to delete " + this.profileName.getText() + " - " + e.getMessage());
-          }
-
+      deleteButton.onClick((var1x, mouseButton) -> {
+         if (mouseButton != 0 || this.field21272) {
+            return;
+         }
+         try {
+            if (Client.getInstance().moduleManager.getConfigurationManager().checkConfig(this.currentConfig)) {
+               this.field21272 = true;
+               this.animation.changeDirection(Animation.Direction.FORWARDS);
+               if (Client.getInstance().notificationManager != null) {
+                  Client.getInstance().notificationManager.notifyConfigDeleted(this.currentConfig.profileName);
+               }
+            } else {
+               if (Client.getInstance().notificationManager != null) {
+                  Client.getInstance().notificationManager.notifyConfigDeleteFailed(this.currentConfig.profileName,
+                          "The last configuration and Classic cannot be deleted.");
+               }
+            }
+         } catch (RuntimeException e) {
+            Client.logger.warn("Unable to delete the configuration.", e);
+            if (Client.getInstance().notificationManager != null) {
+               Client.getInstance().notificationManager.notifyConfigDeleteFailed(this.currentConfig.profileName, e.getMessage());
+            }
+         }
       });
       var13.onClick((var1x, var2x) -> {
          this.field21265.changeDirection(Animation.Direction.BACKWARDS);
@@ -131,11 +124,15 @@ public class ProfileGroup extends AnimatedIconPanel {
       this.onClick((var1x, var2x) -> {
          if (var2x != 1) {
             this.field21265.changeDirection(Animation.Direction.BACKWARDS);
-            if (this.field21265.calcPercent() == 0.0F) {
-               Client.getInstance().moduleManager.getConfigurationManager().loadConfig(this.currentConfig);
-               Client.getInstance().soundManager.play("switch");
-               ConfigScreen var5x = (ConfigScreen)this.getParent().getParent().getParent();
-               var5x.runThisOnDimensionUpdate(() -> var5x.method13615());
+            if (this.field21265.calcPercent() == 0.0F && !this.field21272) {
+               try {
+                  Client.getInstance().moduleManager.getConfigurationManager().loadConfig(this.currentConfig);
+                  Client.getInstance().soundManager.play("switch");
+                  ConfigScreen configScreen = (ConfigScreen)this.getParent().getParent().getParent();
+                  configScreen.runThisOnDimensionUpdate(configScreen::method13615);
+               } catch (RuntimeException e) {
+                  this.reportConfigError("Unable to load the configuration.", e);
+               }
             }
          } else {
             this.field21265.changeDirection(Animation.Direction.FORWARDS);
@@ -143,18 +140,41 @@ public class ProfileGroup extends AnimatedIconPanel {
       });
    }
 
+   private void finishRename() {
+      String requestedName = this.profileName.getText();
+      this.profileName.setSelfVisible(false);
+      this.profileName.setFocused(false);
+      if (this.field21272 || this.currentConfig.profileName.equals(requestedName)) {
+         return;
+      }
+      String oldName = this.currentConfig.profileName;
+      try {
+         Client.getInstance().moduleManager.getConfigurationManager().renameConfig(this.currentConfig, requestedName);
+         if (Client.getInstance().notificationManager != null) {
+            Client.getInstance().notificationManager.notifyConfigRenamed(oldName, this.currentConfig.profileName);
+         }
+      } catch (IOException | RuntimeException e) {
+         this.profileName.setText(this.currentConfig.profileName);
+         Client.logger.warn("Unable to rename the configuration.", e);
+         if (Client.getInstance().notificationManager != null) {
+            Client.getInstance().notificationManager.notifyConfigSaveFailed(oldName, "Rename failed: " + e.getMessage());
+         }
+      }
+   }
+
+   private void reportConfigError(String message, Exception error) {
+      if (error != null) {
+         Client.logger.warn(message, error);
+      }
+      if (Client.getInstance().notificationManager != null) {
+         Client.getInstance().notificationManager.send(new Notification("Config", message));
+      }
+   }
+
    @Override
    public void updatePanelDimensions(int newHeight, int newWidth) {
       if (!this.profileName.isFocused() && this.profileName.isSelfVisible()) {
-         this.profileName.setSelfVisible(false);
-         this.profileName.setFocused(false);
-         this.currentConfig.profileName = this.profileName.getText();
-
-         try {
-            System.out.println("Saving and replacing old configs with new names.");
-            Client.getInstance().moduleManager.getConfigurationManager().saveAndReplaceConfigs();
-         } catch (IOException var6) {
-         }
+         this.finishRename();
       }
 
       this.field21264.changeDirection(this.method13114(newHeight, newWidth) ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
@@ -167,11 +187,9 @@ public class ProfileGroup extends AnimatedIconPanel {
 
    @Override
    public void draw(float partialTicks) {
-      if (this.animation.calcPercent() == 1.0F && !this.field21272) {
-         this.field21272 = true;
-         ConfigScreen var4 = (ConfigScreen)this.getParent().getParent().getParent();
-         Client.getInstance().moduleManager.getConfigurationManager().checkConfig(this.currentConfig);
-         var4.runThisOnDimensionUpdate(() -> var4.method13615());
+      if (this.animation.calcPercent() == 1.0F && this.field21272) {
+         ConfigScreen configScreen = (ConfigScreen)this.getParent().getParent().getParent();
+         configScreen.runThisOnDimensionUpdate(configScreen::method13615);
       }
 
       float var8 = SmoothInterpolator.interpolate(this.animation.calcPercent(), 0.1, 0.81, 0.14, 1.0);

@@ -193,6 +193,7 @@ public final class TargetHudModel<T> {
             Card<T> card = iterator.next().getValue();
             boolean visible = card.active || (card.retainable && keepLast
                     && this.age(card.lastSeen) < KEEP_LAST_NANOS);
+            card.visible = visible;
             card.presence = approach(card.presence, visible ? 1.0F : 0.0F, delta * PRESENCE_RATE);
             card.smoothRatio = approach(card.smoothRatio, ratio(card.health, card.maxHealth),
                     delta * HEALTH_RATE);
@@ -450,6 +451,7 @@ public final class TargetHudModel<T> {
         private boolean damaged;
         private boolean active;
         private boolean retainable;
+        private boolean visible;
         private long lastSeen;
 
         private Card() {
@@ -497,6 +499,10 @@ public final class TargetHudModel<T> {
 
         public float shake() {
             return this.shake;
+        }
+
+        public boolean visible() {
+            return this.visible;
         }
 
         public boolean damaged() {

@@ -13,6 +13,8 @@ import com.mentalfrostbyte.jello.gui.impl.classic.clickgui.ClassicClickGui;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.*;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.holders.CreditsHolder;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.ClickGuiScreen;
+import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.ClientChatScreen;
+import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.ContentStoreScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.buttons.JelloOptionsButton;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.JelloOptions;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.CreditsScreen;
@@ -59,6 +61,9 @@ public class GuiManager {
     static {
         replacementScreens.put(MainMenuHolder.class, MainMenuScreen.class);
         replacementScreens.put(ClickGuiHolder.class, ClickGuiScreen.class);
+        replacementScreens.put(ClientHolder.class, ContentStoreScreen.class);
+        replacementScreens.put(RecordingHolder.class, com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.recording.RecordingScreen.class);
+        replacementScreens.put(ChatHolder.class, ClientChatScreen.class);
         replacementScreens.put(KeyboardHolder.class, KeyboardScreen.class);
         replacementScreens.put(MapsHolder.class, MapsScreen.class);
         replacementScreens.put(SnakeHolder.class, SnakeGameScreen.class);
@@ -67,6 +72,9 @@ public class GuiManager {
         replacementScreens.put(JelloOptionsHolder.class, JelloOptions.class);
         replacementScreens.put(CreditsHolder.class, CreditsScreen.class);
         screenToScreenName.put(ClickGuiHolder.class, "Click GUI");
+        screenToScreenName.put(ClientHolder.class, "Client");
+        screenToScreenName.put(RecordingHolder.class, "Recording");
+        screenToScreenName.put(ChatHolder.class, "Chat");
         screenToScreenName.put(KeyboardHolder.class, "Keybind Manager");
         screenToScreenName.put(MapsHolder.class, "Jello Maps");
         screenToScreenName.put(SnakeHolder.class, "Snake");
@@ -254,6 +262,9 @@ public class GuiManager {
         replacementScreens.clear();
         replacementScreens.put(MainMenuHolder.class, MainMenuScreen.class);
         replacementScreens.put(ClickGuiHolder.class, ClickGuiScreen.class);
+        replacementScreens.put(ClientHolder.class, ContentStoreScreen.class);
+        replacementScreens.put(RecordingHolder.class, com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.recording.RecordingScreen.class);
+        replacementScreens.put(ChatHolder.class, ClientChatScreen.class);
         replacementScreens.put(KeyboardHolder.class, KeyboardScreen.class);
         replacementScreens.put(MapsHolder.class, MapsScreen.class);
         replacementScreens.put(SnakeHolder.class, SnakeGameScreen.class);
@@ -262,6 +273,9 @@ public class GuiManager {
         replacementScreens.put(JelloOptionsHolder.class, JelloOptions.class);
         replacementScreens.put(CreditsHolder.class, CreditsScreen.class);
         screenToScreenName.put(ClickGuiHolder.class, "Click GUI");
+        screenToScreenName.put(ClientHolder.class, "Client");
+        screenToScreenName.put(RecordingHolder.class, "Recording");
+        screenToScreenName.put(ChatHolder.class, "Chat");
         screenToScreenName.put(KeyboardHolder.class, "Keybind Manager");
         screenToScreenName.put(MapsHolder.class, "Jello Maps");
         screenToScreenName.put(SnakeHolder.class, "Snake");
@@ -425,6 +439,7 @@ public class GuiManager {
             }
         }
 
+        com.mentalfrostbyte.jello.util.client.recording.RecordingService.get().beforeCurrentScreen(this.screen);
         if (this.screen != null && Minecraft.getInstance().loadingGui == null) {
             float previousDpiMultiplier = renderDpiMultiplier;
             renderDpiMultiplier = getDpiMultiplier();
@@ -572,6 +587,10 @@ public class GuiManager {
         }
         this.updateFramebufferScale();
         this.screenResizePending = false;
+        if (this.screen instanceof com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.recording.RecordingScreen recording) {
+            recording.resizeViewport();
+            return;
+        }
         if (this.screen != null) {
             Screen previous = this.screen;
             this.getUIConfig(Client.getInstance().config);

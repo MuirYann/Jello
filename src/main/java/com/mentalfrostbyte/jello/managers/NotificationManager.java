@@ -5,6 +5,8 @@ import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.player.EventUpdate;
 import com.mentalfrostbyte.jello.managers.data.Manager;
+import com.mentalfrostbyte.jello.managers.util.chat.ChatService;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.Notifications;
 import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import com.mentalfrostbyte.jello.managers.util.notifs.Notification;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
@@ -17,6 +19,7 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 public class NotificationManager extends Manager {
     public Minecraft mc = Minecraft.getInstance();
@@ -32,7 +35,91 @@ public class NotificationManager extends Manager {
         this.send(new Notification(moduleName, enabled ? "Enabled" : "Disabled", 2500));
     }
 
+    public void notifyConfigDownloaded(String name) {
+        this.sendWhen(Notifications::areDownloadConfigToastsEnabled, "Download Config", "Downloaded " + quoted(name, "configuration") + ".");
+    }
+
+    public void notifyConfigDownloadFailed(String name, String reason) {
+        this.sendWhen(Notifications::areDownloadConfigToastsEnabled, "Download Config",
+                "Could not download " + quoted(name, "configuration") + ": " + failureReason(reason));
+    }
+
+    public void notifyConfigSaved(String name) {
+        this.sendWhen(Notifications::areSaveConfigToastsEnabled, "Save Config", "Saved " + quoted(name, "configuration") + ".");
+    }
+
+    public void notifyConfigSaveFailed(String name, String reason) {
+        this.sendWhen(Notifications::areSaveConfigToastsEnabled, "Save Config",
+                "Could not save " + quoted(name, "configuration") + ": " + failureReason(reason));
+    }
+
+    public void notifyConfigRenamed(String oldName, String newName) {
+        this.sendWhen(Notifications::areSaveConfigToastsEnabled, "Save Config",
+                "Renamed " + quoted(oldName, "configuration") + " to " + quoted(newName, "configuration") + ".");
+    }
+
+    public void notifyConfigDeleted(String name) {
+        this.sendWhen(Notifications::areDeleteConfigToastsEnabled, "Delete Config", "Deleted " + quoted(name, "configuration") + ".");
+    }
+
+    public void notifyConfigDeleteFailed(String name, String reason) {
+        this.sendWhen(Notifications::areDeleteConfigToastsEnabled, "Delete Config",
+                "Could not delete " + quoted(name, "configuration") + ": " + failureReason(reason));
+    }
+
+    /** Safe to call from a recording worker. Call only after a session was successfully created. */
+    public void notifyRecordingStarted(String name) {
+        this.sendWhen(Notifications::areStartRecordingToastsEnabled, "Start Recording", "Recording started: " + quoted(name, "recording") + ".");
+    }
+
+    /** Stopping capture does not imply that its writer has finished saving. */
+    public void notifyRecordingStopped(String name) {
+        this.sendWhen(Notifications::areStopRecordingToastsEnabled, "Stop Recording", "Recording stopped: " + quoted(name, "recording") + ". Saving…");
+    }
+
+    public void notifyRecordingStartFailed(String reason) {
+        this.sendWhen(Notifications::areStartRecordingToastsEnabled, "Start Recording", "Could not start recording: " + failureReason(reason));
+    }
+
+    public void notifyRecordingStopFailed(String reason) {
+        this.sendWhen(Notifications::areStopRecordingToastsEnabled, "Stop Recording", "Could not finish recording: " + failureReason(reason));
+    }
+
+    /** Unexpected capture/writer failures use the stop/save notification setting. */
+    public void notifyRecordingFailed(String reason) {
+        this.notifyRecordingStopFailed(reason);
+    }
+
+    private void sendWhen(BooleanSupplier enabled, String title, String description) {
+        this.mc.execute(() -> {
+            if (enabled.getAsBoolean()) {
+                this.send(this.createNotification(title, description));
+            }
+        });
+    }
+
+    /** Keeps resource loading separate from queueing, settings and duplicate handling. */
+    protected Notification createNotification(String title, String description) {
+        return new Notification(title, description);
+    }
+
+    private static String quoted(String name, String fallback) {
+        return name == null || name.isBlank() ? fallback : "“" + name + "”";
+    }
+
+    private static String failureReason(String reason) {
+        return reason == null || reason.isBlank() ? "Please retry." : reason;
+    }
+
+    /** List mutation, duplicate merging and chat publication all happen on the client thread. */
     public void send(Notification notification) {
+        if (notification == null) {
+            return;
+        }
+        if (!this.mc.isOnExecutionThread()) {
+            this.mc.execute(() -> this.send(notification));
+            return;
+        }
         if (!this.isNotificationsEnabled()
                 || "Now Playing".equals(notification.title) && !this.isMusicNotificationEnabled()) {
             return;
@@ -48,6 +135,7 @@ public class NotificationManager extends Manager {
         }
 
         this.notifications.add(notification);
+        ChatService.getInstance().publishClient(notification.title + ": " + notification.desc);
     }
 
     public float getAnimation(Notification var1) {
@@ -236,6 +324,10 @@ public class NotificationManager extends Manager {
     }
 
     public void clear() {
+        if (!this.mc.isOnExecutionThread()) {
+            this.mc.execute(this::clear);
+            return;
+        }
         this.notifications.clear();
     }
 

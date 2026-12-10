@@ -317,6 +317,8 @@ public class MusicPlayer extends AnimatedIconPanel {
                                                                                    
         this.removeChildren(this.neteaseLoginBtn);
         this.addToList(this.neteaseLoginBtn);
+
+        this.addToList(this.header = new MusicPlayerHeader(this, this.width, this.getWidthA() - this.width, this.field20847));
     }
 
        
@@ -328,6 +330,7 @@ public class MusicPlayer extends AnimatedIconPanel {
         }
         this.searchBox.setPageActive(true);
         this.field20849 = "Search";
+        this.header.setTitle("Search");
         this.field20852 = null;
         if (this.neteaseLoginBtn != null) {
             this.neteaseLoginBtn.setSelfVisible(false);
@@ -345,6 +348,7 @@ public class MusicPlayer extends AnimatedIconPanel {
 
         var1.setSelfVisible(true);
         this.field20849 = var1.getText();
+        this.header.setTitle(this.field20849);
         this.field20852 = var1;
         this.searchBox.setPageActive(false);
         this.field20852.field21207 = 65;
@@ -554,7 +558,7 @@ public class MusicPlayer extends AnimatedIconPanel {
                 (float) this.getHeightA(), 14.0F, partialTicks);
         super.draw(partialTicks);
         if (this.field20852 != null) {
-            this.method13196(partialTicks);
+            this.header.setScrollOffset(this.field20852.method13513());
         }
 
                                          
@@ -888,78 +892,6 @@ public class MusicPlayer extends AnimatedIconPanel {
             mc.fontRenderer.drawString(matrixStack, text, (float) var13, (float) var14, brightColor);
             RenderUtil.restoreScissor();
         }
-    }
-
-    private void method13196(float var1) {
-        this.field20852.setReAddChildren(false);
-        if (this.field20863 != this.field20852.method13513()) {
-            if (this.texture != null) {
-                this.texture.release();
-            }
-            this.texture = SafeTextureUploader.upload(
-                    "blur",
-                    ImageUtil.method35037(this.getXA() + this.width, this.getYA(), this.getWidthA() - this.width,
-                            this.field20847, 10, 10));
-        }
-
-        float var4 = this.field20863 < 50 ? (float) this.field20863 / 50.0F : 1.0F;
-        if (this.texture != null) {
-            RenderUtil.drawImage(
-                    (float) this.width,
-                    0.0F,
-                    (float) (this.getWidthA() - this.width),
-                    (float) this.field20847,
-                    this.texture,
-                    RenderUtil2.applyAlpha(0xFFFDFDFD, var4 * var1));
-        }
-
-                                             
-        RenderUtil.drawRoundedRect(
-                (float) this.width,
-                0.0F,
-                (float) this.getWidthA(),
-                (float) this.field20847,
-                RenderUtil2.applyAlpha(0xFF010101, var4 * var1 * 0.6F));
-
-                                                
-        if (this.ensureSkijaReady()) {
-            int sw = net.minecraft.client.Minecraft.getInstance().getMainWindow().getFramebufferWidth();
-            int sh = net.minecraft.client.Minecraft.getInstance().getMainWindow().getFramebufferHeight();
-            float fontSize = 25.0f;
-            float titleWidth = SkijaFontRenderer.getTextWidth(this.field20849, fontSize);
-            float titleX = this.width + (this.getWidthA() - this.width - titleWidth) / 2.0F;
-            float titleHeight = SkijaFontRenderer.layout(
-                    this.field20849, fontSize, SkijaFontRenderer.FontWeight.REGULAR).getHeight();
-            float titleY = (this.field20847 - titleHeight) / 2.0F + (1.0F - var4) * 14.0F;
-            SkijaFontRenderer.beginFrame(sw, sh);
-            SkijaFontRenderer.drawGuiText(this.field20849, titleX, titleY, fontSize,
-                    RenderUtil2.applyAlpha(0xFFFDFDFD, var4), SkijaFontRenderer.FontWeight.REGULAR);
-            SkijaFontRenderer.endFrame();
-        } else {
-                                                
-            RenderUtil.drawHybridString(
-                    ResourceRegistry.JelloLightFont25,
-                    (float) ((this.getWidthA() - RenderUtil.getHybridStringWidth(ResourceRegistry.JelloLightFont25, this.field20849) + this.width)
-                            / 2),
-                    16.0F + (1.0F - var4) * 14.0F,
-                    this.field20849,
-                    RenderUtil2.applyAlpha(0xFFFDFDFD, var4));
-            RenderUtil.drawHybridString(
-                    ResourceRegistry.JelloMediumFont25,
-                    (float) ((this.getWidthA() - RenderUtil.getHybridStringWidth(ResourceRegistry.JelloMediumFont25, this.field20849) + this.width)
-                            / 2),
-                    16.0F + (1.0F - var4) * 14.0F,
-                    this.field20849,
-                    RenderUtil2.applyAlpha(0xFFFDFDFD, 1.0F - var4));
-        }
-        RenderUtil.drawImage(
-                (float) this.width,
-                (float) this.field20847,
-                (float) (this.getWidthA() - this.width),
-                20.0F,
-                Resources.shadowBottomPNG,
-                RenderUtil2.applyAlpha(0xFFFDFDFD, var4 * var1 * 0.5F));
-        this.field20863 = this.field20852.method13513();
     }
 
     private boolean ensureSkijaReady() {

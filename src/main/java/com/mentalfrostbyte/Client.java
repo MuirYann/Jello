@@ -6,6 +6,7 @@ import club.minnced.discord.rpc.DiscordRichPresence;
 import com.google.gson.JsonObject;
 import com.mentalfrostbyte.jello.managers.*;
 import com.mentalfrostbyte.jello.managers.ModuleManager;
+import com.mentalfrostbyte.jello.managers.util.chat.ChatService;
 import com.mentalfrostbyte.jello.util.game.MinecraftUtil;
 import com.mentalfrostbyte.jello.util.game.player.tracker.MinerTracker;
 import com.mentalfrostbyte.jello.util.game.player.tracker.PacketOrderTracker;
@@ -30,7 +31,7 @@ public class Client implements MinecraftUtil {
 
     public static final String RELEASE_TARGET = "5.1.0";
     public static final int BETA_ITERATION = 25;
-    public static final int PRE_RELEASE = 6;
+    public static final int PRE_RELEASE = 8;
     public static final String FULL_VERSION = buildFullVersion();
 
     private static String buildFullVersion() {
@@ -96,6 +97,12 @@ public class Client implements MinecraftUtil {
         commandManager.init();
         friendManager = new FriendManager();
         friendManager.init();
+        try {
+            ChatService.getInstance().initialize(file.toPath(), friendManager.pureTextFriends,
+                    mc.getSession() == null ? "SigmaUser" : mc.getSession().getUsername());
+        } catch (IOException exception) {
+            logger.warn("Could not initialize Client chat settings", exception);
+        }
         musicManager = new MusicManager();
         musicManager.init();
         soundManager = new SoundManager();
@@ -120,6 +127,7 @@ public class Client implements MinecraftUtil {
 
     public void shutdown() {
         logger.info("Shutting down...");
+        ChatService.getInstance().shutdown();
 
         try {
             if (guiManager != null) {

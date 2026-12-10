@@ -1,8 +1,10 @@
 package com.mentalfrostbyte.jello.command.impl;
 
-import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.command.Command;
+import com.mentalfrostbyte.jello.managers.ProfileManager;
+import com.mentalfrostbyte.jello.managers.NotificationManager;
+import com.mentalfrostbyte.jello.module.impl.gui.jello.Notifications;
 import com.mentalfrostbyte.jello.managers.util.command.ChatCommandArguments;
 import com.mentalfrostbyte.jello.managers.util.command.ChatCommandExecutor;
 import com.mentalfrostbyte.jello.managers.util.command.CommandException;
@@ -10,16 +12,14 @@ import com.mentalfrostbyte.jello.managers.util.command.CommandType;
 import com.mentalfrostbyte.jello.managers.util.profile.Profile;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
 
-import java.util.ArrayList;
-import java.util.Arrays;
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Consumer;
 
 public class Config extends Command {
-    private static final String configFolder = "/profiles/";
-    private static final String configFileExtension = ".profile";
-
-    private final ArrayList<String> saveCommands = new ArrayList<>(Arrays.asList("add", "create", "new", "save"));
-    private final ArrayList<String> deleteCommands = new ArrayList<>(
-            Arrays.asList("remove", "delete", "del", "rem"));
+    private final Set<String> saveCommands = Set.of("add", "create", "new", "save");
+    private final Set<String> deleteCommands = Set.of("remove", "delete", "del", "rem");
 
     public Config() {
         super("config", "Manage configs", "configs", "profiles", "profile");
@@ -27,74 +27,88 @@ public class Config extends Command {
     }
 
     @Override
-    public void run(String var1, ChatCommandArguments[] args, ChatCommandExecutor executor) throws CommandException {
-        if (args.length == 0) {
+    public void run(String alias, ChatCommandArguments[] args, ChatCommandExecutor executor) throws CommandException {
+        if (args.length == 0 || args[0].getCommandType() != CommandType.TEXT) {
             throw new CommandException();
-        } else if (args.length <= 2) {
-            if (args[0].getCommandType() != CommandType.TEXT) {
-                throw new CommandException();
-            } else {
-                String action = args[0].getArguments().toLowerCase();
-
-                if (!action.equalsIgnoreCase("load")) {
-                    if (!this.saveCommands.contains(action)) {
-                        if (!this.deleteCommands.contains(action)) {
-                            if (!action.equalsIgnoreCase("list")) {
-                                throw new CommandException();
-                            }
-
-                            executor.send(
-                                    "§l" + Client.getInstance().moduleManager.getConfigurationManager().getAllConfigs().size()
-                                            + " " + this.getConfigOrProfileName() + " :");
-
-                            for (Profile config : Client.getInstance().moduleManager.getConfigurationManager()
-                                    .getAllConfigs()) {
-                                boolean isCurrentConfig = Client.getInstance().moduleManager.getConfigurationManager()
-                                        .getCurrentConfig() == config;
-                                if (Client.getInstance().clientMode != ClientMode.CLASSIC || !isCurrentConfig) {
-                                    executor.send((!isCurrentConfig ? "" : "§n") + config.profileName);
-                                }
-                            }
-                        } else if (args.length != 1) {
-                            String name = args[1].getArguments().toLowerCase();
-                            if (!Client.getInstance().moduleManager.getConfigurationManager().removeConfig(name)) {
-                                executor.send(this.getConfigOrProfileName() + " not found!");
-                            } else {
-                                executor.send("Removed " + this.getConfigOrProfileName());
-                            }
-                        } else {
-                            executor.send("Usage : .config remove <name>");
-                        }
-                    } else if (args.length != 1) {
-                        String name = args[1].getArguments().toLowerCase();
-                        String ogName = args[1].getArguments();
-                        Profile currentConfig = Client.getInstance().moduleManager.getConfigurationManager()
-                                .getCurrentConfig();
-                        currentConfig.moduleConfig = Client.getInstance().moduleManager
-                                .loadCurrentConfig(new JsonObject());
-                        Client.getInstance().moduleManager.getConfigurationManager().removeConfig(name);
-                        Client.getInstance().moduleManager.getConfigurationManager()
-                                .saveConfig(new Profile(name, currentConfig.moduleConfig));
-                        executor.send("Saved " + this.getConfigOrProfileName());
-                    } else {
-                        executor.send("Usage : .config save <name>");
-                    }
-                } else if (args.length != 1) {
-                    String name = args[1].getArguments().toLowerCase();
-                    Profile config = Client.getInstance().moduleManager.getConfigurationManager()
-                            .getConfigByName(name);
-                    if (config == null) {
-                        executor.send(this.getConfigOrProfileName() + " not found!");
-                    } else {
-                        Client.getInstance().moduleManager.getConfigurationManager().loadConfig(config);
-                        executor.send(this.getConfigOrProfileName() + " was loaded!");
-                    }
-                } else {
-                    executor.send("Usage : .config load <name>");
+        }
+        if (args.length > 2) {
+            throw new CommandException("Too many arguments");
+        }
+        ProfileManager manager = Client.getInstance().moduleManager.getConfigurationManager();
+        String action = args[0].getArguments().toLowerCase(Locale.ROOT);
+        if (action.equals("list")) {
+            executor.send("§l" + manager.getAllConfigs().size() + " " + this.getConfigOrProfileName() + " :");
+            for (Profile profile : manager.getAllConfigs()) {
+                boolean current = manager.getCurrentConfig() == profile;
+                if (Client.getInstance().clientMode != ClientMode.CLASSIC || !current) {
+                    executor.send((current ? "§n" : "") + profile.profileName);
                 }
             }
+            return;
+        }
+        if (!action.equals("load") && !this.saveCommands.contains(action) && !this.deleteCommands.contains(action)) {
+            throw new CommandException();
+        }
+        if (args.length != 2) {
+            String verb = this.saveCommands.contains(action) ? "save" : this.deleteCommands.contains(action) ? "remove" : "load";
+            executor.send("Usage : .config " + verb + " <name>");
+            return;
+        }
+        String name = args[1].getArguments();
+        try {
+            Profile selected = manager.getConfigByName(name);
+            if (this.saveCommands.contains(action)) {
+                if (selected == null) {
+                    manager.saveCurrentAs(name);
+                } else {
+                    // Preserve .config save <name> replacement without deleting its old file first.
+                    manager.overwriteWithCurrent(selected);
+                }
+                this.feedback(executor, Notifications.areSaveConfigToastsEnabled(),
+                        notifications -> notifications.notifyConfigSaved(name), "Saved " + this.getConfigOrProfileName());
+            } else if (this.deleteCommands.contains(action)) {
+                if (selected == null) {
+                    this.feedback(executor, Notifications.areDeleteConfigToastsEnabled(),
+                            notifications -> notifications.notifyConfigDeleteFailed(name, "Configuration not found."),
+                            this.getConfigOrProfileName() + " not found!");
+                } else if (manager.removeConfig(name)) {
+                    this.feedback(executor, Notifications.areDeleteConfigToastsEnabled(),
+                            notifications -> notifications.notifyConfigDeleted(name), "Removed " + this.getConfigOrProfileName());
+                } else {
+                    String reason = "The last configuration and Classic cannot be removed.";
+                    this.feedback(executor, Notifications.areDeleteConfigToastsEnabled(),
+                            notifications -> notifications.notifyConfigDeleteFailed(name, reason), reason);
+                }
+            } else if (selected == null) {
+                executor.send(this.getConfigOrProfileName() + " not found!");
+            } else {
+                manager.loadConfig(selected);
+                executor.send(this.getConfigOrProfileName() + " was loaded!");
+            }
+        } catch (IOException | RuntimeException e) {
+            Client.logger.warn("Configuration command failed", e);
+            String message = "§cUnable to " + action + " config: " + e.getMessage();
+            if (this.saveCommands.contains(action)) {
+                this.feedback(executor, Notifications.areSaveConfigToastsEnabled(),
+                        notifications -> notifications.notifyConfigSaveFailed(name, e.getMessage()), message);
+            } else if (this.deleteCommands.contains(action)) {
+                this.feedback(executor, Notifications.areDeleteConfigToastsEnabled(),
+                        notifications -> notifications.notifyConfigDeleteFailed(name, e.getMessage()), message);
+            } else {
+                executor.send(message);
+            }
+        }
+    }
+
+    private void feedback(ChatCommandExecutor executor, boolean categoryEnabled,
+                          Consumer<NotificationManager> notification, String fallback) {
+        NotificationManager manager = Client.getInstance().notificationManager;
+        if (manager != null && Client.getInstance().clientMode == ClientMode.JELLO
+                && Notifications.areToastsEnabled() && categoryEnabled) {
+            // send(Notification) already publishes the result to client chat once.
+            notification.accept(manager);
         } else {
-            throw new CommandException("Too many arguments");
+            executor.send(fallback);
         }
     }
 

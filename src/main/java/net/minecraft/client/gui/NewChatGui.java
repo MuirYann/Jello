@@ -2,10 +2,14 @@ package net.minecraft.client.gui;
 
 import com.google.common.collect.Lists;
 import com.google.common.collect.Queues;
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderChat;
 import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.jello.module.impl.gui.jello.Chat;
+import com.mentalfrostbyte.jello.managers.util.chat.ChatChannel;
+import com.mentalfrostbyte.jello.managers.util.chat.ChatMessage;
+import com.mentalfrostbyte.jello.managers.util.chat.ChatService;
+import com.mentalfrostbyte.jello.util.client.chat.ChatFilterBar;
+import com.mentalfrostbyte.jello.util.client.chat.ChatFilterState;
 import com.mentalfrostbyte.jello.util.game.render.BlurEngine;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -17,6 +21,7 @@ import net.minecraft.entity.player.ChatVisibility;
 import net.minecraft.util.IReorderingProcessor;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.text.ITextComponent;
+import net.minecraft.util.text.StringTextComponent;
 import net.minecraft.util.text.Style;
 import net.minecraft.util.text.TranslationTextComponent;
 import org.apache.logging.log4j.LogManager;
@@ -38,6 +43,8 @@ public class NewChatGui extends AbstractGui {
     private boolean isScrolled;
     private long field_238490_l_ = 0L;
     private int lastChatWidth = 0;
+    private final ChatFilterState chatFilterState = new ChatFilterState();
+    private int nextServiceLineId = Integer.MIN_VALUE;
 
     /** Blurred block of the chat, in framebuffer pixels, as measured on the previous frame. */
     private static int blurBlockX = 0;
@@ -50,7 +57,80 @@ public class NewChatGui extends AbstractGui {
         this.mc = mcIn;
     }
 
+    public void synchronizeFilterState() {
+        Chat chatModule = Chat.getInstance();
+        this.setGuiChatEnabled(chatModule != null && chatModule.isEnabled());
+    }
+
+    public void setGuiChatEnabled(boolean enabled) {
+        boolean changed = this.chatFilterState.isGuiEnabled() != enabled;
+        this.chatFilterState.setGuiEnabled(enabled);
+        if (changed) {
+            this.refreshChat();
+        }
+    }
+
+    public boolean isGuiChatEnabled() {
+        return this.chatFilterState.isGuiEnabled();
+    }
+
+    public boolean handleFilterBarClick(double mouseX, double mouseY, int button, FontRenderer font, int screenHeight) {
+        this.synchronizeFilterState();
+        if (!this.chatFilterState.isGuiEnabled()) {
+            return false;
+        }
+        boolean changed = ChatFilterBar.handleClick(this.chatFilterState, mouseX, mouseY, button,
+                font, 4, screenHeight - 14, 1.0F);
+        if (changed) {
+            this.refreshChat();
+        }
+        return changed;
+    }
+
+    public void renderFilterBar(MatrixStack matrix, FontRenderer font, int mouseX, int mouseY, int screenHeight) {
+        this.synchronizeFilterState();
+        if (!this.chatFilterState.isGuiEnabled()) {
+            return;
+        }
+        Chat chatModule = Chat.getInstance();
+        boolean blur = chatModule != null && chatModule.shouldBlur() && BlurEngine.frameBuff != null;
+        ChatFilterBar.render(matrix, font, this.chatFilterState, mouseX, mouseY, 4, screenHeight - 14, blur);
+    }
+
+    @Nullable
+    public String getFilterBarTooltip(FontRenderer font, int mouseX, int mouseY, int screenHeight) {
+        this.synchronizeFilterState();
+        if (!this.chatFilterState.isGuiEnabled()) {
+            return null;
+        }
+        ChatChannel hovered = ChatFilterBar.hoveredChannel(font, mouseX, mouseY, 4, screenHeight - 14);
+        return hovered == null ? null : ChatFilterBar.tooltip(this.chatFilterState, hovered);
+    }
+
+    private void drainHudMessages() {
+        ChatService service = ChatService.getInstance();
+        if (service == null) {
+            return;
+        }
+        for (ChatMessage message : service.drainHudMessages()) {
+            if (message == null || message.channel() == null) {
+                continue;
+            }
+            String sender = message.outgoing() ? "You" : message.sender();
+            String text = message.text() == null ? "" : message.text();
+            StringBuilder line = new StringBuilder("\u00a78[\u00a7b")
+                    .append(message.channel().displayName()).append("\u00a78]\u00a7r ");
+            if (sender != null && !sender.isBlank()) {
+                line.append(sender).append(": ");
+            }
+            line.append(text);
+            this.addChatMessage(new StringTextComponent(line.toString()), this.nextServiceLineId++, message.channel());
+        }
+    }
+
     public void func_238492_a_(MatrixStack matrix, int currentTick) {
+        this.synchronizeFilterState();
+        this.drainHudMessages();
         int chatWidth = this.getChatWidth();
 
         if (this.lastChatWidth != chatWidth) {
@@ -290,38 +370,52 @@ public class NewChatGui extends AbstractGui {
      * prints the ChatComponent to Chat. If the ID is not 0, deletes an existing Chat Line of that ID from the GUI
      */
     public void printChatMessageWithOptionalDeletion(ITextComponent chatComponent, int chatLineId) {
-        this.func_238493_a_(chatComponent, chatLineId, this.mc.ingameGUI.getTicks(), false);
+        this.func_238493_a_(chatComponent, chatLineId, this.mc.ingameGUI.getTicks(), false, ChatChannel.VANILLA);
         LOGGER.info("[CHAT] {}", (Object) chatComponent.getString().replaceAll("\r", "\\\\r").replaceAll("\n", "\\\\n"));
     }
 
-    private void func_238493_a_(ITextComponent p_238493_1_, int p_238493_2_, int p_238493_3_, boolean p_238493_4_) {
-        if (p_238493_2_ != 0) {
-            this.deleteChatLine(p_238493_2_);
+    public void addChatMessage(ITextComponent chatComponent, int chatLineId, ChatChannel channel) {
+        this.func_238493_a_(chatComponent, chatLineId, this.mc.ingameGUI.getTicks(), false, channel);
+    }
+
+    private void func_238493_a_(ITextComponent component, int lineId, int updateCounter, boolean rebuilding,
+                                 ChatChannel channel) {
+        if (!rebuilding && lineId != 0) {
+            this.deleteChatLine(lineId);
         }
 
-        int i = MathHelper.floor((double) this.getChatWidth() / this.getScale());
-        List<IReorderingProcessor> list = RenderComponentsUtil.func_238505_a_(p_238493_1_, i, this.mc.fontRenderer);
-        boolean flag = this.getChatOpen();
+        ChatChannel safeChannel = channel == null ? ChatChannel.VANILLA : channel;
+        if (!rebuilding) {
+            this.chatLines.add(0, new ChatLine<>(updateCounter, component, lineId, safeChannel));
+            int channelLines = 0;
+            for (int index = 0; index < this.chatLines.size(); ++index) {
+                if (this.chatLines.get(index).getChannel() == safeChannel && ++channelLines > 100) {
+                    this.chatLines.remove(index--);
+                }
+            }
+            while (this.chatLines.size() > 500) {
+                this.chatLines.remove(this.chatLines.size() - 1);
+            }
+        }
 
-        for (IReorderingProcessor ireorderingprocessor : list) {
-            if (flag && this.scrollPos > 0) {
+        if (!this.chatFilterState.displays(safeChannel)) {
+            return;
+        }
+
+        int width = MathHelper.floor((double) this.getChatWidth() / this.getScale());
+        List<IReorderingProcessor> wrapped = RenderComponentsUtil.func_238505_a_(component, width, this.mc.fontRenderer);
+        boolean chatOpen = this.getChatOpen();
+
+        for (IReorderingProcessor processor : wrapped) {
+            if (chatOpen && this.scrollPos > 0) {
                 this.isScrolled = true;
                 this.addScrollPos(1.0D);
             }
-
-            this.drawnChatLines.add(0, new ChatLine<>(p_238493_3_, ireorderingprocessor, p_238493_2_));
+            this.drawnChatLines.add(0, new ChatLine<>(updateCounter, processor, lineId, safeChannel));
         }
 
         while (this.drawnChatLines.size() > 100) {
             this.drawnChatLines.remove(this.drawnChatLines.size() - 1);
-        }
-
-        if (!p_238493_4_) {
-            this.chatLines.add(0, new ChatLine<>(p_238493_3_, p_238493_1_, p_238493_2_));
-
-            while (this.chatLines.size() > 100) {
-                this.chatLines.remove(this.chatLines.size() - 1);
-            }
         }
     }
 
@@ -331,7 +425,8 @@ public class NewChatGui extends AbstractGui {
 
         for (int i = this.chatLines.size() - 1; i >= 0; --i) {
             ChatLine<ITextComponent> chatline = this.chatLines.get(i);
-            this.func_238493_a_(chatline.getLineString(), chatline.getChatLineID(), chatline.getUpdatedCounter(), true);
+            this.func_238493_a_(chatline.getLineString(), chatline.getChatLineID(), chatline.getUpdatedCounter(),
+                    true, chatline.getChannel());
         }
     }
 

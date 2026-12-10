@@ -1,6 +1,8 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.configs.groups;
 
 import com.mentalfrostbyte.Client;
+import com.google.gson.JsonObject;
+import net.minecraft.client.Minecraft;
 import com.mentalfrostbyte.jello.gui.base.animations.Animation;
 import com.mentalfrostbyte.jello.gui.base.elements.Element;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.button.Button;
@@ -59,7 +61,7 @@ public class ConfigGroup extends Element {
       this.addToList(this.field20707 = new LoadingIndicator(this, "loading", (var5 - 30) / 2, 100, 30, 30));
       this.addToList(this.field20705 = new ScrollableContentPanel(this, "defaultProfiles", 0, 40, var5, var6 - 40));
       onlineProfilesManager = new OnlineProfilesManager(
-         var2x -> {
+         var2x -> Minecraft.getInstance().execute(() -> {
             this.field20707.setSelfVisible(false);
             ConfigScreen screen = (ConfigScreen)this.getParent();
 
@@ -72,22 +74,43 @@ public class ConfigGroup extends Element {
                      )
                   );
                var8.onClick((var3x, var4x) -> {
+                  if (var4x != 0 || !this.field20705.isSelfVisible()) return;
                   this.method13118(true);
                   new Thread(() -> {
-                     Client.getInstance();
-                     ProfileManager var5xx = Client.getInstance().moduleManager.getConfigurationManager();
-                     Profile var6x = var5xx.getCurrentConfig();
-                     Profile var7x = onlineProfilesManager.createProfileFromOnlineConfig(var6x, var7);
-                     screen.method13611(var7x);
-                     this.method13118(false);
-                  }).start();
+                     try {
+                        JsonObject downloaded = onlineProfilesManager.fetchProfileConfig(var7);
+                        Minecraft.getInstance().execute(() -> {
+                           try {
+                              ProfileManager profiles = Client.getInstance().moduleManager.getConfigurationManager();
+                              Profile imported = onlineProfilesManager.createProfileFromOnlineConfig(profiles.getCurrentConfig(), var7, downloaded);
+                              screen.method13611(imported);
+                           } catch (RuntimeException failure) {
+                              this.reportDownloadFailure(var7, failure);
+                           } finally {
+                              this.method13118(false);
+                           }
+                        });
+                     } catch (RuntimeException failure) {
+                        Minecraft.getInstance().execute(() -> {
+                           this.method13118(false);
+                           this.reportDownloadFailure(var7, failure);
+                        });
+                     }
+                  }, "jello-legacy-config-download").start();
                });
             }
 
             this.field20705.getButtonList().method13246(new Class7262(1));
-         }
+         })
       );
       this.field20704 = var6;
+   }
+
+   private void reportDownloadFailure(String name, RuntimeException failure) {
+      Client.logger.warn("Unable to download configuration", failure);
+      if (Client.getInstance().notificationManager != null) {
+         Client.getInstance().notificationManager.notifyConfigDownloadFailed(name, failure.getMessage());
+      }
    }
 
    public void method13118(boolean var1) {

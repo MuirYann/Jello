@@ -105,6 +105,8 @@ public class ModuleManager {
             this.register(new com.mentalfrostbyte.jello.module.impl.render.jello.NameTags());
             this.register(new com.mentalfrostbyte.jello.module.impl.render.jello.Waypoints());
             this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.Maps());
+            this.register(new ClientMenu());
+            this.register(new Spotlight());
             this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.ToGo());
             this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.Bird());
             this.register(new com.mentalfrostbyte.jello.module.impl.gui.jello.Snake());

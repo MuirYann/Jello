@@ -9,6 +9,7 @@ public class ChatCommandArguments {
 
     public CommandType getCommandType() {
         try {
+            Double.parseDouble(this.arguments);
         } catch (NullPointerException | NumberFormatException var6) {
             return CommandType.TEXT;
         }

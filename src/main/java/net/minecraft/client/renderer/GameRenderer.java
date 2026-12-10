@@ -139,6 +139,7 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
     }
 
     public void close() {
+        com.mentalfrostbyte.jello.util.client.recording.RecordingService.get().shutdown();
         com.mentalfrostbyte.jello.util.client.render.text.TextRenderer.cleanup();
         com.mentalfrostbyte.jello.util.client.render.ui.UiShapeRenderer.cleanup();
         this.lightmapTexture.close();
@@ -548,6 +549,7 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
 
     public void updateCameraAndRender(float partialTicks, long nanoTime, boolean renderWorldIn) {
         this.frameInit();
+        com.mentalfrostbyte.jello.util.client.recording.RecordingService.get().beforeFrame();
 
         if (!this.mc.isGameFocused() && this.mc.gameSettings.pauseOnLostFocus && (!this.mc.gameSettings.touchscreen || !this.mc.mouseHelper.isRightDown())) {
             if (Util.milliTime() - this.prevFrameTime > 500L) {
@@ -590,6 +592,7 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
                 }
 
                 this.mc.getFramebuffer().bindFramebuffer(true);
+                com.mentalfrostbyte.jello.util.client.recording.RecordingService.get().captureClean();
             } else {
                 RenderSystem.viewport(0, 0, this.mc.getMainWindow().getFramebufferWidth(), this.mc.getMainWindow().getFramebufferHeight());
             }
@@ -721,6 +724,7 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
                 }
             }
 
+            com.mentalfrostbyte.jello.util.client.recording.RecordingService.get().captureHud();
             this.lightmapTexture.setAllowed(true);
         }
 
@@ -922,6 +926,7 @@ public class GameRenderer implements IResourceManagerReloadListener, AutoCloseab
     }
 
     public void resetData() {
+        com.mentalfrostbyte.jello.util.client.recording.RecordingService.get().stop();
         this.itemActivationItem = null;
         this.mapItemRenderer.clearLoadedMaps();
         this.activeRender.clear();

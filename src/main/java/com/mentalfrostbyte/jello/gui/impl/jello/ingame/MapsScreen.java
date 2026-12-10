@@ -1,6 +1,5 @@
 package com.mentalfrostbyte.jello.gui.impl.jello.ingame;
 
-import com.mentalfrostbyte.jello.managers.GuiManager;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.options.Waypoint2;
@@ -46,9 +45,11 @@ public class MapsScreen extends Screen {
    public MapsScreen() {
       super("KeybindManager");
       this.field21035 = new Date();
-      int var3 = Math.max(300, Math.min(850, GuiManager.getScreenWidth() - 40));
-      int var4 = Math.max(200, Math.min(550, GuiManager.getScreenHeight() - 80));
-      this.addToList(this.field21036 = new MapPanel(this, "mapView", (this.widthA - var3) / 2, (this.heightA - var4) / 2, var3, var4));
+      UiScreenLayout.Window window = UiScreenLayout.jelloWindow(this.widthA, this.heightA);
+      int panelWidth = Math.max(300, window.width());
+      int panelHeight = Math.max(200, window.height());
+      this.addToList(this.field21036 = new MapPanel(this, "mapView", (this.widthA - panelWidth) / 2,
+              (this.heightA - panelHeight) / 2, panelWidth, panelHeight));
       this.field21036.field20614.method13080((var2, mouseX, mouseY, position) -> {
          UiTransform.Point local = this.getChildrenScreenTransform().inverse(mouseX, mouseY);
          if (Double.isFinite(local.x()) && Double.isFinite(local.y())) {

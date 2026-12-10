@@ -37,12 +37,13 @@ public final class TargetHudIntegrationCheck {
         net.minecraft.util.SharedConstants.useDatafixers = false;
         check(!net.minecraft.util.registry.Registry.BLOCK.keySet().isEmpty(), "registries initialize");
         Fixture f = new Fixture();
-        check("Simple Jello".equals(f.hud.getStringSettingValueByName("Mode")), "Simple Jello is registered and selected");
-        check(!f.hud.getSettingMap().containsKey("FollowTarget"), "no world-space/follow setting exists");
+        check("Normal".equals(f.hud.getStringSettingValueByName("Mode")), "legacy profiles default to Normal");
+        check(f.hud.getSettingMap().containsKey("FollowTarget"), "Normal keeps its single-target follow option");
         check(f.hud.getBooleanValueFromSettingName("Blur"), "Jello Blur defaults on");
         configuration(f);
         selection(f);
         combatSources(f);
+        stalePrimaryFallback(f);
         lifecycle(f);
         System.out.println("TargetHudIntegrationCheck: " + assertions + " assertions passed");
     }
@@ -58,10 +59,10 @@ public final class TargetHudIntegrationCheck {
         multi.addProperty("name", "Multi Show"); multi.addProperty("value", true); options.add(multi);
         oldProfile.add("options", options);
         f.hud.initialize(oldProfile);
-        check("Simple Jello".equals(f.hud.getStringSettingValueByName("Mode")), "legacy profile without Mode keeps Simple Jello");
+        check("Normal".equals(f.hud.getStringSettingValueByName("Mode")), "legacy profile without Mode keeps Normal");
         check(f.hud.getBooleanValueFromSettingName("Multi Show"), "multi-target option loads from profiles");
-        check(!f.hud.buildUpModuleData(new com.google.gson.JsonObject()).toString().contains("FollowTarget"),
-                "obsolete follow mode is ignored on load and omitted from saves");
+        check(f.hud.getBooleanValueFromSettingName("FollowTarget"), "Normal follow option loads from legacy profiles");
+        f.hud.getSettingMap().get("Mode").setCurrentValue("Simple Jello");
         TargetHUD restored = new TargetHUD();
         restored.initialize(f.hud.buildUpModuleData(new com.google.gson.JsonObject()));
         check(restored.getBooleanValueFromSettingName("Multi Show") && "Simple Jello".equals(restored.getStringSettingValueByName("Mode")),
@@ -73,11 +74,23 @@ public final class TargetHudIntegrationCheck {
         List<TestPlayer> targets = new ArrayList<>();
         for (int i = 0; i < 8; i++) targets.add(f.player(i + 1, i + 1));
         f.world.entities.addAll(targets);
+        f.world.scans = 0;
         List<LivingEntity> selected = f.resolve(true);
+        check(f.world.scans == 1, "multi-target fallback scans loaded entities only once");
         check(selected.size() == 6, "nearby multi-target selection is bounded at six");
         check(new HashSet<>(selected).size() == 6, "nearby selection contains no duplicates");
         check(selected.get(0) == targets.get(0) && selected.get(5) == targets.get(5), "nearby order is nearest first");
         check(f.resolve(false).equals(List.of(targets.get(0))), "single target selects only the closest player");
+        java.util.Collections.reverse(f.world.entities);
+        check(f.resolve(true).equals(selected), "bounded selection remains nearest-first in reverse world iteration order");
+        java.util.Collections.reverse(f.world.entities);
+        TestPlayer duplicate = f.player(77, 0.5);
+        duplicate.setUniqueId(targets.get(0).getUniqueID());
+        f.world.entities.add(duplicate);
+        List<LivingEntity> deduped = f.resolve(true);
+        check(deduped.size() == 6 && deduped.get(0) == duplicate && !deduped.contains(targets.get(0)),
+                "nearer duplicate UUID replaces its farther candidate without losing capacity");
+        f.world.entities.remove(duplicate);
 
         f.hud.getSettingMap().get("Range").setCurrentValue(3F);
         check(f.resolve(true).size() == 3, "nearby range includes its boundary and excludes farther players");
@@ -123,6 +136,10 @@ public final class TargetHudIntegrationCheck {
                 "multi mode combines active aura, crystal, anchor, trap and web sources");
         check(selected.stream().map(Entity::getUniqueID).distinct().count() == selected.size(),
                 "the same target from several combat sources appears once");
+        auraTargets.add(new TimedEntity(f.world.entities.get(6)));
+        f.world.scans = 0;
+        check(f.resolve(true).size() == 6 && f.world.scans == 0,
+                "a complete combat roster does not scan nearby entities");
         f.aura.enabled = false;
         check(f.resolve(false).get(0) == crystalTarget, "a disabled aura's stale target cannot override active combat sources");
         crystal.enabled = anchor.enabled = trap.enabled = web.enabled = false;
@@ -136,19 +153,44 @@ public final class TargetHudIntegrationCheck {
         KillAura.targetEntity = null;
     }
 
+    private static void stalePrimaryFallback(Fixture f) throws Exception {
+        @SuppressWarnings("unchecked") List<TimedEntity> auraTargets = (List<TimedEntity>) get(KillAura.class, f.aura, "targets");
+        auraTargets.clear();
+        for (int i = 7; i >= 2; i--) auraTargets.add(new TimedEntity(f.world.entities.get(i)));
+        TestPlayer deadPrimary = (TestPlayer) f.world.entities.get(8);
+        deadPrimary.alive = false;
+        KillAura.targetEntity = deadPrimary;
+        f.aura.enabled = true;
+        f.world.scans = 0;
+        List<LivingEntity> selected = f.resolve(true);
+        check(selected.size() == 6 && selected.get(0) == f.world.entities.get(1),
+                "an invalid aura primary preserves the nearest fallback's primary position");
+        check(selected.get(1) == f.world.entities.get(7) && selected.get(5) == f.world.entities.get(3),
+                "remaining slots preserve combat-list order even when it fills capacity");
+        check(f.world.scans == 1, "nearest-primary fallback and remaining slots share one nearby scan");
+        f.aura.enabled = false;
+        deadPrimary.alive = true;
+        KillAura.targetEntity = null;
+        auraTargets.clear();
+    }
+
     private static void lifecycle(Fixture f) throws Exception {
         @SuppressWarnings("unchecked") TargetHudModel<LivingEntity> model = (TargetHudModel<LivingEntity>) get(TargetHUD.class, f.hud, "model");
+        @SuppressWarnings("unchecked") TargetHudMotion<LivingEntity> motion = (TargetHudMotion<LivingEntity>) get(TargetHUD.class, f.hud, "motion");
+        TargetHudLayout layout = TargetHudLayout.calculate(800, 600, 1, true, 0, 0);
         LivingEntity target = (LivingEntity) f.world.entities.get(1);
         TargetHudModel.Target<LivingEntity> snapshot = new TargetHudModel.Target<>(target.getUniqueID(), target, 20, 20, 0, true, true, false);
         model.update(List.of(snapshot), true, true, 0);
-        check(!model.cards().isEmpty(), "production HUD owns the tested model");
+        motion.update(model.cards(), layout, TargetHudStyle.SIMPLE_JELLO, true, 0.016F);
+        check(!model.cards().isEmpty() && !motion.entries().isEmpty(), "production HUD owns the tested model and motion");
         f.hud.onWorldLoad(new EventLoadWorld());
-        check(model.cards().isEmpty(), "world load clears every card");
+        check(model.cards().isEmpty() && motion.entries().isEmpty(), "world load clears live and outgoing cards");
         check(!(boolean) get(TargetHUD.class, f.hud, "framePrepared") && !(boolean) get(TargetHUD.class, f.hud, "blurPrepared"),
                 "world load invalidates prepared layout and blur state");
         model.update(List.of(snapshot), true, true, 0);
+        motion.update(model.cards(), layout, TargetHudStyle.SIMPLE_JELLO, true, 0.016F);
         f.hud.onDisable();
-        check(model.cards().isEmpty(), "disabling the HUD clears every card");
+        check(model.cards().isEmpty() && motion.entries().isEmpty(), "disabling the HUD clears live and outgoing cards");
         check(get(TargetHUD.class, f.hud, "grid") == null, "disabling removes the previous layout");
     }
 
@@ -204,8 +246,9 @@ public final class TargetHudIntegrationCheck {
     }
     private static final class TestWorld extends ClientWorld {
         List<Entity> entities;
+        int scans;
         private TestWorld() { super(null, null, null, null, 0, null, null, false, 0L); }
-        @Override public Iterable<Entity> getAllEntities() { return entities; }
+        @Override public Iterable<Entity> getAllEntities() { scans++; return entities; }
         @Override public Entity getEntityByID(int id) {
             return entities.stream().filter(entity -> entity.getEntityId() == id).findFirst().orElse(null);
         }

@@ -13,6 +13,7 @@ import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.ClickGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.configs.groups.ConfigGroup;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.clickgui.configs.groups.ProfileGroup;
 import com.mentalfrostbyte.jello.managers.ProfileManager;
+import net.minecraft.client.Minecraft;
 import com.mentalfrostbyte.jello.managers.util.profile.Profile;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
@@ -58,24 +59,28 @@ public class ConfigScreen extends Element {
             var5++;
         }
 
-        var3.saveConfig(var4.cloneWithName(var4.profileName + " Copy " + var5));
-        this.runThisOnDimensionUpdate(() -> this.method13615());
-        this.field21300.method13119(false);
+        if (this.storeProfile(var4.cloneWithName(var4.profileName + " Copy " + var5), false)) {
+            this.runThisOnDimensionUpdate(this::method13615);
+            this.field21300.method13119(false);
+        }
     }
 
     public void method13611(Profile var1) {
-        Client.getInstance();
+        if (!Minecraft.getInstance().isOnExecutionThread()) {
+            Minecraft.getInstance().execute(() -> this.method13611(var1));
+            return;
+        }
         ProfileManager var4 = Client.getInstance().moduleManager.getConfigurationManager();
-        Profile var5 = var4.getCurrentConfig();
         int var6 = 1;
 
         while (var4.getConfigByCaseInsensitiveName(var1.profileName + " " + var6)) {
             var6++;
         }
 
-        var4.saveConfig(var1.cloneWithName(var1.profileName + " " + var6));
-        this.runThisOnDimensionUpdate(() -> this.method13615());
-        this.field21300.method13119(false);
+        if (this.storeProfile(var1.cloneWithName(var1.profileName + " " + var6), true)) {
+            this.runThisOnDimensionUpdate(this::method13615);
+            this.field21300.method13119(false);
+        }
     }
 
     public void method13612() {
@@ -87,9 +92,34 @@ public class ConfigScreen extends Element {
             var4++;
         }
 
-        var3.saveConfig(new Profile("New Profile " + var4, new JsonObject()));
-        this.runThisOnDimensionUpdate(this::method13615);
-        this.field21300.method13119(false);
+        if (this.storeProfile(new Profile("New Profile " + var4, new JsonObject()), false)) {
+            this.runThisOnDimensionUpdate(this::method13615);
+            this.field21300.method13119(false);
+        }
+    }
+
+    private boolean storeProfile(Profile profile, boolean downloaded) {
+        try {
+            Client.getInstance().moduleManager.getConfigurationManager().saveConfig(profile);
+        } catch (RuntimeException failure) {
+            Client.logger.warn("Unable to store configuration", failure);
+            if (Client.getInstance().notificationManager != null) {
+                if (downloaded) {
+                    Client.getInstance().notificationManager.notifyConfigDownloadFailed(profile.profileName, failure.getMessage());
+                } else {
+                    Client.getInstance().notificationManager.notifyConfigSaveFailed(profile.profileName, failure.getMessage());
+                }
+            }
+            return false;
+        }
+        if (Client.getInstance().notificationManager != null) {
+            if (downloaded) {
+                Client.getInstance().notificationManager.notifyConfigDownloaded(profile.profileName);
+            } else {
+                Client.getInstance().notificationManager.notifyConfigSaved(profile.profileName);
+            }
+        }
+        return true;
     }
 
     public void method13613() {

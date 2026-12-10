@@ -1,126 +1,135 @@
 # SigmaCN
 
-> Minecraft 1.16.5 客户端 · 基于 Sigma 5（Jello）重基座 · 中文分支
->
 > A Minecraft 1.16.5 client rebased on Sigma 5 (Jello), maintained as the CN branch.
 
-当前版本：`5.1.0b25pre6`
+Current version: `5.1.0b25pre8`
 
-SigmaCN 不是又一个从零写的客户端。它把 Sigma 5 的 Jello 界面与模块体系整体重基座到一份可编译的 1.16.5 源码树上，然后在这套基础上重写战斗、移动、背包与渲染管线。目标是三件事：**能编译、能跑、行为可预测**。
+SigmaCN is not another client written from scratch. It takes Sigma 5's Jello interface and module system, rebases them onto a tree of 1.16.5 sources that actually compiles, and then rebuilds combat, movement, inventory and the render pipeline on top of it. The goal is three things: **it compiles, it runs, and it behaves predictably.**
 
 ---
 
-## 功能概览
+## Modules
 
-模块按 Jello 的分类组织：
+Modules follow the Jello categories:
 
-| 分类 | 内容 |
+| Category | Contents |
 |---|---|
-| Combat | KillAura（盒体攻击距离、独立扫描/穿墙距离、协议感知自动格挡）、AntiKnockBack（JumpReset / AttackReduce / Prediction）、AutoClicker、各类 Aimbot、Crystal / Anchor 相关 |
-| Movement | Fly、Speed（按 Rise 6.9.5 的模式注册表重构）、BlockFly（Normal / Expand 统一脚手架）、ToGo（有界寻路，走路/搭桥/飞行分段搜索）、InvMove、Strafe、TargetStrafe、ClickTP |
-| Render | TargetHUD（Normal / Simple Jello，最多六目标）、InventoryHUD、Tab 列表、HandOutline、Rain Effects、区域 HUD 模糊 |
-| Player | InvManager、ChestStealer、AutoTotem、AutoArmor、Blip / Blink 等 |
-| World | 地图、路径点、Disabler 系列 |
-| GUI | ClickGUI、Keybind Manager、Maps、ToGo、Alt Manager、主菜单、HUD 编辑器 |
+| Combat | KillAura (box reach, separate scan and through-wall reach, protocol-aware auto-block), AntiKnockBack (JumpReset / AttackReduce; Prediction stays as a disabled legacy preset), AutoClicker, the Aimbot family, Crystal / Anchor |
+| Movement | Fly, Speed (rebuilt around Rise 6.9.5's pattern registry), BlockFly (unified Normal / Expand scaffold), ToGo (bounded pathfinding split into walk / bridge / fly segments), InvMove, Strafe, TargetStrafe, ClickTP |
+| Render | TargetHUD (Normal / Simple Jello, up to six targets), InventoryHUD, Tab list, HandOutline, Rain Effects, region blur for the HUD |
+| Player | InvManager, ChestStealer, AutoTotem, AutoArmor, Blip / Blink and friends |
+| World | Maps, waypoints, the Disabler family |
+| GUI | ClickGUI, Client (Chat / Config / Scripts / Recording), Keybind Manager, Maps, ToGo, Alt Manager, main menu, HUD editor |
 
-界面统一走 Jello 的动画 / 裁剪 / 不透明度继承；DPI 支持 100% / 150% / 175% / 200%，布局、鼠标命中与帧缓冲坐标共用同一缩放。
+Everything draws through Jello's animation, scissor and opacity inheritance. DPI supports 100% / 150% / 175% / 200%, and layout, mouse hit-testing and framebuffer coordinates share one scale.
 
 ---
 
-## 环境要求
+## Requirements
 
-- **JDK 17**（`maven.compiler.release=17`；用更高版本 JDK 编译也可以，但构建脚本按 17 校验）
+- **JDK 17** (`maven.compiler.release=17`; a newer JDK also works, but the build validates against 17)
 - **Maven 3.9+**
-- **IntelliJ IDEA**（推荐，仓库自带运行配置）
-- **Minecraft 1.16.4 / 1.16.5 的资源文件**（材质、声音、语言）
+- **IntelliJ IDEA** (recommended; the repository ships a run configuration)
+- **Minecraft 1.16.4 / 1.16.5 assets** (textures, sounds, language files)
 
 ---
 
-## 构建
+## Build
 
 ```bash
 mvn -Dmaven.test.skip=true package
 ```
 
-产物是 `target/sigma-jello-<version>.jar`。这是**薄 jar**，只含本项目编译结果，不含依赖。
+The output is `target/sigma-jello-<version>.jar`, a **thin jar** containing only this project's compiled classes, no dependencies.
 
-日常改代码只需要：
+While iterating, compile only:
 
 ```bash
 mvn -Dmaven.test.skip=true compile
 ```
 
-用 `-Dmaven.test.skip=true` 而不是 `-DskipTests`：后者只跳过测试执行，Surefire 插件仍会被解析，在离线环境或本地库缺件时会直接失败。
+Use `-Dmaven.test.skip=true` rather than `-DskipTests`: the latter skips test execution but still resolves the Surefire plugin, which fails outright in offline environments or when the local repository is incomplete.
 
 ---
 
-## 在 IDEA 里运行
+## Running in IntelliJ
 
-1. 以 Maven 项目打开仓库，等待依赖解析与索引完成。
-2. 选择仓库自带的 **Sigma Rebase** 运行配置。
-3. 直接启动。
+1. Open the repository as a Maven project and let dependency resolution and indexing finish.
+2. Select the bundled **Sigma Rebase** run configuration.
+3. Start it.
 
-启动类 `Start` 位于 **test 源码**（`src/test/java/Start.java`），工作目录是 `run/`。所以编译时必须包含 test sources，否则运行配置会找不到主类。
+The entry point `Start` lives in the **test** sources (`src/test/java/Start.java`) and the working directory is `run/`, so test sources must be compiled or the run configuration cannot find the main class.
 
-如果 IDEA 报 `java: cannot find symbol` 但 Maven 能编过，通常是增量编译的输出目录与 `target/classes` 不一致：先 `Build → Rebuild Project`，仍不行就 `Maven` 面板点一次 **Reload All Maven Projects**。
+If IntelliJ reports `java: cannot find symbol` while Maven builds fine, incremental compilation is usually writing to a different output directory than `target/classes`: run `Build → Rebuild Project`, and if that does not help, press **Reload All Maven Projects** in the Maven panel once.
 
 ---
 
-## 打包发行版
+## Packaging a release
 
 ```powershell
 pwsh tools/package-release.ps1
 ```
 
-脚本会：
+The script:
 
-1. `mvn -B -Dmaven.test.skip=true package` 出薄 jar（自动套用 `target/mirror-settings.xml` 镜像，没有就直连）；
-2. 解析运行时 classpath，把薄 jar 与全部依赖合并成一个 fat jar，跳过签名文件、`module-info.class`、重复条目与点开头的垃圾条目；
-3. 写 `Main-Class: com.mentalfrostbyte.launcher.SigmaVerifier`；
-4. 生成 sha256，并把 `Sigma 5.jar` + `Sigma 5.json` 打成一个启动器可用的 zip。
+1. runs `mvn -B -Dmaven.test.skip=true package` for the thin jar (it automatically uses `target/mirror-settings.xml` as a Maven mirror when present, otherwise connects directly);
+2. resolves the runtime classpath and merges the thin jar with every dependency into one fat jar, skipping signature files, `module-info.class`, duplicate entries and specific temporary files while keeping the `.mcassetsroot` resource-root markers;
+3. writes `Main-Class: com.mentalfrostbyte.launcher.SigmaVerifier`;
+4. generates a SHA-256 and packs `Sigma 5.jar` plus `Sigma 5.json` into a launcher-ready zip;
+5. copies that zip to the stable asset name `Sigma5.zip`.
 
-合并时会把 `release/bootstrap-classes/` 下的 JelloPrelauncher 启动画面类（`info.sigmaclient.jelloprelauncher.**`）和 `logo.png` 一并注入 fat jar——`Main-Class` 里的 `SigmaVerifier` 依赖这组类显示 Bootstrap 进度窗口，缺了会报 `ClassNotFoundException` 并跳过启动画面。
+During the merge, the JelloPrelauncher splash classes under `release/bootstrap-classes/` (`info.sigmaclient.jelloprelauncher.**`) and `logo.png` are injected into the fat jar. `SigmaVerifier` depends on them to draw the bootstrap progress window; without them startup throws `ClassNotFoundException` and skips the splash.
 
-参数：
+Parameters:
 
-| 参数 | 作用 |
+| Parameter | Effect |
 |---|---|
-| `-SkipBuild` | 跳过 Maven，直接用现成的薄 jar 合并 |
-| `-Version 5.1.0b25pre6` | 覆盖从 `pom.xml` 读到的版本号 |
-| `-OutputDir <dir>` | 改输出目录，默认 `dist/` |
-| `-Settings <file>` | 指定 Maven settings，默认 `target/mirror-settings.xml` |
+| `-SkipBuild` | Skip Maven and merge the existing thin jar |
+| `-Version 5.1.0b25pre8` | Override the version read from `pom.xml` |
+| `-OutputDir <dir>` | Change the output directory, default `dist/` |
+| `-Settings <file>` | Point at a specific Maven settings file, default `target/mirror-settings.xml` |
 
-输出到 `dist/`：
+Output in `dist/`:
 
 ```
-dist/Sigma 5-<version>.jar       fat jar
-dist/Sigma 5-<version>.sha256    校验值
-dist/Sigma 5-<version>.zip       启动器包（jar + json）
+dist/Sigma 5-<version>.jar      fat jar
+dist/Sigma 5-<version>.sha256   checksum
+dist/Sigma 5-<version>.zip      launcher package (jar + json)
+dist/Sigma5.zip                 stable alias for releases/latest/download
 ```
 
-`release/Sigma 5.json` 是版本清单模板，打包时原样塞进 zip。改启动参数、libraries 或资源索引就改这个文件。
+`release/Sigma 5.json` is the version manifest template and is copied verbatim into the zip. Change launch arguments, libraries or the asset index there.
+
+### Publishing
+
+Attach `Sigma5.zip` to the GitHub release. The website's download button points at
+`https://github.com/Tenyze/Sigma-CN/releases/latest/download/Sigma5.zip`, so that exact
+file name must exist on the latest release or the link 404s. The versioned zip, the fat jar
+and the `.sha256` are optional extras for archival.
+
+`ffmpeg.exe` is **not** bundled in the zip. Hardware recording needs it at `sigma5/tools/ffmpeg.exe` in the game directory (or on `PATH`, or via `SIGMA_FFMPEG`); without it recording falls back to JPEG capture.
 
 ---
 
-## 资源目录
+## Assets
 
-启动时按顺序解析资源：
+Assets resolve in this order at startup:
 
-1. 配置里显式指定的 `assetDirectory`；
-2. 当前工作目录下的 `assets/`（正常就是 `run/assets/`）；
-3. 用户目录下的 `.minecraft/assets`（Windows 先查 `%APPDATA%/.minecraft/assets`）。
+1. the `assetDirectory` set explicitly in the config;
+2. `assets/` inside the current working directory (normally `run/assets/`);
+3. `.minecraft/assets` in the user home (on Windows, `%APPDATA%/.minecraft/assets` is checked first).
 
-选中的目录里必须有 `indexes/1.16.json`。最省事的做法是用官方启动器装一次 1.16.4 并启动一次，让它把资源下完，再把该目录指过来或复制到 `run/assets/`。
+The chosen directory must contain `indexes/1.16.json`. The easy path: install 1.16.4 with the official launcher, start it once so the assets download, then point at that directory or copy it to `run/assets/`.
 
-索引缺失时客户端仍能启动，但没有材质、声音和语言文件。
+The client still starts without the index — just with no textures, sounds or language files.
 
 ---
 
-## 协议兼容
+## Protocol compatibility
 
-客户端固定 1.16.5，通过 Via 系列连接更高版本的服务器：
+The client stays on 1.16.5 and reaches newer servers through the Via stack:
 
-| 组件 | 版本 |
+| Component | Version |
 |---|---|
 | ViaVersion | 5.12.3 |
 | ViaBackwards | 5.12.3 |
@@ -128,34 +137,76 @@ dist/Sigma 5-<version>.zip       启动器包（jar + json）
 | ViaAprilFools | 4.2.4 |
 | ViaLegacy | 3.1.0 |
 
-每条连接单独锁定目标协议，真实输入、水平碰撞标记与 tick 结束包都和原版 tick 对齐。1.18+ 目标启用了扩展高度世界处理，保留额外区块段与光照，世界与渲染边界扩展到 Y −64 ~ 319。
+Each connection locks its target protocol independently, and real input, horizontal collision flags and the tick-end packet all line up with the vanilla tick. For 1.18+ targets the extended-height world handling keeps the extra chunk sections and lighting, and world and render bounds stretch to Y −64 … 319.
 
 ---
 
-## 目录结构
+## Repository layout
 
 ```
 src/main/java/
-  com/mentalfrostbyte/     客户端本体（module / gui / managers / util）
-  net/minecraft/           1.16.5 源码树（含少量兼容补丁）
-  team/sdhq/eventBus/      事件总线
-  de/florianmichael/       ViaMCP 桥接
-src/main/resources/        资源与配置
-src/test/java/             启动类与独立回归检查
-tools/                     打包脚本
-dist/                      发行产物（不进版本库）
-release/                   版本清单模板
+  com/mentalfrostbyte/     the client (module / gui / managers / util)
+  net/minecraft/           1.16.5 source tree (with a few compatibility patches)
+  team/sdhq/eventBus/      event bus
+  de/florianmichael/       ViaMCP bridge
+src/main/resources/        resources and configuration
+src/test/java/             entry point and standalone regression checks
+tools/                     packaging script
+dist/                      release artifacts (not tracked)
+release/                   version manifest template and bootstrap classes
 ```
 
 ---
 
-## 回归检查
+## Client and online features
 
-`src/test/java` 下有一批独立检查（`main` 方法 + 断言，不走 JUnit），覆盖战斗时序、背包策略、BlockFly 包序、DPI 缩放、HUD 模糊、Via 桥接等。用法与覆盖范围见 [`src/test/README.md`](src/test/README.md)。它们不会在 `mvn test` 里自动跑，需要手动执行。
+Pick **Client** from the **More** list in the Jello ClickGUI to open the content window; **Spotlight** also lives in More and keeps module keybindings. Content Store and Recording share Jello's blue palette, solid panels, sidebar and DPI coordinate frame. The sidebar leads to **Content / Chat / Scripts / Recording**.
+
+- **Config**: browse and load local profiles, save the current one or save as, refresh the GitHub catalogue and download. Downloads must be loaded manually, and a same-named download never overwrites the local file.
+- **Chat**: World / Party channels and private messages on an IRC server you provide, with contact groups, unread counts and per-conversation drafts. Set host, port, TLS, nick and channels under Connection, then connect manually; no server address is built in and nothing connects automatically. IRC contacts are separate from combat friends, and history lives in memory only.
+- **Scripts**: not enabled; scripts are neither downloaded nor executed.
+- **Recording**: record, preview, trim, change speed and export locally, keeping two video tracks — one without HUD, one with HUD and GUI.
+
+**Settings** in the top-right of the recording library choose the capture resolution and frame rate: 720p / 1080p / 1440p / 4K (up to 3840×2160) at up to 200 FPS, defaulting to 1080p / 60 FPS. Auto quality and a custom 1–200 Mbps bitrate per track are supported, along with in-game Start / Stop hotkeys, a custom save directory, restoring the default, and opening the current folder. Hotkeys only fire on the first press while the game is focused and no menu is open; Escape cancels binding and Backspace / Delete clears it, and nothing is bound by default. Capture settings and hotkeys save automatically, and a directory only takes effect after **Save folder** validates it. Global settings live in `sigma5/recording.properties` and are never overwritten by module profiles. Switching directories does not move existing recordings — switch back to see them again. Settings cannot change while a recording, save or export is pending, and capture preserves the game aspect ratio without upscaling small windows.
+
+**Notifications** exposes independent toggles for **Download Config / Save Config / Delete Config / Start Recording / Stop Recording** and reports explicit success and failure; automatic saves and startup loads stay silent. Stopping a recording first reports that it is saving, and background failures keep reporting errors.
+
+Hardware encoding needs an executable **FFmpeg** with the matching encoder plus a working GPU driver. Custom bitrates apply to both H.264 tracks; the JPEG fallback uses a fixed image quality and ignores video bitrate. Put `ffmpeg.exe` in `sigma5/tools/` under the game directory, add it to `PATH`, or point at it with the `SIGMA_FFMPEG` environment variable or `-Dsigma.ffmpeg=<absolute path>`. In the background the recorder prefers NVIDIA NVENC / AMD AMF / Intel Quick Sync based on the GPU vendor and verifies a real encode at the actual size, frame rate and two simultaneous sessions; when that fails it degrades through the remaining encoders, then software H.264, then JPEG. The library shows the active encoder and the dropped-frame count. New recordings are stored as two H.264 / MKV tracks plus a separate capture timestamp index, decoded for preview and export by a generic FFmpeg decoder; older JPEG recordings stay readable.
+
+Exports prefer a broadly compatible **H.264 / MP4** and fall back to **MJPEG / AVI** when no video encoder exists. Export supports up to 4K at 200 FPS; raising the export frame rate duplicates existing frames and never invents detail that was not captured. 4K / 200 FPS is a configuration ceiling — the real rate depends on game frame rate, GPU encoder throughput, memory bandwidth and disk. Under load the recorder skips frames and keeps kill markers and clip positions aligned with real timestamps. Audio is not recorded yet; a single recording is capped at 2 GiB and the library at 8 GiB, with AVI limited to 1.9 GB for compatibility. A normal stop publishes the video index atomically; after a crash the video parts and timestamp journal remain for manual recovery.
+
+Each module profile is stored separately as `sigma5/Config/<name>.json` in the game directory; `sigma5/Scripts/` is reserved for scripts. On first use, legacy `sigma5/profiles/*.profile` files are copied over and left in place; afterwards only the new directory is read and written. `sigma5/config.json` keeps UI, keybindings and other global state.
+
+The online source is the `Config/` directory of this repository's `client-config` branch. The catalogue is currently empty; the publishing format and steps are in [Config/README.md](Config/README.md).
 
 ---
 
-## 贡献者
+## Recording pipeline
+
+Recording never blocks the game thread. Each captured frame costs the render thread a handful of asynchronous GL commands and nothing else:
+
+1. `glBlitFramebuffer` copies the game framebuffer into an RGBA8 FBO, flipping Y and downscaling on the GPU, so the output is already top-down BGRA.
+2. `glReadPixels` moves it into a pixel-pack buffer, then `glFenceSync` and `glFlush` submit the work without waiting.
+
+There is **no `glGet*` query, no buffer mapping, no pixel copy and no synchronous wait** on the render thread. Because the game framebuffer is bound for both reads and draws at the two capture hooks and the read-buffer selection is per-framebuffer state, rebinding the source restores Minecraft exactly without querying the driver.
+
+A dedicated capture thread owns a **shared OpenGL context** created against the game window. It waits on the fences with `glClientWaitSync`, reads the finished buffer with `glGetBufferSubData` into a direct buffer (mapping a PBO that another shared context just filled with `glReadPixels` raises `GL_INVALID_OPERATION` on some drivers), and copies the pixels into pooled arrays before handing them to the bounded encoder queue.
+
+Everything is bounded, and overload drops recording frames instead of stalling the game: a 3-slot PBO ring (2 above 1080p), a frame pool of 8 arrays (4 above 1080p), and an encoder queue of 6 clean/HUD pairs (2 above 1080p). Encoding runs in FFmpeg child processes on their own thread, and H.264 is written to both tracks in parallel.
+
+Frame pacing keeps the original capture clock: `RecordingService` schedules captures against a nanosecond accumulator so a slow frame does not shift later timestamps, and the two tracks always share one timestamp.
+
+---
+
+## Regression checks
+
+`src/test/java` holds standalone checks (`main` plus assertions, not JUnit) covering combat timing, inventory policy, BlockFly packet order, DPI scaling, HUD blur and the Via bridge. Usage and coverage are documented in [`src/test/README.md`](src/test/README.md). They do not run under `mvn test` and must be started explicitly.
+
+`GpuCaptureGlCheck` runs against a real GPU in a hidden window and verifies the capture path end to end: linear scaling, Y flip, BGRA channel order, paired timestamps, ring and pool backpressure, consumer failure propagation, GPU resource cleanup, sRGB sources and default-framebuffer capture. Pass `--no-gl` to run only the CPU-side assertions.
+
+---
+
+## Contributors
 
 - [DataModel](https://github.com/DataM0del/)
 - [Mark](https://github.com/MarkGG8181)
@@ -168,8 +219,8 @@ release/                   版本清单模板
 
 ---
 
-## 许可与声明
+## License and disclaimer
 
-代码按 [LICENSE](LICENSE) 授权：仅限个人、非商业用途的使用、运行与修改。
+The code is licensed under [LICENSE](LICENSE): personal, non-commercial use, running and modification only.
 
-本项目与 Mojang Studios、Microsoft 无关联，也未获其认可或赞助。Minecraft 是其各自权利人的商标。请使用你本人合法持有的游戏副本。
+This project is not affiliated with, endorsed or sponsored by Mojang Studios or Microsoft. Minecraft is a trademark of its respective owners. Use a copy of the game you legally own.

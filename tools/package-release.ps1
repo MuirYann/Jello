@@ -117,8 +117,6 @@ $archive.Dispose()
 Write-Host ("       {0} entries written, {1} duplicates skipped" -f $written.Count, $skipped)
 
 Write-Host '[4/6] sha256'
-
-Write-Host '[4/6] sha256'
 $hash = (Get-FileHash -LiteralPath $fatJar -Algorithm SHA256).Hash
 $shaFile = Join-Path $OutputDir ("Sigma 5-{0}.sha256" -f $Version)
 "$hash  $(Split-Path -Leaf $fatJar)" | Set-Content -LiteralPath $shaFile -Encoding ascii
@@ -135,7 +133,13 @@ foreach ($pair in @(@($fatJar, 'Sigma 5.jar'), @($jsonTemplate, 'Sigma 5.json'))
 }
 $pack.Dispose()
 
+# Stable release-asset name: the site links to releases/latest/download/Sigma5.zip,
+# so this exact file name must be uploaded with every release.
+$stableZip = Join-Path $OutputDir 'Sigma5.zip'
+Copy-Item -LiteralPath $zipPath -Destination $stableZip -Force
+
 Write-Host '[6/6] done'
 Write-Host ("  jar    {0}  ({1:N1} MB)" -f $fatJar, ((Get-Item -LiteralPath $fatJar).Length / 1MB))
 Write-Host ("  zip    {0}  ({1:N1} MB)" -f $zipPath, ((Get-Item -LiteralPath $zipPath).Length / 1MB))
+Write-Host ("  stable {0}  (upload this as Sigma5.zip)" -f $stableZip)
 Write-Host ("  sha256 {0}" -f $hash)

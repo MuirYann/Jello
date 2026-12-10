@@ -2,6 +2,53 @@
 
 All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` scheme.
 
+## 5.1.0b25pre8 — 2026-12-10
+
+### GUI
+
+- Added `Client` and `Spotlight` launcher modules to More, with saved keybinds. Client opens responsive light Jello windows for Content, Chat and Recording, sharing DPI-aware layout and input coordinates.
+- Added a Content Store for local and GitHub-hosted configurations, with search, filters, sorting, details, installation tracking and optional visual-setting imports. Scripts remains an unavailable placeholder.
+- Moved music titles and scroll fades into a dedicated header component, and changed startup-logo phases to cubic ease-in-out.
+
+### Configurations
+
+- Migrated legacy `sigma5/profiles/*.profile` files into `sigma5/Config/*.json` without deleting the originals. Global UI, keybind, chat and recording preferences stay outside shareable module configs.
+- Unified config saves, loads and deletions through shared storage. Online catalogue refreshes and downloads run off the render thread, validate entries and avoid overwriting local files. The initial `client-config` catalogue is empty.
+- Added operation notifications for explicit config downloads, saves and deletions; automatic saves and startup loads remain quiet.
+
+### Chat
+
+- Added opt-in IRC World and Party channels, direct messages, grouped contacts, unread counts, per-conversation drafts and connection settings. No server address is built in; saving settings never connects automatically.
+- TLS connections verify certificates and hostnames. IRC contacts and settings are separate from combat friends and module configs, and message history stays in memory.
+- Added separate Vanilla, World, Party, Friends and Client HUD views. Standard chat input continues to send Minecraft messages; IRC sending is available in the Client chat window.
+
+### Recording
+
+- Added dual-track clean-world and HUD/GUI capture with shared timestamps, GPU scaling, asynchronous PBO readback and bounded reusable frame queues.
+- Added a local recording library, preview, trimming, playback-speed controls, kill markers and export. H.264/MP4 is preferred, with hardware and software encoders plus legacy JPEG/MJPEG fallbacks.
+- Added persistent capture resolution and frame rate, video bitrate, Start/Stop hotkeys and library-folder settings. Configuration supports up to 3840×2160 and 200 FPS; actual capture depends on game and encoder throughput, and changing the library folder does not move existing recordings.
+- Dropped frames retain real capture timing. Completed video indexes are published atomically, interrupted video fragments remain available for recovery, and older JPEG recordings stay readable. Audio capture is not available.
+- Added separate Start/Stop Recording notification controls, including saving-in-progress messages and background save failures.
+
+### Rendering
+
+- `TargetHUD` cards now slide and fade reversibly, preserve stable slots and retain a bounded set of outgoing visuals. Nearby fallback selection uses one pass retaining only the nearest required distinct targets.
+- Chunk updates and uploads share the frame deadline, prioritize nearby player edits and bound queued work. Cancelled tasks and results from an old world cannot upload into reused sections; complete sections upload before their metadata is committed, with forward progress preserved in late frames.
+- ESP uses per-entity render buffers and restores submission state. GUI Blur gates the HUD blur pipeline and invalidates cached coverage when blur settings change.
+- Slick texture uploads isolate packed RGB/RGBA buffers from inherited pixel-store offsets, row alignment and unpack PBO bindings, then restore the caller's upload state.
+
+### Combat and movement
+
+- `KillAura` separates CPS-based legacy click modes from explicit modern weapon-cooldown modes, with legacy-setting migration and timing resets.
+- Added `No Hit Delay` to remove the client missed-click penalty while preserving screen, focus, item-use and click-event guards.
+- Full Silent hides the chest interface while keeping its container active, so `InvMove` continues to own movement and buffered clicks.
+
+### Build
+
+- Release jars retain `.mcassetsroot` markers and include JelloPrelauncher bootstrap classes and artwork, fixing missing-resource and bootstrap startup failures.
+- Added standalone regression checks for Client UI, config storage and imports, IRC chat, recording, operation notifications, TargetHUD motion and chunk scheduling.
+- Updated Maven, runtime and documented versions to `5.1.0b25pre8`, with matching in-client release notes and the pre6 history retained.
+
 ## 5.1.0b25pre6 — 2026-12-06
 
 ### GUI
