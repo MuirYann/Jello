@@ -54,8 +54,8 @@ public final class RecordingCanvasGlCheck {
             unsafe=(Unsafe)field(Unsafe.class,"theUnsafe").get(null);Minecraft mc=(Minecraft)unsafe.allocateInstance(Minecraft.class);mainWindow=(MainWindow)unsafe.allocateInstance(MainWindow.class);
             field(MainWindow.class,"handle").setLong(mainWindow,window);field(MainWindow.class,"guiScaleFactor").setDouble(mainWindow,1);field(Minecraft.class,"mainWindow").set(mc,mainWindow);field(Minecraft.class,"instance").set(null,mc);
             Client client=(Client)unsafe.allocateInstance(Client.class);client.clientMode=ClientMode.JELLO;client.config=new JsonObject();client.file=Files.createTempDirectory("sigma-recording-gl-").toFile();field(Client.class,"instance").set(null,client);
-            service=(RecordingService)constructor(RecordingService.class,Path.class).newInstance(client.file.toPath().resolve("recordings"));entries=fixtures(service.directory());
-            desktop();scaled();shortViewport();minimumViewport();captureSettings();
+            service=(RecordingService)constructor(RecordingService.class,Path.class).newInstance(client.file.toPath().resolve("recordings"));entries=fixtures(service.directory());seedEncoder();
+            desktop();rgbVideoPreview();scaled();shortViewport();minimumViewport();captureSettings();encoderPreparing();
             require(UiDrawContext.current()==null,"no leaked drawing context");require(GL11.glGetError()==0,"no final GL errors");
             String report="Production native Recording UI and input: "+assertions+" assertions passed\nWindows: 850x550 @1440x900; 760x400 @800x480 DPI150 scale90%; 760x280 @800x360; 300x200 @340x280\nVerified light panels, blue/white primary controls, unmodified footage pixels, white media labels, clipped window-local editor seek and trim hits, responsive scrolling, confirmations and native library/edit/export interactions.\nOpenGL: "+GL11.glGetString(GL11.GL_VERSION)+"\nRenderer: "+GL11.glGetString(GL11.GL_RENDERER)+"\nSynthetic fixture directory: "+service.directory()+"\n";
             Files.writeString(OUTPUT.resolve("report.txt"),report);System.out.print(report);
@@ -68,6 +68,9 @@ public final class RecordingCanvasGlCheck {
         try(Scene s=new Scene(1440,900,1,1)) {
             s.frame();s.decode();s.frame();s.geometry(850,550);s.palette();s.primary("record");s.capture("recording-native-list.png");
             require(s.state.visible().size()==3,"real store-backed fixtures appear in list");
+            require(s.has("delete-"+entries.get(0).id()),"recording cards expose a Delete action");
+            s.click("delete-"+entries.get(0).id());require(s.state.dialogTitle.equals("Delete recording?"),"Delete requires explicit confirmation");
+            s.canvas.keyPressed(GLFW.GLFW_KEY_ESCAPE);s.frame();require(!s.state.modal(),"Escape cancels permanent deletion");
             s.click("sort");require(s.state.oldestFirst,"sort preserves native library ordering");s.click("sort");
             TextField search=(TextField)s.canvas.method13221("recording-search");search.setText("valley");search.callChangeListeners();s.frame();require(s.state.visible().size()==1,"native search filters real recording names");search.setText("");search.callChangeListeners();s.frame();
             s.click("filter-kills");require(s.state.visible().size()==1,"With kills filter uses actual metadata");
@@ -97,6 +100,39 @@ public final class RecordingCanvasGlCheck {
             s.controller.settings();s.frame();s.exportJob();s.frame();s.decode();s.frame();s.geometry(850,550);s.palette();s.media();s.capture("recording-native-export.png");
             require(s.hit("cancel-export").enabled,"running export offers cancellation");s.click("cancel-export");require(s.state.modal(),"export cancellation requires confirmation");
             s.canvas.keyPressed(GLFW.GLFW_KEY_ESCAPE);require(!s.state.modal(),"Escape cancels cancel-export confirmation");require(GL11.glGetError()==0,"desktop rendering has no GL errors");
+        }
+    }
+    private static void rgbVideoPreview() throws Exception {
+        try(Scene s=new Scene(1440,900,1,1)) {
+            s.controller.open(entries.get(0));s.frame();s.decode();
+            RecordingImages images=(RecordingImages)field(RecordingCanvas.class,"images").get(s.canvas);
+            // Use the production video conversion: TYPE_INT_RGB storage has no alpha bits.
+            byte[] bgra=new byte[640*360*4];
+            for(int offset=0;offset<bgra.length;offset+=4){bgra[offset]=(byte)FOOTAGE_COLOR;bgra[offset+1]=(byte)(FOOTAGE_COLOR>>>8);bgra[offset+2]=(byte)(FOOTAGE_COLOR>>>16);bgra[offset+3]=(byte)255;}
+            Class<?> reader=Class.forName("com.mentalfrostbyte.jello.util.client.recording.VideoFrameReader");
+            BufferedImage rgb=(BufferedImage)method(reader,"image",byte[].class,int.class,int.class).invoke(null,bgra,640,360);
+            require(rgb.getType()==BufferedImage.TYPE_INT_RGB&&!rgb.getColorModel().hasAlpha(),"fixture uses the exact FFmpeg RGB conversion");
+            Class<?> keyType=Class.forName(RecordingImages.class.getName()+"$Key");
+            Object key=constructor(keyType,String.class,boolean.class,long.class).newInstance(entries.get(0).id(),true,0L);
+            Class<?> loadedType=Class.forName(RecordingImages.class.getName()+"$Loaded");
+            Object loaded=constructor(loadedType,keyType,BufferedImage.class,boolean.class).newInstance(key,rgb,false);
+            field(RecordingImages.class,"pending").set(images,CompletableFuture.completedFuture(loaded));
+            s.frame();s.media();s.capture("recording-rgb-video-preview.png");
+            // Images with real alpha must retain transparency when using the shared uploader.
+            BufferedImage argb=new BufferedImage(2,2,BufferedImage.TYPE_INT_ARGB);argb.setRGB(0,0,0x803AAB82);
+            org.newdawn.slick.opengl.Texture texture=com.mentalfrostbyte.jello.util.game.render.SafeTextureUploader.upload("recording-alpha-check",argb,false);
+            require(texture!=null,"ARGB upload succeeds");
+            try{ByteBuffer rgba=BufferUtils.createByteBuffer(16);GL11.glBindTexture(GL11.GL_TEXTURE_2D,texture.getTextureID());
+                GL11.glGetTexImage(GL11.GL_TEXTURE_2D,0,GL11.GL_RGBA,GL11.GL_UNSIGNED_BYTE,rgba);
+                require((rgba.get(3)&255)==128,"real ARGB alpha survives upload");}finally{texture.release();}
+            int pbo=GL15.glGenBuffers();
+            try {
+                GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER,pbo);GL15.glBufferData(GL21.GL_PIXEL_UNPACK_BUFFER,64,GL15.GL_STREAM_DRAW);
+                texture=com.mentalfrostbyte.jello.util.game.render.SafeTextureUploader.upload("recording-pbo-check",rgb,false);
+                require(texture!=null,"RGB footage upload succeeds when a pixel-unpack PBO is bound");
+                require(GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING)==pbo,"texture uploader restores caller PBO binding");
+            } finally {if(texture!=null)texture.release();GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER,0);GL15.glDeleteBuffers(pbo);}
+            require(GL11.glGetError()==0,"RGB video preview, PBO isolation and ARGB uploads have no GL errors");
         }
     }
     private static void scaled() throws Exception {try(Scene s=new Scene(800,480,1.5,.9F)){
@@ -132,10 +168,22 @@ public final class RecordingCanvasGlCheck {
             s.state.page=RecordingState.Page.CAPTURE;s.frame();s.geometry(850,550);s.palette();s.primary("capture-back");
             s.click("capture-resolution-2160");require(service.captureOptions().width()==3840&&service.captureOptions().height()==2160,"capture resolution dispatches the real setting");
             s.click("capture-fps-200");require(service.captureOptions().fps()==200,"capture frame rate dispatches the real setting");
-            s.click("capture-bitrate-32");require(service.captureOptions().bitrateMbps()==32,"bitrate preset reaches persisted capture settings");
-            TextField bitrate=(TextField)s.canvas.method13221("recording-bitrate");bitrate.setText("24");
-            s.click("capture-bitrate-apply");require(service.captureOptions().bitrateMbps()==24,"custom video bitrate dispatches the actual value");
-            bitrate.setText("201");s.click("capture-bitrate-apply");require(service.captureOptions().bitrateMbps()==24&&s.state.statusError,"invalid bitrate preserves the previous capture settings");
+            s.click("capture-bitrate-32000");require(service.captureOptions().bitrateKbps()==32000,"Kbps preset reaches persisted capture settings");
+            for(H hit:s.hits())if(hit.id.startsWith("capture-bitrate-")&&!hit.id.equals("capture-bitrate-apply")) {
+                require(hit.label.contains("Kbps")||hit.label.contains("Auto"),"bitrate presets name standard Kbps explicitly");
+                require(ClientAppChrome.width(hit.label,11)+12<=hit.box.width(),"complete Kbps preset labels fit their controls");
+            }
+            TextField bitrate=(TextField)s.canvas.method13221("recording-bitrate");bitrate.setText("24500");
+            s.click("capture-bitrate-apply");require(service.captureOptions().bitrateKbps()==24500,"custom Kbps value preserves sub-Mbps precision");
+            for(String invalid:List.of("200001","-1","8.5","","2147483648","8 Mbps")) {
+                bitrate.setText(invalid);s.click("capture-bitrate-apply");
+                require(service.captureOptions().bitrateKbps()==24500&&s.state.statusError,"invalid Kbps preserves previous value: "+invalid);
+                require(s.state.status.contains("Kbps"),"validation names the input unit");
+            }
+            bitrate.setText("200000");s.click("capture-bitrate-apply");require(service.captureOptions().bitrateKbps()==200000,"maximum Kbps is accepted");
+            bitrate.setText("1");s.click("capture-bitrate-apply");require(service.captureOptions().bitrateKbps()==1,"minimum Kbps is accepted");
+            bitrate.setText(" Auto ");s.click("capture-bitrate-apply");require(service.captureOptions().bitrateKbps()==0,"Auto text selects automatic quality");
+            bitrate.setText("0");s.click("capture-bitrate-apply");require(service.captureOptions().bitrateKbps()==0,"zero selects automatic quality");
             s.scroll(-4);s.click("capture-bind-key");require(s.canvas.isBindingKey(),"Bind shortcut captures the next key");
             s.canvas.keyPressed(GLFW.GLFW_KEY_ESCAPE);require(!s.canvas.isBindingKey()&&s.state.page==RecordingState.Page.CAPTURE,"Escape cancels key capture without leaving Settings");
             s.frame();s.click("capture-bind-key");s.canvas.keyPressed(GLFW.GLFW_KEY_F10);s.frame();
@@ -157,7 +205,7 @@ public final class RecordingCanvasGlCheck {
             for(H hit:s.hits())if(hit.id.startsWith("capture-fps-"))
                 require(hit.box.x()>=s.layout.contentX()&&hit.box.right()<=s.layout.width()-s.layout.padding()+.01,"capture options remain inside content padding");
             s.capture("recording-native-minimum-capture.png");
-            s.scroll(-9);require(s.has("recording-directory-input")&&s.has("capture-save-directory"),"minimum Settings scroll to directory input and save action");
+            s.reveal("capture-save-directory");require(s.has("recording-directory-input")&&s.has("capture-save-directory"),"minimum Settings scroll to directory input and save action");
             UiRect content=s.rect("settingsClip");for(H hit:s.hits())if(hit.id.equals("recording-directory-input"))
                 require(hit.box.y()>=content.y()&&hit.box.bottom()<=content.bottom(),"directory input hits use the visible content clip");
             s.click("recording-directory-input");TextField directory=(TextField)s.canvas.method13221("recording-directory");
@@ -168,7 +216,28 @@ public final class RecordingCanvasGlCheck {
         }
         require(GL11.glGetError()==0,"capture settings render without GL errors");
     }
-    private record H(String id,UiRect box,boolean enabled) { }
+    private static void seedEncoder() throws Exception {
+        Class<?> type=EncoderCapabilities.class;
+        EncoderCapabilities fixture=(EncoderCapabilities)method(type,"unavailable",String.class).invoke(null,"Synthetic GUI fixture encoder");
+        @SuppressWarnings("unchecked") Map<String,CompletableFuture<EncoderCapabilities>> detections=(Map<String,CompletableFuture<EncoderCapabilities>>)field(type,"DETECTIONS").get(null);
+        String directory=service.directory().toAbsolutePath().normalize().toString();
+        String suffix=System.getProperty("sigma.ffmpeg","")+"\n"+System.getenv("SIGMA_FFMPEG");
+        detections.put(directory+"\n"+suffix,CompletableFuture.completedFuture(fixture));
+        for(String vendor:List.of("",GL11.glGetString(GL11.GL_VENDOR).toLowerCase(Locale.ROOT))) {
+            detections.put(directory+"\n"+vendor+"\n"+suffix,CompletableFuture.completedFuture(fixture));
+        }
+        field(RecordingService.class,"encoder").set(service,CompletableFuture.completedFuture(fixture));
+    }
+    private static void encoderPreparing() throws Exception {
+        Object previous=field(RecordingService.class,"encoder").get(service);
+        try(Scene s=new Scene(1440,900,1,1)) {
+            field(RecordingService.class,"encoder").set(service,new CompletableFuture<EncoderCapabilities>());
+            s.frame();require(!s.hit("record").enabled&&s.hit("record").label.equals("Preparing…"),"Record waits for asynchronous encoder preparation");
+            require(s.has("capture-status"),"library shows preparation status before capture starts");
+            s.capture("recording-encoder-preparing.png");
+        } finally {field(RecordingService.class,"encoder").set(service,previous);}
+    }
+    private record H(String id,UiRect box,String label,boolean enabled) { }
     private static final class Scene implements AutoCloseable {
         final int width,height,pw,ph;final double dpi;final float scale;final StoreLayout layout;final Node root;
         final RecordingState state=new RecordingState();final RecordingScreen controller;final RecordingCanvas canvas;final int fbo,texture,depth;
@@ -184,7 +253,7 @@ public final class RecordingCanvasGlCheck {
             GL11.glColorMask(true,true,true,true);GL11.glDepthMask(true);GL11.glStencilMask(255);GL11.glClearColor(.035F,.055F,.07F,1);GL11.glClear(GL11.GL_COLOR_BUFFER_BIT|GL11.GL_DEPTH_BUFFER_BIT|GL11.GL_STENCIL_BUFFER_BIT);
             GL11.glMatrixMode(GL11.GL_PROJECTION);GL11.glLoadIdentity();GL11.glOrtho(0,width,height,0,-1,1);GL11.glMatrixMode(GL11.GL_MODELVIEW);GL11.glLoadIdentity();GL11.glColor4f(1,1,1,1);GlStateManager.resyncUiState();
             canvas.onFrame();try(UiDrawContext context=UiDrawContext.begin(pw,ph,dpi)){root.render(context,1);}GL11.glFinish();}
-        List<H> hits() throws Exception {List<H> result=new ArrayList<>();for(Object hit:(List<?>)field(RecordingCanvas.class,"hits").get(canvas)){Class<?> c=hit.getClass();result.add(new H((String)field(c,"id").get(hit),(UiRect)field(c,"box").get(hit),(boolean)field(c,"enabled").get(hit)));}return result;}
+        List<H> hits() throws Exception {List<H> result=new ArrayList<>();for(Object hit:(List<?>)field(RecordingCanvas.class,"hits").get(canvas)){Class<?> c=hit.getClass();result.add(new H((String)field(c,"id").get(hit),(UiRect)field(c,"box").get(hit),(String)field(c,"label").get(hit),(boolean)field(c,"enabled").get(hit)));}return result;}
         boolean has(String id) throws Exception {return hits().stream().anyMatch(h->h.id.equals(id));}
         H hit(String id) throws Exception {return hits().stream().filter(h->h.id.equals(id)).findFirst().orElseThrow(()->new AssertionError("Missing native hit "+id+" page="+state.page+" scroll="+state.scroll));}
         UiRect rect(String name) throws Exception {return (UiRect)field(RecordingCanvas.class,name).get(canvas);}
@@ -192,6 +261,7 @@ public final class RecordingCanvasGlCheck {
         void click(String id) throws Exception {H hit=hit(id);require(hit.enabled,"enabled "+id);localClick(hit.box.x()+hit.box.width()/2,hit.box.y()+hit.box.height()/2);}
         void localClick(double x,double y){int[] p=screen(x,y);canvas.updatePanelDimensions(p[0],p[1]);canvas.onClick(p[0],p[1],0);frame();canvas.onClick2(p[0],p[1],0);frame();}
         void scroll(float amount) throws Exception {UiRect clip=rect("scrollRect");int[] p=screen(clip.x()+8,clip.y()+clip.height()/2);canvas.updatePanelDimensions(p[0],p[1]);canvas.onScroll(amount);frame();}
+        void reveal(String id) throws Exception {for(int i=0;i<35&&!has(id);i++)scroll(-2);require(has(id),"scroll reveals "+id);}
         void seek(double fraction) throws Exception {UiRect t=rect("timelineRect");localClick(t.x()+t.width()*fraction,t.y()+12);}
         void trimIn(double fraction) throws Exception {UiRect t=rect("timelineRect");double in=t.x()+t.width()*state.timeline.inMillis()/state.selected.durationMillis();int[] a=screen(in,t.y()+12),b=screen(t.x()+t.width()*fraction,t.y()+12);canvas.updatePanelDimensions(a[0],a[1]);canvas.onClick(a[0],a[1],0);canvas.updatePanelDimensions(b[0],b[1]);canvas.onClick2(b[0],b[1],0);frame();}
         void decode() throws Exception {RecordingImages images=(RecordingImages)field(RecordingCanvas.class,"images").get(canvas);for(int i=0;i<4;i++){CompletableFuture<?> pending=(CompletableFuture<?>)field(RecordingImages.class,"pending").get(images);if(pending!=null)pending.get(10,TimeUnit.SECONDS);images.onFrame();frame();}}

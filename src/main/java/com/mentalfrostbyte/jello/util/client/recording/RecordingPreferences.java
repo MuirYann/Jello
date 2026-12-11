@@ -37,7 +37,7 @@ public record RecordingPreferences(CaptureOptions capture, int toggleKey, String
                 integer(properties, "width", defaults.width(), 16, CaptureOptions.MAX_WIDTH),
                 integer(properties, "height", defaults.height(), 16, CaptureOptions.MAX_HEIGHT),
                 integer(properties, "fps", defaults.fps(), 1, CaptureOptions.MAX_FPS),
-                integer(properties, "bitrateMbps", defaults.bitrateMbps(), 0, CaptureOptions.MAX_BITRATE_MBPS));
+                bitrate(properties));
         int key = integer(properties, "toggleKey", UNBOUND_KEY, UNBOUND_KEY, MAX_TOGGLE_KEY);
         if (!validToggleKey(key)) key = UNBOUND_KEY;
         String directory = properties.getProperty("saveDirectory", "");
@@ -57,7 +57,7 @@ public record RecordingPreferences(CaptureOptions capture, int toggleKey, String
         properties.setProperty("width", Integer.toString(capture.width()));
         properties.setProperty("height", Integer.toString(capture.height()));
         properties.setProperty("fps", Integer.toString(capture.fps()));
-        properties.setProperty("bitrateMbps", Integer.toString(capture.bitrateMbps()));
+        properties.setProperty("bitrateKbps", Integer.toString(capture.bitrateKbps()));
         properties.setProperty("toggleKey", Integer.toString(toggleKey));
         properties.setProperty("saveDirectory", saveDirectory);
         AtomicFiles.write(absolute, out -> {
@@ -89,6 +89,14 @@ public record RecordingPreferences(CaptureOptions capture, int toggleKey, String
             } else if (Character.isLowSurrogate(value)) throw new IllegalArgumentException("Recording directory contains invalid Unicode");
         }
         return Path.of(directory);
+    }
+
+    private static int bitrate(Properties properties) {
+        // Presence, including a malformed new value, takes precedence over the obsolete unit.
+        if (properties.containsKey("bitrateKbps")) {
+            return integer(properties, "bitrateKbps", 0, 0, CaptureOptions.MAX_BITRATE_KBPS);
+        }
+        return integer(properties, "bitrateMbps", 0, 0, 200) * 1000;
     }
 
     private static int integer(Properties properties, String name, int fallback, int minimum, int maximum) {

@@ -2,7 +2,6 @@ package com.mentalfrostbyte.jello.util.client.recording;
 
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -21,13 +20,14 @@ final class VideoFrameReader implements AutoCloseable {
     private int nextIndex;
     private int lastIndex = -1;
     private byte[] pixels;
+    private boolean hardwareDecode = true;
 
     VideoFrameReader(RecordingStore store, int outputWidth, int outputHeight) throws IOException {
         this.outputWidth = outputWidth; this.outputHeight = outputHeight;
         try {
-            EncoderCapabilities capabilities = EncoderCapabilities.detectAsync(store.directory(), "").get(35, TimeUnit.SECONDS);
+            EncoderCapabilities capabilities = EncoderCapabilities.detectAsync(store.directory(), "").get(EncoderCapabilities.PREPARATION_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             executable = capabilities.executable();
-            if (executable == null) throw new IOException("FFmpeg is required to read this video recording; configure sigma.ffmpeg or SIGMA_FFMPEG");
+            if (executable == null) throw new IOException("Cannot read this video recording: " + capabilities.description());
         } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
             throw new IOException("FFmpeg detection did not complete", failure);
         } catch (InterruptedException interrupted) {
@@ -42,6 +42,22 @@ final class VideoFrameReader implements AutoCloseable {
             restart(frame, selected, index);
         }
         if (index == lastIndex) return pixels;
+        try {
+            return readThrough(index);
+        } catch (IOException hardwareFailure) {
+            if (!hardwareDecode) throw hardwareFailure;
+            // Drop any partial frame and restart at the requested video ordinal in software.
+            hardwareDecode = false;
+            try {
+                restart(frame, selected, index);
+                return readThrough(index);
+            } catch (IOException softwareFailure) {
+                softwareFailure.addSuppressed(hardwareFailure);
+                throw softwareFailure;
+            }
+        }
+    }
+    private byte[] readThrough(int index) throws IOException {
         InputStream input = process.output();
         while (nextIndex <= index) {
             int offset = 0;
@@ -60,6 +76,8 @@ final class VideoFrameReader implements AutoCloseable {
         if (!Files.isRegularFile(selected) || Files.isSymbolicLink(selected)) throw new IOException("Video track is unavailable");
         List<String> command = new ArrayList<>(List.of(executable, "-hide_banner", "-loglevel", "error", "-nostdin",
                 "-threads", "2", "-filter_threads", "1"));
+        if (hardwareDecode) command.addAll(List.of("-hwaccel", "auto"));
+        else command.addAll(List.of("-hwaccel", "none"));
         if (index > 0) command.addAll(List.of("-ss", String.format(Locale.ROOT, "%.3f", Math.floor(index * 1000.0 / frame.header().fps()) / 1000.0)));
         command.addAll(List.of("-i", selected.toString(), "-map", "0:v:0", "-an", "-sn", "-dn",
                 "-vf", "crop=" + frame.header().width() + ":" + frame.header().height() + ":0:0:exact=1,scale="

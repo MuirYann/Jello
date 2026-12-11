@@ -1021,8 +1021,9 @@ public class ClientChatScreen extends Screen {
             boolean available = this.enabled.getAsBoolean();
             boolean selected = this.selected.getAsBoolean();
             boolean hot = available && this.method13298();
-            int fill = !available ? 0xFFEDF1F6 : this.primary ? (hot ? 0xFF6B9EE6 : ClientUi.ACCENT)
-                    : selected ? 0xFFE6F0FF : hot ? 0xFFEFF4FC : 0xFFFFFFFF;
+            float hover = available ? this.field20584 : 0;
+            int fill = !available ? 0xFFEDF1F6 : this.primary ? ClientUiMotion.color(ClientUi.ACCENT, 0xFF6B9EE6, hover)
+                    : selected ? 0xFFE6F0FF : ClientUiMotion.color(0xFFFFFFFF, 0xFFEFF4FC, hover);
             int border = available && (this.primary || selected) ? fill : 0xFFDCE5F0;
             int ink = !available ? 0xFF8D9AAB : this.primary ? 0xFFFFFFFF : selected ? ClientUi.ACCENT : ClientUi.TEXT;
             RenderUtil.drawRoundedButton(this.xA, this.yA, this.widthA, this.heightA, 7,

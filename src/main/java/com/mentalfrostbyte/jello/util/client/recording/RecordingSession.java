@@ -96,21 +96,17 @@ final class RecordingSession {
 
     private String describe(EncoderCapabilities capabilities) {
         if (!capabilities.available()) return jpegDescription(capabilities.description());
-        return capabilities.description() + (options.bitrateMbps() == 0 ? "" : " · " + options.bitrateMbps() + " Mbps target");
+        return capabilities.description() + (options.bitrateKbps() == 0 ? "" : " · " + options.bitrateKbps() + " Kbps target");
     }
     private static String jpegDescription(String detail) { return detail + "; video bitrate does not apply to JPEG capture"; }
 
     private EncoderCapabilities capabilities() {
         if (detection == null) return EncoderCapabilities.unavailable("Compatible JPEG capture");
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(35);
-        try {
-            while (System.nanoTime() < deadline) {
-                if (!accepting && queue.isEmpty()) return EncoderCapabilities.unavailable("Compatible JPEG capture");
-                try { return detection.get(100, TimeUnit.MILLISECONDS); }
-                catch (java.util.concurrent.TimeoutException retry) { }
-            }
-        } catch (Exception failure) { if (failure instanceof InterruptedException) Thread.currentThread().interrupt(); }
-        return EncoderCapabilities.unavailable("Encoder detection unavailable; using compatible JPEG capture");
+        // The service completes exact-format preparation before accepting a recording. Fixture or
+        // legacy callers with an unfinished future must still drain immediately instead of losing
+        // their first seconds to a full frame queue while downloading/probing.
+        try { return detection.getNow(EncoderCapabilities.unavailable("Encoder preparation is still running; using compatible JPEG capture for this session")); }
+        catch (RuntimeException failure) { return EncoderCapabilities.unavailable("Encoder detection failed; using compatible JPEG capture"); }
     }
     private void writeLoop() {
         FfmpegVideoWriter video = null;
@@ -123,12 +119,12 @@ final class RecordingSession {
                 if (frame == null) continue;
                 try (frame) {
                     if (!initialized) {
-                        if (capabilities.available()) capabilities = capabilities.forFormat(original.width, original.height, original.fps, 2, options.bitrateMbps());
+                        // Production callers supply a future already checked for this exact dual-track format.
                         encoderDescription = describe(capabilities);
                         if (capabilities.available()) {
                             try { video = new FfmpegVideoWriter(store, original, capabilities, options); }
                             catch (IOException startup) {
-                                capabilities = capabilities.softwareFallback(original.width, original.height, original.fps, 2, options.bitrateMbps());
+                                capabilities = capabilities.softwareFallback(original.width, original.height, original.fps, 2, options.bitrateKbps());
                                 encoderDescription = describe(capabilities);
                                 if (capabilities.available()) {
                                     try { video = new FfmpegVideoWriter(store, original, capabilities, options); }
@@ -144,7 +140,7 @@ final class RecordingSession {
                         catch (IOException failure) {
                             if (video.count() != 0) throw failure;
                             video.discardStartup(); video = null;
-                            capabilities = capabilities.softwareFallback(original.width, original.height, original.fps, 2, options.bitrateMbps());
+                            capabilities = capabilities.softwareFallback(original.width, original.height, original.fps, 2, options.bitrateKbps());
                             encoderDescription = describe(capabilities);
                             if (capabilities.available()) {
                                 try {

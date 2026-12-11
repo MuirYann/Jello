@@ -15,6 +15,7 @@ final class FfmpegVideoWriter implements AutoCloseable {
     private final RecordingEntry entry;
     private final Path cleanPart, hudPart, timesPart;
     private final FfmpegProcess clean, hud;
+    private final PairedFrameWriter pipes;
     private final DataOutputStream journal;
     private long[] timestamps = new long[256];
     private int count;
@@ -25,7 +26,7 @@ final class FfmpegVideoWriter implements AutoCloseable {
         this(store, entry, capabilities, CaptureOptions.DEFAULT);
     }
     FfmpegVideoWriter(RecordingStore store, RecordingEntry entry, EncoderCapabilities capabilities, CaptureOptions options) throws IOException {
-        int bitrateMbps = java.util.Objects.requireNonNull(options, "options").bitrateMbps();
+        int bitrateKbps = java.util.Objects.requireNonNull(options, "options").bitrateKbps();
         this.store = store; this.entry = entry;
         cleanPart = store.videoPath(entry.id, ".clean.mkv.part");
         hudPart = store.videoPath(entry.id, ".hud.mkv.part");
@@ -37,9 +38,10 @@ final class FfmpegVideoWriter implements AutoCloseable {
         DataOutputStream pendingJournal = null;
         try {
             pendingJournal = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(timesPart, StandardOpenOption.CREATE_NEW)));
-            first = new FfmpegProcess(capabilities.encodeCommand(entry.width, entry.height, entry.fps, cleanPart, false, bitrateMbps), false);
-            second = new FfmpegProcess(capabilities.encodeCommand(entry.width, entry.height, entry.fps, hudPart, false, bitrateMbps), false);
+            first = new FfmpegProcess(capabilities.encodeCommand(entry.width, entry.height, entry.fps, cleanPart, false, bitrateKbps), false);
+            second = new FfmpegProcess(capabilities.encodeCommand(entry.width, entry.height, entry.fps, hudPart, false, bitrateKbps), false);
             clean = first; hud = second; journal = pendingJournal;
+            pipes = new PairedFrameWriter(clean.input(), hud.input(), () -> { clean.close(); hud.close(); });
         } catch (IOException | RuntimeException failure) {
             if (first != null) first.close();
             if (second != null) second.close();
@@ -54,7 +56,7 @@ final class FfmpegVideoWriter implements AutoCloseable {
         if (cleanPixels.length != bytes || hudPixels.length != bytes) throw new IOException("Invalid BGRA frame size");
         if (!clean.isAlive()) throw clean.failure("The clean video encoder stopped");
         if (!hud.isAlive()) throw hud.failure("The HUD video encoder stopped");
-        clean.input().write(cleanPixels); hud.input().write(hudPixels);
+        pipes.write(cleanPixels, hudPixels);
         if (count == timestamps.length) timestamps = Arrays.copyOf(timestamps, Math.min(RecordingStore.MAX_FRAMES, timestamps.length * 2));
         timestamps[count++] = timestamp;
         journal.writeLong(timestamp);
@@ -98,7 +100,7 @@ final class FfmpegVideoWriter implements AutoCloseable {
         store.releaseBytes(reserved); reserved = 0;
     }
     @Override public void close() {
-        clean.close(); hud.close();
+        clean.close(); hud.close(); pipes.close();
         try { journal.close(); } catch (IOException ignored) { }
         // Failed/interrupted MKV and the timestamp journal remain available for manual salvage.
     }

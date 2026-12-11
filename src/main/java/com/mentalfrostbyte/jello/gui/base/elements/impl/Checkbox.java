@@ -11,7 +11,7 @@ import org.lwjgl.opengl.GL11;
 
 public class Checkbox extends Element {
     public boolean field21369;
-    public Animation field21370 = new Animation(70, 90);
+    public Animation field21370 = new Animation(90, 70, Animation.Direction.BACKWARDS);
 
     public Checkbox(CustomGuiScreen var1, String var2, int var3, int var4, int var5, int var6) {
         super(var1, var2, var3, var4, var5, var6, false);
@@ -28,7 +28,7 @@ public class Checkbox extends Element {
     public void method13705(boolean var1, boolean var2) {
         if (var1 != this.method13703()) {
             this.field21369 = var1;
-            this.field21370.changeDirection(!this.field21369 ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
+            this.field21370.changeDirection(this.field21369 ? Animation.Direction.FORWARDS : Animation.Direction.BACKWARDS);
             if (var2) {
                 this.callUIHandlers();
             }
@@ -37,6 +37,7 @@ public class Checkbox extends Element {
 
     @Override
     public void draw(float partialTicks) {
+        float selected = this.field21370.calcPercent();
         float var4 = !this.method13212() ? 0.43F : 0.6F;
         RenderUtil.drawRoundedRect(
                 (float) this.xA,
@@ -44,9 +45,9 @@ public class Checkbox extends Element {
                 (float) this.widthA,
                 (float) this.heightA,
                 10.0F,
-                RenderUtil2.applyAlpha(-4144960, var4 * this.field21370.calcPercent() * partialTicks)
+                RenderUtil2.applyAlpha(-4144960, var4 * (1.0F - selected) * partialTicks)
         );
-        float var5 = (1.0F - this.field21370.calcPercent()) * partialTicks;
+        float var5 = selected * partialTicks;
         RenderUtil.drawRoundedRect(
                 (float) this.xA,
                 (float) this.yA,
@@ -57,7 +58,7 @@ public class Checkbox extends Element {
         );
         GL11.glPushMatrix();
         GL11.glTranslatef((float) (this.getXA() + this.getWidthA() / 2), (float) (this.getYA() + this.getHeightA() / 2), 0.0F);
-        GL11.glScalef(1.5F - 0.5F * var5, 1.5F - 0.5F * var5, 0.0F);
+        GL11.glScalef(1.5F - 0.5F * selected, 1.5F - 0.5F * selected, 1.0F);
         GL11.glTranslatef((float) (-this.getXA() - this.getWidthA() / 2), (float) (-this.getYA() - this.getHeightA() / 2), 0.0F);
         RenderUtil.drawImage(
                 (float) this.xA,

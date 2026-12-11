@@ -1,6 +1,5 @@
 package com.mentalfrostbyte.jello.module.impl.render.jello.esp;
 
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderEntity;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag;
@@ -8,6 +7,10 @@ import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderBuffers;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspTargets;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.RenderShapeMode;
 import com.mentalfrostbyte.jello.module.settings.impl.ColorSetting;
 import com.mentalfrostbyte.jello.util.client.render.Resources;
@@ -17,10 +20,8 @@ import com.mentalfrostbyte.jello.util.game.world.PositionUtil;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.renderer.IRenderTypeBuffer;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.vector.Vector3d;
@@ -32,8 +33,10 @@ import java.util.List;
 
 public class ShadowESP extends Module {
     private static RenderState currentRenderMode = RenderState.DEFAULT;
-    private final EspRenderBuffers renderBuffer = new EspRenderBuffers(mc.getRenderTypeBuffers(), this::applyPassState);
+    private final EspRenderBuffers renderBuffer = new EspRenderBuffers(mc.getRenderTypeBuffers(), this::applyPassState,
+            () -> parseSettingValueToIntBySettingName("Color"));
     private List<Entity> frameEntities;
+    private int framebuffer;
 
     public ShadowESP() {
         super(ModuleCategory.RENDER, "Shadow", "Draws a line arround entities");
@@ -47,7 +50,7 @@ public class ShadowESP extends Module {
 
     @EventTarget
     public void onNametagRender(EventRenderNameTag event) {
-        if (currentRenderMode != RenderState.DEFAULT && event.getEntity() instanceof PlayerEntity) event.cancelled = true;
+        if (currentRenderMode != RenderState.DEFAULT) event.cancelled = true;
     }
 
     @EventTarget
@@ -56,6 +59,7 @@ public class ShadowESP extends Module {
         frameEntities = new ArrayList<>();
         for (Entity entity : mc.world.getAllEntities()) if (isValid(entity)) frameEntities.add(entity);
         if (frameEntities.isEmpty()) { frameEntities = null; return; }
+        framebuffer = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         try (EspRenderState ignored = new EspRenderState()) {
             boolean stencil = false;
             try {
@@ -79,7 +83,7 @@ public class ShadowESP extends Module {
     }
 
     public void renderShadowSprites() {
-        int color = RenderUtil.applyAlpha(ClientColors.LIGHT_GREYISH_BLUE.getColor(), 0.8F);
+        int color = RenderUtil.applyAlpha(parseSettingValueToIntBySettingName("Color"), 0.8F);
         for (Entity entity : frameEntities) {
             Vector3d relative = PositionUtil.getRelativePosition(entity);
             GL11.glPushMatrix();
@@ -143,6 +147,27 @@ public class ShadowESP extends Module {
     private void applyPassState() {
         if (currentRenderMode == RenderState.DEFAULT) return;
         boolean mask = currentRenderMode == RenderState.PRE_RENDER;
+        GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, framebuffer);
+        GL20.glUseProgram(0);
+        for (int unit = 0; unit < 3; unit++) {
+            RenderSystem.activeTexture(GL13.GL_TEXTURE0 + unit);
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+            RenderSystem.disableTexture();
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+        }
+        RenderSystem.activeTexture(GL13.GL_TEXTURE0);
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        RenderSystem.disableLighting();
+        RenderSystem.disableFog();
+        RenderSystem.disableAlphaTest();
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_FOG);
+        GL11.glDisable(GL11.GL_ALPHA_TEST);
+        GL11.glEnable(GL11.GL_BLEND);
+        org.lwjgl.opengl.GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
         // Raw stencil utilities and native RenderTypes both touch these writes. Set the
         // driver as well as Minecraft's cache; cached setters alone may otherwise skip them.
         RenderSystem.colorMask(!mask, !mask, !mask, !mask);
@@ -177,9 +202,7 @@ public class ShadowESP extends Module {
     }
 
     public boolean isValid(Entity entity) {
-        return entity instanceof LivingEntity && entity instanceof PlayerEntity
-                && !(entity instanceof ClientPlayerEntity) && !entity.isInvisible()
-                && !Client.getInstance().botManager.isBot(entity);
+        return EspTargets.isSelected(this, entity);
     }
 
     public void setup() {

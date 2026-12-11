@@ -59,8 +59,15 @@ final class ExportEngine {
         }
         private EncoderCapabilities encoder() throws Exception {
             if (options.format == ExportOptions.Format.AVI_MJPEG || (options.width & 1) != 0 || (options.height & 1) != 0) return null;
-            EncoderCapabilities capabilities = EncoderCapabilities.detectAsync(store.directory(), "").get(35, TimeUnit.SECONDS);
-            if (job.isCancellationRequested()) return null;
+            java.util.concurrent.CompletableFuture<EncoderCapabilities> preparing = EncoderCapabilities.detectAsync(store.directory(), "");
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(EncoderCapabilities.PREPARATION_TIMEOUT_SECONDS);
+            EncoderCapabilities capabilities;
+            while (true) {
+                if (job.isCancellationRequested()) return null;
+                if (System.nanoTime() >= deadline) throw new IOException("FFmpeg preparation timed out: " + EncoderCapabilities.status(store.directory()));
+                try { capabilities = preparing.get(100, TimeUnit.MILLISECONDS); break; }
+                catch (java.util.concurrent.TimeoutException waiting) { /* Keep cancellation responsive during setup. */ }
+            }
             if (capabilities.available()) capabilities = capabilities.forFormat(options.width, options.height, options.fps, 1);
             if (!capabilities.available() && options.format == ExportOptions.Format.MP4_H264) throw new IOException(capabilities.description());
             return capabilities.available() ? capabilities : null;

@@ -2,6 +2,8 @@ package com.mentalfrostbyte.jello.util.game.render;
 
 import com.mojang.blaze3d.platform.GlStateManager;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL15;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.system.MemoryUtil;
 import org.newdawn.slick.opengl.InternalTextureLoader;
 import org.newdawn.slick.opengl.Texture;
@@ -146,7 +148,8 @@ public final class SafeTextureUploader {
 
         int textureID = 0;
         int previousTextureBinding = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
-        boolean previousTextureEnabled = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
+        int previousPixelUnpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+         boolean previousTextureEnabled = GL11.glIsEnabled(GL11.GL_TEXTURE_2D);
         try {
 
 
@@ -173,10 +176,11 @@ public final class SafeTextureUploader {
             }
 
             if (directIntBuffer) {
-
+                // TYPE_INT_RGB stores only color; its unused high byte is not alpha.
+                boolean opaque = image.getType() == BufferedImage.TYPE_INT_RGB;
                 for (int i = 0; i < pixels.length; i++) {
                     final int argb = pixels[i];
-                    final int a = (argb >>> 24) & 0xFF;
+                    final int a = opaque ? 255 : (argb >>> 24) & 0xFF;
                     final int r = (argb >>> 16) & 0xFF;
                     final int g = (argb >>>  8) & 0xFF;
                     final int b = (argb       ) & 0xFF;
@@ -234,7 +238,7 @@ public final class SafeTextureUploader {
             GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
             GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 4);
             try {
-
+             GL21.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
 
 
 
@@ -312,6 +316,7 @@ public final class SafeTextureUploader {
 
 
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, previousTextureBinding);
+             GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, previousPixelUnpackBuffer);
             if (previousTextureEnabled) {
                 GL11.glEnable(GL11.GL_TEXTURE_2D);
             } else {

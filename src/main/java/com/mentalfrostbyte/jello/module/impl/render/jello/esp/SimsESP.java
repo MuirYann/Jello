@@ -1,14 +1,12 @@
 package com.mentalfrostbyte.jello.module.impl.render.jello.esp;
 
 
-import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
-import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspTargets;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
-import com.mentalfrostbyte.jello.util.game.world.blocks.BlockUtil;
-import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
 import org.lwjgl.opengl.GL11;
 import team.sdhq.eventBus.annotations.EventTarget;
@@ -85,12 +83,10 @@ public class SimsESP extends Module {
                 z - mc.gameRenderer.getActiveRenderInfo().getPos().getZ()
         );
 
-        GL11.glRotated(entity.ticksExisted % 180 * 2, 0.0, -1.0, 0.0);
+        double ticks = entity.ticksExisted + mc.timer.renderPartialTicks;
+        GL11.glRotated(ticks * 2.0, 0.0, -1.0, 0.0);
 
-        float bobOffset = (float) (entity.ticksExisted % 100 - 50);
-        if (bobOffset < 0.0F) {
-            bobOffset *= -1.0F;
-        }
+        float bobOffset = (float) Math.abs(ticks % 100.0 - 50.0);
 
         GL11.glTranslated(0.0, 0.7F + bobOffset / 500.0F, 0.0);
         renderDirectionalTriangleRing();
@@ -106,14 +102,16 @@ public class SimsESP extends Module {
 
     @EventTarget
     public void onRender(EventRender3D event) {
-        for (Entity player : BlockUtil.sortPlayers(CombatUtil.getAllPlayersInWorld())) {
-            if (player != mc.player && !Client.getInstance().botManager.isBot(player)) {
-                renderEntityTriangleIndicator(
-                        player.lastTickPosX + (player.getPosX() - player.lastTickPosX) * (double) Minecraft.getInstance().timer.renderPartialTicks,
-                        player.lastTickPosY + (double) player.getHeight() + (player.getPosY() - player.lastTickPosY) * (double) Minecraft.getInstance().timer.renderPartialTicks,
-                        player.lastTickPosZ + (player.getPosZ() - player.lastTickPosZ) * (double) Minecraft.getInstance().timer.renderPartialTicks,
-                        player
-                );
+        if (!isEnabled() || mc.world == null || mc.player == null) return;
+        try (EspRenderState ignored = new EspRenderState()) {
+            for (Entity entity : mc.world.getAllEntities()) {
+                if (EspTargets.isSelected(this, entity)) {
+                    renderEntityTriangleIndicator(
+                            entity.lastTickPosX + (entity.getPosX() - entity.lastTickPosX) * mc.timer.renderPartialTicks,
+                            entity.lastTickPosY + entity.getHeight() + (entity.getPosY() - entity.lastTickPosY) * mc.timer.renderPartialTicks,
+                            entity.lastTickPosZ + (entity.getPosZ() - entity.lastTickPosZ) * mc.timer.renderPartialTicks,
+                            entity);
+                }
             }
         }
     }

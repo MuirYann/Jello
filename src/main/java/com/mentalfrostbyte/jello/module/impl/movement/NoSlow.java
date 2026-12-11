@@ -8,13 +8,15 @@ package com.mentalfrostbyte.jello.module.impl.movement;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventSlowDown;
+import com.mentalfrostbyte.jello.gui.base.JelloPortal;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
-import com.mentalfrostbyte.jello.module.impl.player.OldHitting;
 import com.mentalfrostbyte.jello.module.settings.impl.BooleanSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
+import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.ShieldItem;
 import net.minecraft.item.SwordItem;
 import net.minecraft.item.UseAction;
@@ -49,14 +51,14 @@ public class NoSlow extends Module {
         if (mc.player == null || "None".equals(this.mode()) || mc.player.isPassenger()) {
             return false;
         }
-        if (!mc.player.isHandActive()) {
-            return OldHitting.field23408 && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem
-                    && this.getBooleanValueFromSettingName("Blocking");
+        if (!mc.player.isHandActive()) return false;
+        // The active hand identifies the item that caused this input multiplier. A shield
+        // in the offhand must not inherit either the main-hand sword or its Blocking option.
+        ItemStack active = mc.player.getHeldItem(mc.player.getActiveHand());
+        if (active.getItem() instanceof ShieldItem) {
+            return !this.legacy() && this.shields.getCurrentValue();
         }
-        if (!this.shields.getCurrentValue() && mc.player.getActiveItemStack().getItem() instanceof ShieldItem) {
-            return false;
-        }
-        UseAction action = mc.player.getActiveItemStack().getUseAction();
+        UseAction action = active.getUseAction();
         return switch (action) {
             case EAT, DRINK -> this.getBooleanValueFromSettingName("Consume");
             case BOW, CROSSBOW, SPEAR -> this.getBooleanValueFromSettingName("Bow");
@@ -97,8 +99,14 @@ public class NoSlow extends Module {
                     mc.getConnection().sendPacket(new CHeldItemChangePacket(mc.player.inventory.currentItem));
                 }
             }
-            if (grim && using) {
-                mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(Hand.OFF_HAND));
+            if (grim && using && mc.player.isHandActive()) {
+                Hand unusedHand = mc.player.getActiveHand() == Hand.MAIN_HAND ? Hand.OFF_HAND : Hand.MAIN_HAND;
+                // A packet to the active shield hand is another shield use, not an unused-hand
+                // NoSlow probe. Do not consume/place an unrelated item from the other hand.
+                ItemStack unusedStack = mc.player.getHeldItem(unusedHand);
+                if (unusedStack.isEmpty() || !this.legacy() && unusedStack.getItem() instanceof SwordItem) {
+                    mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(unusedHand));
+                }
             }
             boolean shouldShift = this.airStrict.getCurrentValue() && using && !mc.player.isOnGround()
                     && !mc.player.isPassenger();
@@ -109,9 +117,9 @@ public class NoSlow extends Module {
             }
             return;
         }
-        if (ncp && !aura && sword && mc.gameSettings.keyBindUseItem.isKeyDown()) {
+        if (ncp && this.legacy() && !aura && sword && mc.gameSettings.keyBindUseItem.isKeyDown()) {
             if (!this.blocking) {
-                CombatUtil.block();
+                CombatUtil.blockMainHand();
                 this.blocking = true;
             }
         } else if (this.blocking) {
@@ -135,6 +143,10 @@ public class NoSlow extends Module {
             this.shiftPressed = false;
         }
         this.lastRefreshAt = 0L;
+    }
+
+    private boolean legacy() {
+        return JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_8);
     }
 
     private String mode() {

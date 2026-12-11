@@ -3,18 +3,17 @@ package com.mentalfrostbyte.jello.module.impl.render.chestesp;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.world.BoundingBox;
 import com.mentalfrostbyte.jello.util.game.world.PositionUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.tileentity.ChestTileEntity;
 import net.minecraft.tileentity.EnderChestTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TrappedChestTileEntity;
 import org.lwjgl.opengl.GL11;
-import org.newdawn.slick.opengl.TextureImpl;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 public class BoxChestESP extends Module {
@@ -24,12 +23,12 @@ public class BoxChestESP extends Module {
 
     @EventTarget
     public void onRender3D(EventRender3D event) {
-        if (this.isEnabled()) {
-            if (mc.player != null && mc.world != null) {
-                prepareRenderSettings();
-                renderChestBoxes();
-                applyTextureSettings();
-            }
+        if (!isEnabled() || mc.player == null || mc.world == null) return;
+        try (EspRenderState ignored = new EspRenderState()) {
+            prepareRenderSettings();
+            RenderSystem.depthMask(false);
+            GL11.glDepthMask(false);
+            renderChestBoxes();
         }
     }
 
@@ -86,14 +85,5 @@ public class BoxChestESP extends Module {
         mc.gameRenderer.lightmapTexture.disableLightmap();
     }
 
-    private void applyTextureSettings() {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glDisable(2896);
-        GL11.glEnable(3553);
-        GL11.glEnable(2903);
-        RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
-        TextureImpl.unbind();
-        mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
-        mc.gameRenderer.lightmapTexture.enableLightmap();
-    }
+
 }

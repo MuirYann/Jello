@@ -13,6 +13,7 @@ import com.mentalfrostbyte.jello.util.game.player.constructor.Rotation;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import net.minecraft.client.Minecraft;
 import net.minecraft.entity.Entity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.item.ShieldItem;
 import net.minecraft.item.SwordItem;
 import net.minecraft.network.play.client.CHeldItemChangePacket;
@@ -29,11 +30,17 @@ import team.sdhq.eventBus.annotations.EventTarget;
 import java.util.concurrent.ThreadLocalRandom;
 /** Owns use-item actions; unblock -> attack -> reblock follows the selected protocol's combat sequence. */
 public final class AutoBlockController {
+    // Shields become effective after five use ticks. Keep one further tick for an
+    // actual defensive window instead of releasing as soon as the warmup finishes.
+    private static final int MIN_SHIELD_HOLD_TICKS = 6;
+
     private final Module parent;
     public final Minecraft mc = Minecraft.getInstance();
     private ClickDelayCalculator clickDelayCalculator;
     public boolean blocking;
     private Hand ownedHand;
+    private ItemStack ownedStack = ItemStack.EMPTY;
+    private int blockStartedTick = Integer.MIN_VALUE;
     private int ownedSlot = -1;
     private int ownedServerSlot = -1;
     private String ownedMode;
@@ -47,8 +54,8 @@ public final class AutoBlockController {
         initializeClickDelayCalculator();
     }
 
-    public boolean isBlocking() { return blocking; }
-    public boolean isMovementBlocking() { return ownedHand != null; }
+    public boolean isBlocking() { return blocking && ("Fake".equals(ownedMode) || ownsCurrentUse()); }
+    public boolean isMovementBlocking() { return ownsCurrentUse(); }
     public void setBlockingState(boolean value) { blocking = value; }
     public void setPredictionAutoBlock(PredictionAutoBlock value) { prediction = value; }
 
@@ -93,6 +100,7 @@ public final class AutoBlockController {
 
         Hand hand = blockHand();
         if (hand == null) return;
+        mc.playerController.syncCurrentPlayItem();
         if (usesInteractSequence(mode)) {
             Vector3d hit = CombatTargeting.hit(target, new Rotation(yaw, pitch),
                     parent.getNumberValueBySettingName("Range"), 0, true);
@@ -103,7 +111,7 @@ public final class AutoBlockController {
             }
         }
         if (usesHeldSlotPulse(mode)) pulseHeldSlot();
-        startBlock(hand, mode);
+        startBlock(hand, mode, yaw, pitch);
     }
 
     private boolean usesInteractSequence(String mode) {
@@ -129,9 +137,11 @@ public final class AutoBlockController {
         Vector3d hit = CombatTargeting.hit(target, new Rotation(yaw, pitch), reach, wallReach, false);
         if (hit == null) return;
 
+        Hand hand = blockHand();
+        if (hand == null) return;
         Vector3d relativeHit = hit.subtract(target.getPositionVec());
-        mc.getConnection().sendPacket(new CUseEntityPacket(target, Hand.MAIN_HAND, relativeHit, mc.player.isSneaking()));
-        mc.getConnection().sendPacket(new CUseEntityPacket(target, Hand.MAIN_HAND, mc.player.isSneaking()));
+        mc.getConnection().sendPacket(new CUseEntityPacket(target, hand, relativeHit, mc.player.isSneaking()));
+        mc.getConnection().sendPacket(new CUseEntityPacket(target, hand, mc.player.isSneaking()));
     }
 
     private boolean usesHeldSlotPulse(String mode) {
@@ -147,7 +157,7 @@ public final class AutoBlockController {
         mc.getConnection().sendPacket(new CHeldItemChangePacket(currentSlot));
     }
 
-    private void startBlock(Hand hand, String mode) {
+    private void startBlock(Hand hand, String mode, float yaw, float pitch) {
         if (hand == null || mc.player == null || mc.getConnection() == null) return;
         mc.playerController.syncCurrentPlayItem();
         int selectedSlot = mc.player.inventory.currentItem;
@@ -161,10 +171,15 @@ public final class AutoBlockController {
                 ownedServerSlot = alternateSword;
             }
         }
-        mc.getConnection().sendPacket(new CPlayerTryUseItemPacket(hand));
+        // SwordItem activates the local hand on legacy protocols; ShieldItem does
+        // the same on modern ones. Both must take the native item-use path so
+        // movement, NoSlow and ownership observe the same use as a manual click.
+        mc.playerController.processRightClick(mc.player, mc.world, hand, yaw, pitch);
+        if (!mc.player.isHandActive() || mc.player.getActiveHand() != hand) return;
         ownedHand = hand;
+        ownedStack = mc.player.getActiveItemStack();
         ownedMode = mode;
-        if (!legacy()) mc.player.setActiveHand(hand);
+        blockStartedTick = mc.player.ticksExisted;
         blocking = true;
     }
 
@@ -181,7 +196,7 @@ public final class AutoBlockController {
     public void onSendPacket(EventSendPacket event) {
         if (event.cancelled || !parent.isEnabled() || mc.player == null || mc.getConnection() == null
                 || !(event.packet instanceof CPlayerPacket movement)
-                || !"Intave".equals(parent.getStringSettingValueByName("Autoblock Mode"))
+                || !"Intave".equals(parent.getStringSettingValueByName("Autoblock Mode")) || !legacy()
                 || !blocking || ownedHand == null || mc.player.ticksExisted == lastIntaveCycleTick) return;
 
         event.cancelled = true;
@@ -204,7 +219,7 @@ public final class AutoBlockController {
     }
 
     public void stopAutoBlock() {
-        if (ownedHand != null && mc.getConnection() != null) {
+        if (shouldReleaseOwnedUse() && mc.getConnection() != null) {
             mc.getConnection().sendPacket(new CPlayerDiggingPacket(
                     CPlayerDiggingPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN));
         }
@@ -226,7 +241,7 @@ public final class AutoBlockController {
 
     /** Drop only the active use state so a Dual Sword attack can use its alternate server slot. */
     private void releaseBlockForAttack() {
-        if (ownedHand != null && mc.getConnection() != null) {
+        if (shouldReleaseOwnedUse() && mc.getConnection() != null) {
             mc.getConnection().sendPacket(new CPlayerDiggingPacket(
                     CPlayerDiggingPacket.Action.RELEASE_USE_ITEM, BlockPos.ZERO, Direction.DOWN));
         }
@@ -234,10 +249,24 @@ public final class AutoBlockController {
         blocking = false;
     }
 
+    private boolean shouldReleaseOwnedUse() {
+        // RELEASE_USE_ITEM has no hand field: never apply it to another active
+        // item, but still clean up our server use if the local hand was reset.
+        return ownedHand != null && mc.player != null
+                && (!mc.player.isHandActive() || ownsCurrentUse());
+    }
+
+    private boolean ownsCurrentUse() {
+        return ownedHand != null && mc.player != null && mc.player.isHandActive()
+                && mc.player.getActiveHand() == ownedHand
+                && ItemStack.areItemsEqualIgnoreDurability(mc.player.getActiveItemStack(), ownedStack);
+    }
+
     private void clearActiveHand() {
-        if (ownedHand != null && mc.player != null && mc.player.isHandActive()
-                && mc.player.getActiveHand() == ownedHand) mc.player.resetActiveHand();
+        if (ownsCurrentUse()) mc.player.resetActiveHand();
         ownedHand = null;
+        ownedStack = ItemStack.EMPTY;
+        blockStartedTick = Integer.MIN_VALUE;
     }
 
     private void clearOwnedState() {
@@ -263,7 +292,7 @@ public final class AutoBlockController {
                 && (ownedServerSlot > 8 || !(mc.player.inventory.getStackInSlot(ownedServerSlot).getItem() instanceof SwordItem));
         if (!hasTarget || ownedMode != null && !ownedMode.equals(parent.getStringSettingValueByName("Autoblock Mode"))
                 || selectedSlotChanged || alternateSwordMissing
-                || ownedHand != null && blockHand() != ownedHand) {
+                || ownedHand != null && (blockHand() != ownedHand || !ownsCurrentUse())) {
             stopAutoBlock();
         }
     }
@@ -278,6 +307,9 @@ public final class AutoBlockController {
         if (mc.player == null || shouldPreservePredictionBlock()) return false;
         String mode = parent.getStringSettingValueByName("Autoblock Mode");
         if (ownedMode != null && !ownedMode.equals(mode)) stopAutoBlock();
+        if (ownedHand != null && (!ownsCurrentUse() || blockHand() != ownedHand)) stopAutoBlock();
+        if (ownedHand != null && !legacy()
+                && mc.player.ticksExisted - blockStartedTick < MIN_SHIELD_HOLD_TICKS) return false;
         if (ownedHand != null) {
             if ("Dual Sword".equals(ownedMode) && legacy()) releaseBlockForAttack();
             else stopAutoBlock();
@@ -294,7 +326,7 @@ public final class AutoBlockController {
     public void releaseFullBlock() { stopAutoBlock(); }
     public boolean shouldPreservePredictionBlock() { return prediction != null && prediction.shouldHoldBlock(); }
     public boolean shouldCancelStopUsingItem() {
-        return parent.isEnabled() && ownedHand != null && isPredictionBlockItemStillHeld()
+        return parent.isEnabled() && ownsCurrentUse() && isPredictionBlockItemStillHeld()
                 || shouldPreservePredictionBlock();
     }
     public boolean hasPredictionBlockItem() { return !legacy() && blockHand() != null; }
@@ -303,11 +335,11 @@ public final class AutoBlockController {
     }
     public boolean startPredictionBlock() {
         if (!canPredictionBlock()) return false;
-        startBlock(blockHand(), "Prediction");
+        startBlock(blockHand(), "Prediction", mc.player.lastReportedYaw, mc.player.lastReportedPitch);
         return ownedHand != null;
     }
     public boolean isPredictionShield() { return hasPredictionBlockItem(); }
-    public boolean isPredictionBlockItemStillHeld() { return ownedHand != null && ownedHand == blockHand(); }
+    public boolean isPredictionBlockItemStillHeld() { return ownsCurrentUse() && ownedHand == blockHand(); }
 
     public void initializeClickDelayCalculator() {
         clickDelayCalculator = new ClickDelayCalculator(parent.getNumberValueBySettingName("Min CPS"),

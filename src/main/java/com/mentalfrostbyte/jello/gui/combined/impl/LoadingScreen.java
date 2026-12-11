@@ -45,7 +45,10 @@ public class LoadingScreen extends LoadingGui {
             back = Resources.loadTexture("com/mentalfrostbyte/gui/resources/loading/back.png");
         }
 
-        background = back;
+        if (background == null) {
+            background = Resources.createScaledAndProcessedTexture2(
+                    "com/mentalfrostbyte/gui/resources/loading/back.png", 0.25F, 25);
+        }
     }
 
     @Override

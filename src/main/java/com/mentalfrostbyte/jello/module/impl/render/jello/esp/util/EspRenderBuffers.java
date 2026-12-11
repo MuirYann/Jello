@@ -15,14 +15,24 @@ import net.optifine.shaders.ShadersRender;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.nio.ByteBuffer;
+import java.util.function.IntSupplier;
+import net.minecraft.client.renderer.vertex.VertexFormat;
+import net.minecraft.client.renderer.vertex.VertexFormatElement;
 
 /** Owns every builder and reapplies the ESP pass after each native material setup. */
 public final class EspRenderBuffers extends IRenderTypeBuffer.Impl {
     private final Runnable applyPassState;
+    private final IntSupplier flatColor;
 
     public EspRenderBuffers(RenderTypeBuffers vanilla, Runnable applyPassState) {
+        this(vanilla, applyPassState, null);
+    }
+
+    public EspRenderBuffers(RenderTypeBuffers vanilla, Runnable applyPassState, IntSupplier flatColor) {
         super(new BufferBuilder(256), ownFixedBuffers(vanilla));
         this.applyPassState = applyPassState;
+        this.flatColor = flatColor;
     }
 
     private static Map<RenderType, BufferBuilder> ownFixedBuffers(RenderTypeBuffers vanilla) {
@@ -50,6 +60,7 @@ public final class EspRenderBuffers extends IRenderTypeBuffer.Impl {
     private void draw(RenderType type, BufferBuilder builder) {
         if (!builder.isDrawing()) return;
         if (type.isNeedsSorting()) builder.sortVertexData(0, 0, 0);
+        if (flatColor != null) colorVertices(builder, flatColor.getAsInt());
         if (builder.animatedSprites != null) SmartAnimations.spritesRendered(builder.animatedSprites);
         builder.finishDrawing();
         boolean shaders = Config.isShaders();
@@ -87,6 +98,31 @@ public final class EspRenderBuffers extends IRenderTypeBuffer.Impl {
                     applyPassState.run();
                 }
             }
+        }
+    }
+
+    private static void colorVertices(BufferBuilder builder, int color) {
+        VertexFormat format = builder.getVertexFormat();
+        if (!format.hasColor()) return;
+        // Native entity/block formats store RGBA as four unsigned bytes. Leave
+        // custom formats alone rather than writing beyond a different element.
+        boolean rgba = false;
+        for (VertexFormatElement element : format.getElements()) {
+            if (element.getUsage() == VertexFormatElement.Usage.COLOR) {
+                rgba = element.getType() == VertexFormatElement.Type.UBYTE && element.getSize() == 4;
+                break;
+            }
+        }
+        if (!rgba) return;
+        ByteBuffer vertices = builder.getByteBuffer();
+        int start = builder.getStartPosition() + format.getColorOffset();
+        int stride = format.getSize();
+        for (int vertex = 0; vertex < builder.getVertexCount(); vertex++) {
+            int offset = start + vertex * stride;
+            vertices.put(offset, (byte) (color >> 16));
+            vertices.put(offset + 1, (byte) (color >> 8));
+            vertices.put(offset + 2, (byte) color);
+            vertices.put(offset + 3, (byte) (color >>> 24));
         }
     }
 

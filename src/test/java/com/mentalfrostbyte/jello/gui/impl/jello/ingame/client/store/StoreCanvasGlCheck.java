@@ -228,6 +228,8 @@ public final class StoreCanvasGlCheck {
             } else {
                 notes.add("Short Create input retained in feed at final scroll; explicit clipping probe not applicable.");
             }
+            name.setFocused(true);name.setText("Retained draft");s.canvas.onScroll(100);s.frame();s.canvas.charTypedCodePoint('X');
+            check(!name.isFocused()&&name.getText().equals("Retained draft"),"scrolling Create input fully out of view releases keyboard focus");
             check(s.hits().stream().filter(h -> h.label.equals("Save collection")).allMatch(h -> h.rect.y() >= s.layout.feedY()), "scrolled Create action remains clipped to feed");
             s.state.tab = StoreCatalog.Tab.STORE;s.state.resetBrowse();s.canvas.syncSearch();
             s.frame();

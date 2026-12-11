@@ -3,6 +3,7 @@ package com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.recording;
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.TextField;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.ClientAppChrome;
+import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.ClientUiMotion;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.store.StoreLayout;
 import com.mentalfrostbyte.jello.util.client.recording.*;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
@@ -36,6 +37,7 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
     private UiRect settingsClip;
     private boolean bindingKey;
     private final List<Hit> hits=new ArrayList<>();
+    private final ClientUiMotion motion=new ClientUiMotion();
     private StoreLayout layout;
     private int keyboard=-1;
     private double mx=-1,my=-1;
@@ -53,7 +55,7 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
         search=new TextField(this,"recording-search",0,0,100,36,colors,"","Search recordings or servers…",ResourceRegistry.JelloLightFont14);
         nameField=new TextField(this,"recording-name",0,0,100,36,colors,"","Recording name",ResourceRegistry.JelloLightFont18);
         directoryField=new TextField(this,"recording-directory",0,0,100,32,colors,service.preferences().saveDirectory(),"Default recordings folder",ResourceRegistry.JelloLightFont14);
-        bitrateField=new TextField(this,"recording-bitrate",0,0,100,30,colors,"","1–200 Mbps",ResourceRegistry.JelloLightFont14);
+        bitrateField=new TextField(this,"recording-bitrate",0,0,100,30,colors,"","1–200000 Kbps · 0 = Auto",ResourceRegistry.JelloLightFont14);
         for(TextField field:List.of(search,nameField,directoryField,bitrateField)){field.setListening(false);field.setRoundedThingy(false);addToList(field);}
         search.addChangeListener(field->{state.query=field.getText()==null?"":field.getText();state.scroll=0;keyboard=-1;});
         syncBounds();
@@ -80,12 +82,16 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
     private static void put(CustomGuiScreen c,int x,int y,int w,int h){c.setXA(x);c.setYA(y);c.setWidthA(w);c.setHeightA(h);}
     void clearFocus(){for(TextField field:List.of(search,nameField,directoryField,bitrateField))field.setFocused(false);bindingKey=false;keyboard=-1;state.menu="";pressed=null;drag=Drag.NONE;}
     boolean isBindingKey(){return bindingKey;}
-    void beginSettings(){clearFocus();directoryField.setText(service.preferences().saveDirectory());bitrateField.setText("");}
+    void beginSettings(){clearFocus();directoryField.setText(service.preferences().saveDirectory());bitrateField.setText(Integer.toString(service.captureOptions().bitrateKbps()));}
+    void captureSaved(){bitrateField.setText(Integer.toString(service.captureOptions().bitrateKbps()));}
     void directorySaved(){directoryField.setText(service.preferences().saveDirectory());directoryField.setFocused(false);}
     private void bindKey(){clearFocus();bindingKey=true;}
     private void changeCapture(CaptureOptions value){actions.changeCapture(value);}
     void beginRename(String name){syncBounds();nameField.setText(name);nameField.setFocused(true);nameField.method13148();keyboard=-1;}
     void onFrame(){syncBounds();images.onFrame();}
+    void invalidateRecording(String id){images.invalidate(id);}
+    void restoreRecording(String id){images.restore(id);}
+    void releasePreviewReaderAsync(){images.releaseVideoReaderAsync();}
     @Override public void updatePanelDimensions(int x,int y){syncBounds();var p=screenToLocal(x,y);mx=p.x();my=p.y();if(drag!=Drag.NONE)dragTo(mx);super.updatePanelDimensions(x,y);}
 
     @Override public void draw(float opacity) {
@@ -126,7 +132,8 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
         float bx=x+w-actionW;
         if(state.page==RecordingState.Page.LIST){boolean active=service.isRecording();CaptureOptions capture=service.captureOptions();
             iconButton("capture-settings",bx-34,23,28,"settings","Recording Settings · "+capture.height()+"p · "+capture.fps()+" FPS",actions::captureSettings,service.canChangePreferences());
-            button("record",bx,20,actionW,34,active?"Stop & save":service.isBusy()?"Saving…":"● Record",!active,!service.isBusy()||active,actions::record);}
+            boolean preparing=!active&&service.encoderPreparing();
+            button("record",bx,20,actionW,34,active?"Stop & save":service.isBusy()?"Saving…":preparing?"Preparing…":"● Record",!active,(!service.isBusy()||active)&&!preparing,actions::record);}
         else if(state.page==RecordingState.Page.CAPTURE)button("capture-back",bx,20,actionW,34,"Done",true,true,actions::back);
         else if(editor())button(state.hiddenUi?"enable-ui":"hide-ui",bx,20,actionW,34,state.hiddenUi?"Show tools":"Preview · H",false,true,()->{state.hiddenUi=!state.hiddenUi;state.scroll=0;});
         else if(state.page==RecordingState.Page.SETTINGS)button("export",bx,20,actionW,34,"↑ Export",true,state.timeline!=null&&state.timeline.outputDurationMillis()>0,actions::startExport);
@@ -144,14 +151,16 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
         if(w>400)text(state.entries.size()+" recordings",x+w-100,filtersY+6,10,QUIET);
         float y=listTop(),h=Math.max(1,heightA-y-16);List<RecordingEntry> entries=state.visible();
         UiRect bounds=new UiRect(x,y,w,h);scrollRect=bounds;scrollViewport=h;
-        boolean recording=service.isRecording()||service.isBusy();float banner=recording?66:0,rowHeight=w<390?184:124;
+        boolean recording=service.isRecording()||service.isBusy(),preparing=!recording&&service.encoderPreparing();float banner=recording||preparing?66:0,rowHeight=w<390?184:124;
         contentHeight=entries.isEmpty()?Math.max(220,banner+220):banner+entries.size()*rowHeight;
         state.scroll=StoreLayout.clampScroll(state.scroll,contentHeight,h);
         try(UiDrawContext.Scope ignored=UiDrawContext.current().push()) {
             UiDrawContext.current().pushClip(bounds);clip=bounds;float rowY=y-state.scroll;
-            if(recording){rect(x,rowY,w,54,10,TINT);rect(x+13,rowY+17,7,7,4,service.isRecording()?DANGER:ACCENT);
-                text(fit(service.isRecording()?"Recording · "+time(service.elapsedMillis()):"Saving captured frames…",12,(int)w-45),x+30,rowY+11,12,TEXT);
-                text(fit(service.encoderDescription()+" · "+service.droppedFrames()+" dropped",10,(int)w-26),x+13,rowY+34,10,MUTED);rowY+=banner;}
+            if(recording||preparing){rect(x,rowY,w,54,10,TINT);rect(x+13,rowY+17,7,7,4,service.isRecording()?DANGER:ACCENT);
+                text(fit(preparing?"Preparing video encoder…":service.isRecording()?"Recording · "+time(service.elapsedMillis()):"Saving captured frames…",12,(int)w-45),x+30,rowY+11,12,TEXT);
+                String detail=service.encoderDescription()+(preparing?"":" · "+service.droppedFrames()+" dropped");
+                text(fit(detail,10,(int)w-26),x+13,rowY+34,10,MUTED);
+                hit("capture-status",new UiRect(x,rowY,w,54),detail,()->{},false);rowY+=banner;}
             if(entries.isEmpty()){rect(x,rowY,w,220,12,RAISED);icon("record",x+w/2-17,rowY+22,34,QUIET);
                 String empty=state.busy?"Loading recordings…":state.query.isBlank()&&state.filter==RecordingState.Filter.ALL?"Your next highlight starts here.":"No matching recordings";
                 centered(fit(empty,18,(int)w-24),x+12,rowY+78,w-24,28,18,TEXT);
@@ -170,23 +179,27 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
             text(fit(entry.name(),16,(int)w-24),x+12,y+77,16,TEXT);
             text(fit(entry.server(),10,(int)w-24),x+12,y+101,10,MUTED);
             text(fit(DATE.format(Instant.ofEpochMilli(entry.createdAt())),9,(int)w-24),x+12,y+120,9,QUIET);
-            button("open-"+entry.id(),x+12,y+141,55,25,"Edit",true,!state.busy,()->actions.open(entry));
-            textButton("rename-"+entry.id(),x+72,y+140,62,28,"Rename",()->actions.rename(entry));
-            textButton("export-"+entry.id(),x+139,y+140,Math.max(48,w-151),28,"Export",()->{actions.open(entry);actions.settings();});
+            float actionGap=4,actionWidth=(w-24-actionGap*3)/4,actionX=x+12;
+            button("open-"+entry.id(),actionX,y+141,actionWidth,25,"Edit",true,!state.busy,()->actions.open(entry));
+            textButton("rename-"+entry.id(),actionX+actionWidth+actionGap,y+140,actionWidth,28,"Rename",()->actions.rename(entry));
+            textButton("export-"+entry.id(),actionX+2*(actionWidth+actionGap),y+140,actionWidth,28,"Export",()->{actions.open(entry);actions.settings();});
+            button("delete-"+entry.id(),actionX+3*(actionWidth+actionGap),y+140,actionWidth,28,"Delete",false,!state.busy&&service.canDeleteRecordings(),()->actions.delete(entry));
             if(!entry.kills().isEmpty()){icon("kill",x+125,y+25,13,ACCENT);text(entry.kills().size()+" kills",x+146,y+25,10,MUTED);}return;
         }
         float cx=x+thumbW+26,copyW=w-thumbW-42;
-        text(fit(entry.name(),16,(int)copyW-72),cx,y+14,16,TEXT);
+        text(fit(entry.name(),16,(int)copyW-140),cx,y+14,16,TEXT);
         text(fit(entry.server(),10,(int)copyW-8),cx,y+40,10,MUTED);
         text(fit(DATE.format(Instant.ofEpochMilli(entry.createdAt())),9,(int)copyW-8),cx,y+59,9,QUIET);
         button("open-"+entry.id(),cx,y+79,narrow?70:108,25,narrow?"Edit":"Preview & edit",true,!state.busy,()->actions.open(entry));
         textButton("export-"+entry.id(),cx+(narrow?78:116),y+78,62,28,"Export",()->{actions.open(entry);actions.settings();});
         if(copyW>300){icon("kill",cx+198,y+86,11,ACCENT);text(entry.kills().size()+" kills",cx+217,y+85,10,MUTED);}
-        textButton("rename-"+entry.id(),x+w-74,y+9,63,28,"Rename",()->actions.rename(entry));
+        textButton("rename-"+entry.id(),x+w-142,y+9,63,28,"Rename",()->actions.rename(entry));
+        button("delete-"+entry.id(),x+w-74,y+9,62,28,"Delete",false,!state.busy&&service.canDeleteRecordings(),()->actions.delete(entry));
     }
     private void paintCaptureSettings(){float x=layout.contentX(),w=layout.contentWidth(),y=headerLine()+14,h=Math.max(1,heightA-y-16);
         boolean wide=w>=360,enabled=!state.busy&&service.canChangePreferences();
-        contentHeight=wide?840:906;state.scroll=StoreLayout.clampScroll(state.scroll,contentHeight,h);
+        int bitrateColumns=w>=396?3:w>=262?2:1,bitrateRows=6/bitrateColumns;
+        contentHeight=(wide?810:842)+bitrateRows*34;state.scroll=StoreLayout.clampScroll(state.scroll,contentHeight,h);
         UiRect bounds=new UiRect(x,y,w,h);settingsClip=bounds;scrollRect=bounds;scrollViewport=h;
         try(UiDrawContext.Scope ignored=UiDrawContext.current().push()){
             UiDrawContext.current().pushClip(bounds);clip=bounds;float sy=y-state.scroll;
@@ -195,18 +208,19 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
             String[] labels={"720p","1080p","1440p","4K"};int[] widths={1280,1920,2560,3840},heights={720,1080,1440,2160};
             float bw=Math.min(74,(w-18)/4);
             for(int i=0;i<labels.length;i++){int n=i;captureOption("capture-resolution-"+heights[i],x+i*(bw+6),sy+48,bw,labels[i],current.height()==heights[i],enabled,()->{
-                CaptureOptions before=service.captureOptions();changeCapture(new CaptureOptions(widths[n],heights[n],before.fps(),before.bitrateMbps()));});}
+                CaptureOptions before=service.captureOptions();changeCapture(new CaptureOptions(widths[n],heights[n],before.fps(),before.bitrateKbps()));});}
             sy+=98;setting(x,sy,w,"Capture frame rate","Frames captured per second",current.fps()+" FPS");
             int[] rates={30,60,120,144,165,200};int columns=wide?6:3;float step=wide?Math.min(58,(w-30)/6):Math.min(56,(w-12)/3);
             for(int i=0;i<rates.length;i++){int rate=rates[i];captureOption("capture-fps-"+rate,x+(i%columns)*(step+6),sy+48+(i/columns)*34,step,Integer.toString(rate),current.fps()==rate,enabled,()->{
-                CaptureOptions before=service.captureOptions();changeCapture(new CaptureOptions(before.width(),before.height(),rate,before.bitrateMbps()));});}
-            sy+=wide?100:132;setting(x,sy,w,"Video bitrate","Target per video track; Auto uses encoder quality",current.bitrateMbps()==0?"Auto quality":current.bitrateMbps()+" Mbps / track");
-            int[] bitrates={0,8,16,32,50,100};float rateWidth=wide?Math.min(64,(w-30)/6):Math.min(70,(w-12)/3);
-            for(int i=0;i<bitrates.length;i++){int rate=bitrates[i];captureOption("capture-bitrate-"+rate,x+(i%columns)*(rateWidth+6),sy+48+(i/columns)*34,rateWidth,rate==0?"Auto":rate+"M",current.bitrateMbps()==rate,enabled,()->{
+                CaptureOptions before=service.captureOptions();changeCapture(new CaptureOptions(before.width(),before.height(),rate,before.bitrateKbps()));});}
+            sy+=wide?100:132;setting(x,sy,w,"Video bitrate","Target per video track; 1000 Kbps = 1 Mbps",current.bitrateKbps()==0?"Auto quality":current.bitrateKbps()+" Kbps / track");
+            int[] bitrates={0,8000,16000,32000,50000,100000};
+            float rateWidth=(w-(bitrateColumns-1)*6)/bitrateColumns;
+            for(int i=0;i<bitrates.length;i++){int rate=bitrates[i];captureOption("capture-bitrate-"+rate,x+(i%bitrateColumns)*(rateWidth+6),sy+48+(i/bitrateColumns)*34,rateWidth,rate==0?"Auto":rate+" Kbps",current.bitrateKbps()==rate,enabled,()->{
                 CaptureOptions before=service.captureOptions();changeCapture(new CaptureOptions(before.width(),before.height(),before.fps(),rate));});}
-            float customY=sy+(wide?84:118);put(bitrateField,(int)x+7,(int)customY,(int)Math.max(40,w-97),30);paintField(bitrateField,enabled);
+            float customY=sy+48+bitrateRows*34+2;put(bitrateField,(int)x+7,(int)customY,(int)Math.max(40,w-97),30);paintField(bitrateField,enabled);
             button("capture-bitrate-apply",x+w-76,customY,76,30,"Apply",false,enabled,()->actions.bitrate(bitrateField.getText()));
-            sy+=wide?140:174;int key=service.preferences().toggleKey();String keyName=key<0?"Unbound":com.mentalfrostbyte.jello.util.game.render.RenderUtil.getKeyName(key);
+            sy=customY+56;int key=service.preferences().toggleKey();String keyName=key<0?"Unbound":com.mentalfrostbyte.jello.util.game.render.RenderUtil.getKeyName(key);
             setting(x,sy,w,"Start / Stop shortcut","Only active in-game while no menu is open",bindingKey?"Press a key…":keyName);
             button("capture-bind-key",x,sy+48,Math.min(w-66,180),28,bindingKey?"Press key · Esc cancels":"Bind shortcut",bindingKey,enabled,this::bindKey);
             button("capture-clear-key",x+w-60,sy+48,60,28,"Clear",false,enabled,()->{bindingKey=false;actions.recordingKey(-1);});
@@ -219,8 +233,9 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
             text(fit(service.directory().toString(),10,(int)w-8),x+4,sy+134,10,MUTED);
             hit("capture-directory-path",new UiRect(x,sy+130,w,20),service.directory().toString(),()->{},true);
             text(fit("Existing recordings stay in their original folder.",10,(int)w-8),x+4,sy+156,10,QUIET);
-            sy+=182;setting(x,sy,w,"Encoder","Automatically chooses an available encoder","Auto hardware");
+            sy+=182;setting(x,sy,w,"Recording encoder","Automatically chooses an available encoder",service.encoderPreparing()?"Preparing…":"Auto hardware");
             text(fit(service.encoderDescription(),11,(int)w-8),x+4,sy+52,11,ACCENT);
+            hit("encoder-status",new UiRect(x,sy+45,w,30),service.encoderDescription(),()->{},true);
             sy+=98;text(fit("Settings are saved automatically. Folder changes use Save folder.",10,(int)w-8),x+4,sy+4,10,MUTED);
             text(fit("Small windows keep native resolution. No audio is recorded.",10,(int)w-8),x+4,sy+27,10,QUIET);
             text(fit("JPEG fallback uses fixed quality; video bitrate needs FFmpeg.",10,(int)w-8),x+4,sy+50,10,QUIET);
@@ -265,10 +280,11 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
     }
     private void resolution(int maxHeight){int h=Math.min(state.selected.height(),maxHeight);state.exportHeight=Math.max(2,h/2*2);state.exportWidth=Math.max(2,(int)Math.round(state.selected.width()*(double)state.exportHeight/state.selected.height())/2*2);}
     private void setting(float x,float y,float w,String label,String detail,String value){rect(x,y+83,w,1,0,BORDER);
-        text(fit(label,14,(int)(w<420?w-8:w*.6F)),x+4,y+6,14,TEXT);
+        float valueWidth=w<420?0:Math.min(w*.45F,ClientAppChrome.width(value,11)+12);
+        text(fit(label,14,(int)(w<420?w-8:w-valueWidth-20)),x+4,y+6,14,TEXT);
         if(w<420)text(fit(value,11,(int)w-8),x+4,y+28,11,MUTED);
         else {text(fit(detail,9,(int)w-16),x+4,y+31,9,QUIET);
-            text(fit(value,11,(int)w/2-10),x+w-Math.min(w/2,ClientAppChrome.width(value,11)+12),y+8,11,MUTED);}}
+            text(fit(value,11,(int)valueWidth-8),x+w-valueWidth,y+8,11,MUTED);}}
     private void paintExport(){if(state.selected==null||state.job==null)return;float x=layout.contentX(),w=layout.contentWidth(),top=headerLine()+12,h=Math.max(1,heightA-top-16);ExportJob job=state.job;
         float ph=Math.max(80,Math.min(w*9/16,Math.max(80,heightA-352))),pw=Math.min(w,ph*16/9),px=x+(w-pw)/2;
         contentHeight=ph+246;state.scroll=StoreLayout.clampScroll(state.scroll,contentHeight,h);UiRect bounds=new UiRect(x,top,w,h);scrollRect=bounds;scrollViewport=h;
@@ -382,17 +398,17 @@ final class RecordingCanvas extends CustomGuiScreen implements AutoCloseable {
         int w=Math.min(widthA-32,ClientAppChrome.width(label,10)+22);float x=(float)Math.max(10,Math.min(widthA-w-10,mx+12)),y=(float)Math.min(heightA-34,my+22);
         rect(x,y,w,27,7,HOVER);text(fit(label,10,w-20),x+10,y+8,10,TEXT);}
     private void scrollbar(float x,float y,float h,float total,float scroll){if(total<=h||h<=0)return;float thumb=Math.max(12,h*h/total);thumb=Math.min(h,thumb);rect(x,y+(h-thumb)*scroll/(total-h),3,thumb,2,MUTED);}
-    private void button(String id,float x,float y,float w,float h,String label,boolean primary,boolean enabled,Runnable action){UiRect box=new UiRect(x,y,w,h);boolean hot=enabled&&over(box);
-        int fill=primary?(hot?ACCENT_HOVER:ACCENT):(hot?HOVER:FIELD);rect(x,y,w,h,primary?h/2:7,enabled?fill:FIELD);
+    private void button(String id,float x,float y,float w,float h,String label,boolean primary,boolean enabled,Runnable action){UiRect box=new UiRect(x,y,w,h);float hover=motion.value("button/"+id,enabled&&over(box));
+        int fill=primary?ClientUiMotion.color(ACCENT,ACCENT_HOVER,hover):ClientUiMotion.color(FIELD,HOVER,hover);rect(x,y,w,h,primary?h/2:7,enabled?fill:FIELD);
         centered(fit(label,11,(int)w-12),x,y,w,h,11,enabled?(primary?INK:TEXT):QUIET);hit(id,box,label,action,enabled);}
     private void outline(String id,float x,float y,float w,float h,String label,int color,Runnable action){UiRect box=new UiRect(x,y,w,h);if(over(box))rect(x,y,w,h,h/2,FIELD);
         UiPrimitives.stroke(x,y,w,h,h/2,1,color);centered(fit(label,10,(int)w-12),x,y,w,h,10,color);hit(id,box,label,action,true);}
     private void iconButton(String id,float x,float y,float size,String type,String label,Runnable action,boolean enabled){UiRect box=new UiRect(x,y,size,size);
-        rect(x,y,size,size,size/2,over(box)&&enabled?HOVER:FIELD);icon(type,x+(size-16)/2,y+(size-16)/2,16,enabled?TEXT:QUIET);hit(id,box,label,action,enabled);}
+        rect(x,y,size,size,size/2,ClientUiMotion.color(FIELD,HOVER,motion.value("icon/"+id,over(box)&&enabled)));icon(type,x+(size-16)/2,y+(size-16)/2,16,enabled?TEXT:QUIET);hit(id,box,label,action,enabled);}
     private void textButton(String id,float x,float y,float w,float h,String label,Runnable action){UiRect box=new UiRect(x,y,w,h);centered(fit(label,10,(int)w-8),x,y,w,h,10,over(box)?TEXT:MUTED);hit(id,box,label,action,true);}
     private void pill(String id,float x,float y,float w,String label,boolean selected,Runnable action){UiRect box=new UiRect(x,y,w,26);rect(x,y,w,26,13,selected?TINT:over(box)?FIELD:0);centered(fit(label,10,(int)w-10),x,y,w,26,10,selected?ACCENT:MUTED);hit(id,box,label,action,true);}
     private void option(String id,float x,float y,float w,String label,boolean selected,Runnable action){textButton(id,x,y,w,25,(selected?"● ":"○ ")+label,action);}
-    private void toggle(String id,float x,float y,boolean selected,boolean enabled,Runnable action){rect(x,y,34,19,10,selected&&enabled?ACCENT:BORDER);rect(x+(selected&&enabled?18:3),y+3,13,13,7,INK);hit(id,new UiRect(x-8,y-5,50,29),enabled?"Include captured HUD and GUI":"No overlay track in this recording",action,enabled);}
+    private void toggle(String id,float x,float y,boolean selected,boolean enabled,Runnable action){float p=motion.value("toggle/"+id,selected&&enabled);rect(x,y,34,19,10,ClientUiMotion.color(BORDER,ACCENT,p));rect(x+3+15*p,y+3,13,13,7,INK);hit(id,new UiRect(x-8,y-5,50,29),enabled?"Include captured HUD and GUI":"No overlay track in this recording",action,enabled);}
     private void hit(String id,UiRect box,String label,Runnable action,boolean enabled){UiRect bounds=box.intersect(new UiRect(0,0,widthA,heightA));if(clip!=null)bounds=bounds.intersect(clip);if(!bounds.isEmpty())hits.add(new Hit(id,bounds,label,action,enabled));}
     private boolean over(UiRect box){return box.contains(mx,my)&&(clip==null||clip.contains(mx,my));}
     private Hit at(double x,double y){for(int i=hits.size()-1;i>=0;i--)if(hits.get(i).box.contains(x,y))return hits.get(i);return null;}

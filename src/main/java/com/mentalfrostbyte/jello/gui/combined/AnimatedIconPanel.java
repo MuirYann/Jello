@@ -73,8 +73,9 @@ public class AnimatedIconPanel extends CustomGuiScreen implements INestedGuiEven
                 this.timerUtil.start();
                 this.mouseX = mouseX;
                 this.mouseY = mouseY;
-                this.sizeWidthThingy = this.mouseX - this.method13271();
-                this.sizeHeightThingy = this.mouseY - this.method13272();
+                var pointer = this.pointerInParent(mouseX, mouseY);
+                this.sizeWidthThingy = (int) Math.round(pointer.x() - this.getXA());
+                this.sizeHeightThingy = (int) Math.round(pointer.y() - this.getYA());
             }
 
             return false;
@@ -107,8 +108,9 @@ public class AnimatedIconPanel extends CustomGuiScreen implements INestedGuiEven
                 this.method13217(true);
             }
         } else if (this.method13216()) {
-            this.setXA(newHeight - this.sizeWidthThingy - (this.parent == null ? 0 : this.parent.method13271()));
-            this.setYA(newWidth - this.sizeHeightThingy - (this.parent == null ? 0 : this.parent.method13272()));
+            var pointer = this.pointerInParent(newHeight, newWidth);
+            this.setXA((int) Math.round(pointer.x() - this.sizeWidthThingy));
+            this.setYA((int) Math.round(pointer.y() - this.sizeHeightThingy));
             if (this.field20882) {
                 if (this.parent == null) {
                     if (this.getXA() < 0) {
@@ -150,6 +152,12 @@ public class AnimatedIconPanel extends CustomGuiScreen implements INestedGuiEven
             this.timerUtil.stop();
             this.timerUtil.reset();
         }
+    }
+
+    private com.mentalfrostbyte.jello.util.client.render.ui.UiTransform.Point pointerInParent(int x, int y) {
+        return this.parent == null
+                ? new com.mentalfrostbyte.jello.util.client.render.ui.UiTransform.Point(x, y)
+                : this.parent.getChildrenScreenTransform().inverse(x, y);
     }
 
     @Override

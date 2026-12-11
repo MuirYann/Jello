@@ -169,9 +169,9 @@ final class GpuFrameCapture implements AutoCloseable {
     }
 
     private void captureLoop() {
-        GLFW.glfwMakeContextCurrent(sharedWindow);
-        GL.createCapabilities();
         try {
+            GLFW.glfwMakeContextCurrent(sharedWindow);
+            GL.createCapabilities();
             while (!stopRequested || !ready.isEmpty()) {
                 Slot slot;
                 try { slot = ready.poll(50, TimeUnit.MILLISECONDS); }
@@ -182,6 +182,7 @@ final class GpuFrameCapture implements AutoCloseable {
         } catch (Throwable failure) {
             workerFailure = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
         } finally {
+            GL.setCapabilities(null);
             GLFW.glfwMakeContextCurrent(0L);
         }
     }

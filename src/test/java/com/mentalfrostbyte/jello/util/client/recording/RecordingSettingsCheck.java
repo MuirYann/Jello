@@ -33,12 +33,12 @@ public final class RecordingSettingsCheck {
 
     private static void optionsAndValidation() throws Exception {
         check(CaptureOptions.DEFAULT.equals(new CaptureOptions(1920, 1080, 60, 0)), "default is 1080p60 Auto");
-        check(new CaptureOptions(1280, 720, 144).bitrateMbps() == 0, "old constructor uses Auto");
-        for (int bitrate : new int[]{0, 1, 8, 16, 32, 50, 100, 200}) {
-            check(new CaptureOptions(3840, 2160, 200, bitrate).bitrateMbps() == bitrate, "supported bitrate " + bitrate);
+        check(new CaptureOptions(1280, 720, 144).bitrateKbps() == 0, "old constructor uses Auto");
+        for (int bitrate : new int[]{0, 1, 8000, 16000, 32000, 50000, 100000, 200000}) {
+            check(new CaptureOptions(3840, 2160, 200, bitrate).bitrateKbps() == bitrate, "supported bitrate " + bitrate);
         }
         expect(IllegalArgumentException.class, () -> new CaptureOptions(1920, 1080, 60, -1));
-        expect(IllegalArgumentException.class, () -> new CaptureOptions(1920, 1080, 60, 201));
+        expect(IllegalArgumentException.class, () -> new CaptureOptions(1920, 1080, 60, 200001));
         expect(IllegalArgumentException.class, () -> new CaptureOptions(1920, 1080, 201, 16));
         expect(NullPointerException.class, () -> new RecordingPreferences(null, -1, ""));
         expect(NullPointerException.class, () -> new RecordingPreferences(CaptureOptions.DEFAULT, -1, null));
@@ -62,7 +62,7 @@ public final class RecordingSettingsCheck {
         check(RecordingPreferences.load(file).equals(RecordingPreferences.DEFAULT), "missing preferences use defaults");
         check(RecordingPreferences.load(fixtures).equals(RecordingPreferences.DEFAULT), "unreadable settings file uses defaults");
         String unicodeDirectory = fixtures.resolve("录制 空间 #=😀").toString();
-        RecordingPreferences selected = new RecordingPreferences(new CaptureOptions(2560, 1440, 165, 32), 299, unicodeDirectory);
+        RecordingPreferences selected = new RecordingPreferences(new CaptureOptions(2560, 1440, 165, 32000), 299, unicodeDirectory);
         selected.save(file);
         check(selected.equals(RecordingPreferences.load(file)), "all settings round trip through properties");
         check(Files.readString(file, StandardCharsets.UTF_8).contains("录制 空间"), "properties are stored as actual UTF-8");
@@ -70,6 +70,18 @@ public final class RecordingSettingsCheck {
         try (var files = Files.list(file.getParent())) {
             check(files.count() == 1, "atomic save leaves only the published settings file");
         }
+        check(Files.readString(file, StandardCharsets.UTF_8).contains("bitrateKbps=32000")
+                && !Files.readString(file, StandardCharsets.UTF_8).contains("bitrateMbps"), "new saves use only the explicit Kbps key");
+        Files.writeString(file, "bitrateMbps=32\n", StandardCharsets.UTF_8);
+        RecordingPreferences migrated = RecordingPreferences.load(file);
+        check(migrated.capture().bitrateKbps() == 32000, "legacy 32 Mbps retains 32000 Kbps semantics");
+        migrated.save(file);
+        check(RecordingPreferences.load(file).capture().bitrateKbps() == 32000
+                && Files.readString(file).contains("bitrateKbps=32000") && !Files.readString(file).contains("bitrateMbps"), "legacy save migrates without double conversion");
+        Files.writeString(file, "bitrateMbps=32\nbitrateKbps=12500\n", StandardCharsets.UTF_8);
+        check(RecordingPreferences.load(file).capture().bitrateKbps() == 12500, "new unit wins when both keys exist");
+        Files.writeString(file, "bitrateMbps=32\nbitrateKbps=bad\n", StandardCharsets.UTF_8);
+        check(RecordingPreferences.load(file).capture().bitrateKbps() == 0, "damaged new unit never revives an ambiguous legacy value");
         RecordingPreferences.DEFAULT.save(file);
         check(RecordingPreferences.load(file).equals(RecordingPreferences.DEFAULT), "atomic replacement updates existing settings");
 
@@ -78,20 +90,20 @@ public final class RecordingSettingsCheck {
         check(old.capture().equals(new CaptureOptions(1280, 720, 144, 0)) && old.toggleKey() == 290, "old settings without bitrate retain valid fields and use Auto");
         Files.writeString(file, "width=bad\nheight=1440\nsaveDirectory=bad\\uZZZZ\nfps=165\nbitrateMbps=32\ntoggleKey=298\n", StandardCharsets.UTF_8);
         RecordingPreferences damaged = RecordingPreferences.load(file);
-        check(damaged.capture().equals(new CaptureOptions(1920, 1440, 165, 32)), "bad width and Unicode entry preserve valid capture fields, including later entries");
+        check(damaged.capture().equals(new CaptureOptions(1920, 1440, 165, 32000)), "bad width and Unicode entry preserve valid capture fields, including later entries");
         check(damaged.saveDirectory().isEmpty() && damaged.toggleKey() == 298, "bad directory falls back independently of shortcut");
         Files.writeString(file, "width=3841\nheight=15\nfps=0\nbitrateMbps=201\ntoggleKey=0\nsaveDirectory=bad\\u0000path\n", StandardCharsets.UTF_8);
         check(RecordingPreferences.load(file).equals(RecordingPreferences.DEFAULT), "out-of-range values and invalid path use per-field defaults");
         Files.writeString(file, "\uFEFFwidth=2560\n# comment ending with slash \\\nfps=1\\\n  65\nheight=1440\nbitrateMbps=200\ntoggleKey=348\n", StandardCharsets.UTF_8);
         RecordingPreferences continued = RecordingPreferences.load(file);
-        check(continued.capture().equals(new CaptureOptions(2560, 1440, 165, 200)) && continued.toggleKey() == 348, "BOM, comments, and standard properties continuation are accepted");
+        check(continued.capture().equals(new CaptureOptions(2560, 1440, 165, 200000)) && continued.toggleKey() == 348, "BOM, comments, and standard properties continuation are accepted");
         ByteArrayOutputStream malformed = new ByteArrayOutputStream();
         malformed.write("width=1280\nsaveDirectory=bad".getBytes(StandardCharsets.UTF_8));
         malformed.write(0xC3); malformed.write(0x28);
         malformed.write("\nheight=720\nfps=120\nbitrateMbps=16\ntoggleKey=301\n".getBytes(StandardCharsets.UTF_8));
         Files.write(file, malformed.toByteArray());
         RecordingPreferences salvaged = RecordingPreferences.load(file);
-        check(salvaged.capture().equals(new CaptureOptions(1280, 720, 120, 16)) && salvaged.toggleKey() == 301 && salvaged.saveDirectory().isEmpty(), "malformed UTF-8 directory does not discard valid fields");
+        check(salvaged.capture().equals(new CaptureOptions(1280, 720, 120, 16000)) && salvaged.toggleKey() == 301 && salvaged.saveDirectory().isEmpty(), "malformed UTF-8 directory does not discard valid fields");
         Path blocked = Files.createDirectory(file.getParent().resolve("blocked.properties"));
         expect(IOException.class, () -> selected.save(blocked));
         check(Files.isDirectory(blocked) && RecordingPreferences.load(file).equals(salvaged), "failed atomic save preserves other existing data");
@@ -112,22 +124,51 @@ public final class RecordingSettingsCheck {
                 case "h264_qsv" -> "23".equals(value(automatic, "-global_quality"));
                 default -> "23".equals(value(automatic, "-crf"));
             }, "Auto retains existing quality mode for " + encoder);
-            for (int bitrate : new int[]{1, 16, 200}) {
+            for (int bitrate : new int[]{1, 16000, 200000}) {
                 List<String> custom = EncoderCapabilities.codecArguments(encoder, bitrate);
-                check((bitrate + "M").equals(value(custom, "-b:v")) && (bitrate + "M").equals(value(custom, "-maxrate")), "custom bitrate is passed to " + encoder + "/" + bitrate);
-                check(((bitrate * 2) + "M").equals(value(custom, "-bufsize")), "bounded bitrate buffer for " + encoder + "/" + bitrate);
+                check((bitrate + "k").equals(value(custom, "-b:v")) && (bitrate + "k").equals(value(custom, "-maxrate")), "custom bitrate is passed to " + encoder + "/" + bitrate);
+                check(((bitrate * 2) + "k").equals(value(custom, "-bufsize")), "bounded bitrate buffer for " + encoder + "/" + bitrate);
                 check(List.of("-cq", "-crf", "-global_quality", "-qp_i", "-qp_p").stream().noneMatch(custom::contains), "quality flags cannot override custom bitrate for " + encoder);
                 if (encoder.equals("h264_amf") || encoder.equals("h264_nvenc")) check("cbr".equals(value(custom, "-rc")), "hardware bitrate mode for " + encoder);
             }
             EncoderCapabilities fixture = constructor.newInstance("isolated-ffmpeg", encoder, List.of(encoder), null);
             Path output = fixtures.resolve("output with spaces.mkv");
-            List<String> capture = fixture.encodeCommand(64, 48, 60, output, false, 16);
-            check("16M".equals(value(capture, "-b:v")) && capture.get(capture.size() - 1).equals(output.toString()), "recording command applies custom bitrate without shell quoting for " + encoder);
+            List<String> capture = fixture.encodeCommand(64, 48, 60, output, false, 16000);
+            check("16000k".equals(value(capture, "-b:v")) && capture.get(capture.size() - 1).equals(output.toString()), "recording command applies custom bitrate without shell quoting for " + encoder);
+            check("passthrough".equals(value(capture, "-fps_mode")), "dense video ordinals remain one-to-one with external capture timestamps for " + encoder);
             check(fixture.encodeCommand(64, 48, 60, output, true).equals(fixture.encodeCommand(64, 48, 60, output, true, 0)), "existing export command stays Auto for " + encoder);
-            expect(IllegalArgumentException.class, () -> fixture.encodeCommand(64, 48, 60, output, false, 201));
+            expect(IllegalArgumentException.class, () -> fixture.encodeCommand(64, 48, 60, output, false, 200001));
         }
         expect(IllegalArgumentException.class, () -> EncoderCapabilities.codecArguments("libx264", -1));
-        expect(IllegalArgumentException.class, () -> EncoderCapabilities.codecArguments("unknown", 16));
+        expect(IllegalArgumentException.class, () -> EncoderCapabilities.codecArguments("unknown", 16000));
+        hardwareEncoderSelection();
+    }
+
+    private static void hardwareEncoderSelection() {
+        List<String> attempts = new ArrayList<>();
+        List<EncoderCapabilities.ToolEncoders> tools = List.of(
+                new EncoderCapabilities.ToolEncoders("new-ffmpeg", List.of("h264_nvenc", "libx264")),
+                new EncoderCapabilities.ToolEncoders("compatible-ffmpeg", List.of("h264_nvenc", "libx264")));
+        EncoderCapabilities selected = EncoderCapabilities.chooseEncoder(tools, (tool, encoder) -> {
+            attempts.add(tool + "/" + encoder);
+            if (tool.equals("new-ffmpeg")) return EncoderCapabilities.ProbeResult.failed(
+                    "Driver does not support the required nvenc API version. Required: 13.1 Found: 11.1\\nThe minimum required Nvidia driver for nvenc is 610.00 or newer");
+            return encoder.equals("h264_nvenc") ? EncoderCapabilities.ProbeResult.passed()
+                    : EncoderCapabilities.ProbeResult.failed("unexpected software probe");
+        });
+        check(selected.available() && selected.encoder().equals("h264_nvenc")
+                && selected.executable().equals("compatible-ffmpeg"), "compatible FFmpeg NVENC wins over newer software fallback");
+        check(attempts.equals(List.of("new-ffmpeg/h264_nvenc", "compatible-ffmpeg/h264_nvenc")),
+                "all hardware candidates are attempted before any software encoder");
+        EncoderCapabilities software = EncoderCapabilities.chooseEncoder(List.of(tools.get(0)), (tool, encoder) ->
+                encoder.equals("h264_nvenc") ? EncoderCapabilities.ProbeResult.failed(
+                        "Driver does not support the required nvenc API version. Required: 13.1 Found: 11.1\\nThe minimum required Nvidia driver for nvenc is 610.00 or newer")
+                        : EncoderCapabilities.ProbeResult.passed());
+        check(software.encoder().equals("libx264") && software.description().contains("Software H.264")
+                && software.description().contains("NVENC API mismatch") && software.description().contains("610.00"),
+                "software status explains the exact stale NVENC driver requirement");
+        check(EncoderCapabilities.configuredExecutables("custom-ffmpeg", "environment-ffmpeg")
+                .equals(List.of("custom-ffmpeg", "environment-ffmpeg")), "explicit FFmpeg paths retain precedence order");
     }
 
     private static void jpegFallback() throws Exception {
@@ -135,7 +176,7 @@ public final class RecordingSettingsCheck {
         RecordingStore store = new RecordingStore(fixtures.resolve("jpeg"), errors::add);
         RecordingEntry initial = store.create("settings test", 1_700_000_000_000L, 64, 48, 60);
         RecordingSession session = new RecordingSession(store, initial, errors::add,
-                CompletableFuture.completedFuture(EncoderCapabilities.unavailable("isolated JPEG fallback")), new CaptureOptions(64, 48, 60, 16));
+                CompletableFuture.completedFuture(EncoderCapabilities.unavailable("isolated JPEG fallback")), new CaptureOptions(64, 48, 60, 16000));
         BufferedImage image = new BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB);
         check(session.submit(0, image, image), "custom-bitrate JPEG fallback accepts frames");
         session.requestStop(100);
@@ -152,21 +193,21 @@ public final class RecordingSettingsCheck {
         RecordingStore store = new RecordingStore(fixtures.resolve("real-bitrate"), errors::add);
         EncoderCapabilities detected = EncoderCapabilities.detectAsync(store.directory(), "NVIDIA").get(35, TimeUnit.SECONDS);
         check(detected.available(), "real FFmpeg encoder detection succeeds");
-        EncoderCapabilities software = detected.softwareFallback(320, 180, 30, 2, 8);
+        EncoderCapabilities software = detected.softwareFallback(320, 180, 30, 2, 8000);
         check(software.available() && software.encoder().equals("libx264"), "software fallback probe accepts the selected bitrate");
-        check(software.forFormat(320, 180, 30, 2, 1).available(), "format probe accepts the selected bitrate");
-        long low = recordNoise(store, software, 1), high = recordNoise(store, software, 8);
-        check(high > low * 1.5, "real encoded output size responds to bitrate: 1 Mbps=" + low + " bytes, 8 Mbps=" + high + " bytes");
-        EncoderCapabilities selected = detected.forFormat(320, 180, 30, 2, 16);
+        check(software.forFormat(320, 180, 30, 2, 1000).available(), "format probe accepts the selected bitrate");
+        long low = recordNoise(store, software, 1000), high = recordNoise(store, software, 8000);
+        check(high > low * 1.5, "real encoded output size responds to bitrate: 1000 Kbps=" + low + " bytes, 8000 Kbps=" + high + " bytes");
+        EncoderCapabilities selected = detected.forFormat(320, 180, 30, 2, 16000);
         check(selected.available(), "selected encoder format probe accepts custom bitrate");
         if (selected.hardwareAccelerated()) {
-            long hardwareBytes = recordNoise(store, selected, 16);
+            long hardwareBytes = recordNoise(store, selected, 16000);
             check(hardwareBytes > 0, "selected hardware encoder produces custom-bitrate video");
-            System.out.println("Real selected hardware output: " + selected.description() + "; 16 Mbps=" + hardwareBytes + " bytes");
+            System.out.println("Real selected hardware output: " + selected.description() + "; 16000 Kbps=" + hardwareBytes + " bytes");
         }
         check(errors.isEmpty(), "real bitrate recording has no storage errors: " + errors);
         store.closeReaders();
-        System.out.println("Real dual-track libx264 output: 1 Mbps=" + low + " bytes; 8 Mbps=" + high + " bytes; detected=" + detected.description());
+        System.out.println("Real dual-track libx264 output: 1000 Kbps=" + low + " bytes; 8000 Kbps=" + high + " bytes; detected=" + detected.description());
     }
 
     private static long recordNoise(RecordingStore store, EncoderCapabilities capabilities, int bitrate) throws Exception {
@@ -187,7 +228,7 @@ public final class RecordingSettingsCheck {
         check(errors.isEmpty(), "real bitrate encoder succeeds " + bitrate + ": " + errors);
         RecordingEntry saved = store.list().stream().filter(entry -> entry.id().equals(initial.id())).findFirst().orElseThrow();
         check(saved.frameCount() == 60 && store.frames(saved).get(0).isVideo(), "custom bitrate uses H.264 storage rather than JPEG " + bitrate);
-        check(session.encoderDescription().contains(bitrate + " Mbps target"), "active encoder reports selected bitrate " + bitrate);
+        check(session.encoderDescription().contains(bitrate + " Kbps target"), "active encoder reports selected bitrate " + bitrate);
         check(session.encoderDescription().startsWith(capabilities.description()), "selected encoder actually handles the custom bitrate " + capabilities.description());
         return Files.size(store.videoPath(initial.id, VideoFrameIndex.CLEAN)) + Files.size(store.videoPath(initial.id, VideoFrameIndex.HUD));
     }

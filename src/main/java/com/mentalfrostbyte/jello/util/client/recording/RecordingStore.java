@@ -1,5 +1,7 @@
 package com.mentalfrostbyte.jello.util.client.recording;
 
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -50,6 +52,7 @@ final class RecordingStore {
     private final Object previewLock = new Object();
     private VideoFrameReader previewReader;
     private String previewRecording;
+    private int previewWidth, previewHeight;
 
     RecordingStore(Path directory, Consumer<String> warnings) throws IOException {
         this.root = directory.toAbsolutePath().normalize();
@@ -249,22 +252,108 @@ final class RecordingStore {
     }
 
     BufferedImage readFrame(RecordingEntry entry, long timeMillis, boolean includeHud) throws IOException {
+        return readFrame(entry, timeMillis, includeHud, entry == null ? 0 : entry.width, entry == null ? 0 : entry.height);
+    }
+    BufferedImage readPreviewFrame(RecordingEntry entry, long timeMillis, boolean includeHud, int maxWidth, int maxHeight) throws IOException {
+        if (maxWidth < 1 || maxHeight < 1) throw new IllegalArgumentException("Preview bounds must be positive");
+        if (entry == null) throw new IOException("Choose a recording to preview");
+        double scale = Math.min(1.0, Math.min(maxWidth / (double) entry.width, maxHeight / (double) entry.height));
+        int width = Math.max(1, (int) Math.round(entry.width * scale));
+        int height = Math.max(1, (int) Math.round(entry.height * scale));
+        return readFrame(entry, timeMillis, includeHud, width, height);
+    }
+    private BufferedImage readFrame(RecordingEntry entry, long timeMillis, boolean includeHud, int width, int height) throws IOException {
         FrameRef frame = frameAt(frames(entry), timeMillis);
-        if (!frame.isVideo()) return FrameCodec.read(frame.path, frame.header, includeHud);
+        if (!frame.isVideo()) return resize(FrameCodec.read(frame.path, frame.header, includeHud), width, height);
         synchronized (previewLock) {
-            if (previewReader == null || !entry.id.equals(previewRecording)) {
-                closeReaders();
-                previewReader = new VideoFrameReader(this, entry.width, entry.height);
-                previewRecording = entry.id;
+            if (previewReader == null || !entry.id.equals(previewRecording) || width != previewWidth || height != previewHeight) {
+                closeReaderLocked();
+                previewReader = new VideoFrameReader(this, width, height);
+                previewRecording = entry.id; previewWidth = width; previewHeight = height;
             }
             try { return previewReader.image(frame, includeHud); }
-            catch (IOException failure) { closeReaders(); throw failure; }
+            catch (IOException failure) { closeReaderLocked(); throw failure; }
         }
     }
+    private static BufferedImage resize(BufferedImage source, int width, int height) {
+        if (source.getWidth() == width && source.getHeight() == height && source.getType() == BufferedImage.TYPE_INT_RGB) return source;
+        BufferedImage result = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = result.createGraphics();
+        try {
+            graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            graphics.drawImage(source, 0, 0, width, height, null);
+        } finally { graphics.dispose(); }
+        return result;
+    }
     void closeReaders() {
-        synchronized (previewLock) {
-            if (previewReader != null) previewReader.close();
-            previewReader = null; previewRecording = null;
+        synchronized (previewLock) { closeReaderLocked(); }
+    }
+    private void closeReaderLocked() {
+        if (previewReader != null) previewReader.close();
+        previewReader = null; previewRecording = null; previewWidth = previewHeight = 0;
+    }
+
+    synchronized void delete(RecordingEntry requested) throws IOException {
+        load();
+        Stored stored = requireStored(requested);
+        if (!stored.complete || stored.entry.frameCount == 0) throw new IOException("Wait for the recording to finish saving before deleting it");
+        Path source = folder(stored.entry.id);
+        if (!Files.isDirectory(source, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(source)) throw new IOException("Recording folder is unavailable or unsafe");
+        List<Path> contents = new ArrayList<>();
+        long bytes = 0;
+        Path frameFolder = child(source, "frames");
+        try (DirectoryStream<Path> children = Files.newDirectoryStream(source)) {
+            for (Path child : children) {
+                String name = child.getFileName().toString();
+                if (name.equals("frames")) {
+                    if (!Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(child)) throw new IOException("Unsafe recording frames directory");
+                    contents.add(child);
+                    try (DirectoryStream<Path> frames = Files.newDirectoryStream(child)) {
+                        for (Path frame : frames) {
+                            String frameName = frame.getFileName().toString();
+                            if (!(FRAME_NAME.matcher(frameName).matches() || frameName.equals(".recording-uncommitted.tmp"))
+                                    || Files.isSymbolicLink(frame) || !Files.isRegularFile(frame, LinkOption.NOFOLLOW_LINKS)) {
+                                throw new IOException("Refusing to delete an unexpected or unsafe recording frame path");
+                            }
+                            contents.add(frame); bytes = Math.addExact(bytes, Files.size(frame));
+                        }
+                    }
+                } else if (List.of("recording.meta", "recording.meta.bak", VideoFrameIndex.INDEX, VideoFrameIndex.CLEAN,
+                        VideoFrameIndex.HUD, ".clean.mkv.part", ".hud.mkv.part", ".video-times.part").contains(name)) {
+                    if (Files.isSymbolicLink(child) || !Files.isRegularFile(child, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Unsafe recording file");
+                    contents.add(child); bytes = Math.addExact(bytes, Files.size(child));
+                } else throw new IOException("Refusing to delete an unexpected recording path: " + name);
+            }
+        }
+        if (!contents.contains(frameFolder)) throw new IOException("Recording frames directory is missing");
+        closeReaders();
+        Path tombstone = child(root, ".deleting-" + stored.entry.id);
+        try { Files.move(source, tombstone, java.nio.file.StandardCopyOption.ATOMIC_MOVE); }
+        catch (java.nio.file.AtomicMoveNotSupportedException unsupported) { throw new IOException("This filesystem cannot safely stage recording deletion", unsupported); }
+        entries.remove(stored.entry.id);
+        try {
+            List<Path> staged = contents.stream().map(source::relativize).map(tombstone::resolve).sorted(java.util.Comparator.comparingInt(Path::getNameCount).reversed()).toList();
+            Path stagedFrames = tombstone.resolve("frames");
+            for (Path path : staged) {
+                Path parent = path.getParent();
+                if (Files.isSymbolicLink(tombstone) || !path.toAbsolutePath().normalize().startsWith(tombstone)
+                        || !(parent.equals(tombstone) || parent.equals(stagedFrames))
+                        || Files.isSymbolicLink(parent) || Files.isSymbolicLink(path)) throw new IOException("Recording deletion path changed or became unsafe");
+                boolean directory = path.equals(stagedFrames);
+                if (directory ? !Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS) : !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                    throw new IOException("Recording deletion path changed type");
+                }
+                Files.delete(path);
+            }
+            Files.delete(tombstone);
+            releaseBytes(bytes);
+        } catch (IOException failure) {
+            long remaining = 0;
+            try (Stream<Path> paths = Files.walk(tombstone)) {
+                for (Path path : (Iterable<Path>) paths::iterator) if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) remaining = Math.addExact(remaining, Files.size(path));
+            } catch (IOException countFailure) { failure.addSuppressed(countFailure); }
+            releaseBytes(Math.max(0, bytes - remaining));
+            throw new IOException("Recording was removed from the library, but some local files could not be cleaned up: " + failure.getMessage(), failure);
         }
     }
 

@@ -4,6 +4,10 @@ import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRenderEntity;
 import com.mentalfrostbyte.jello.module.Module;
+import com.mentalfrostbyte.jello.module.impl.render.Chams;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderBuffers;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
+import com.mentalfrostbyte.jello.module.settings.impl.ColorSetting;
 import com.mentalfrostbyte.jello.util.client.ClientMode;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mojang.blaze3d.matrix.MatrixStack;
@@ -63,6 +67,9 @@ public final class ShadowEspMultiEntityGlCheck {
             bufferOwnership(fixture);
             multipleSkinsAndPasses(fixture);
             failuresRestoreAndRecover(fixture);
+            chamsMaterialsAndRecovery(fixture);
+            cachedStateRestoration();
+            boxPrimitiveIsolation();
             check(GL11.glGetError() == GL11.GL_NO_ERROR, "no OpenGL errors");
             System.out.println("ShadowEspMultiEntityGlCheck: " + checks + " assertions passed");
         } finally {
@@ -168,6 +175,131 @@ public final class ShadowEspMultiEntityGlCheck {
         }
     }
 
+    private static void chamsMaterialsAndRecovery(Fixture fixture) {
+        TestChams chams = new TestChams();
+        chams.enabled = true;
+        chams.ownedBuffers();
+        for (BufferBuilder builder : fixture.vanilla.fixedBuffers.values())
+            check(builder.getRenderTypeBuffer() == fixture.vanilla.getBufferSource(), "Chams never steals native builder ownership");
+        ((ColorSetting) chams.settingMap.get("Fill Color")).rainbow = false;
+        ((ColorSetting) chams.settingMap.get("Fill Color")).setCurrentValue(0xFFCC3311);
+        ((ColorSetting) chams.settingMap.get("Outline Color")).setCurrentValue(0xFF22DD66);
+        for (String mode : new String[]{"Fill", "Outline", "Both"}) {
+            chams.setSetting("Mode", mode);
+            reset();
+            GL11.glClearDepth(0);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+            GL11.glClearDepth(1);
+            chams.draws = 0;
+            Map<String, String> before = state();
+            chams.onRender3D(new EventRender3D());
+            check(before.equals(state()), "Chams restores driver state in " + mode);
+            check(chams.draws == (mode.equals("Fill") ? 6 : 12), "all Chams entities submitted in " + mode);
+            for (int i = 0; i < 6; i++) {
+                int x = 20 + i * 36;
+                check(rgba(x + 8, 78) == (mode.equals("Outline") ? 0 : 0xCC3311FF), "flat fill ignores material colors for entity " + i);
+                if (!mode.equals("Fill")) check(hasColor(x - 3, 57, x + 19, 99, 0x22DD66FF), "configured Chams outline survives material setup " + i);
+                check(fixture.entities.get(i).getFireTimer() == (i == 0 ? -7 : 137 + i), "Chams restores exact ticks without seconds conversion");
+            }
+            check(!RenderUtil.stencilOpInProgress, "Chams closes stencil in " + mode);
+        }
+        chams.setSetting("Mode", "Both");
+        for (int fail : new int[]{2, 8}) {
+            reset();
+            chams.draws = 0; chams.failDraw = fail;
+            Map<String, String> before = state();
+            boolean failed = false;
+            try { chams.onRender3D(new EventRender3D()); } catch (ExpectedFailure expected) { failed = true; }
+            check(failed, "Chams renderer failure propagates");
+            check(before.equals(state()), "Chams exception restores all driver state");
+            check(!RenderUtil.stencilOpInProgress && fixture.minecraft.gameSettings.entityShadows, "Chams exception restores stencil and shadows");
+            com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag nameProbe =
+                    new com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag(fixture.entities.get(0));
+            chams.onRenderNameTag(nameProbe);
+            check(!nameProbe.cancelled, "Chams exception restores normal nametags");
+            chams.failDraw = 0; chams.draws = 0;
+            chams.onRender3D(new EventRender3D());
+            check(chams.draws == 12 && rgba(208, 78) == 0xCC3311FF, "Chams recovers after discarding partial geometry");
+        }
+    }
+
+    private static void cachedStateRestoration() {
+        reset();
+        GL11.glDisable(GL11.GL_FOG);
+        GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL);
+        GL11.glDisable(GL11.GL_POLYGON_OFFSET_LINE);
+        GL11.glFogf(GL11.GL_FOG_END, 33);
+        GL13.glClientActiveTexture(GL13.GL_TEXTURE0);
+        GL11.glColorMaterial(GL11.GL_FRONT, GL11.GL_AMBIENT);
+        GlStateManager.resyncUiState();
+        try (EspRenderState ignored = new EspRenderState()) {
+            GlStateManager.enableFog();
+            GlStateManager.fogEnd(7);
+            GlStateManager.enablePolygonOffset();
+            GlStateManager.enableLineOffset();
+            GlStateManager.colorMask(false, false, false, false);
+            GlStateManager.clientActiveTexture(GL13.GL_TEXTURE1);
+            GlStateManager.colorMaterial(GL11.GL_FRONT_AND_BACK, GL11.GL_AMBIENT_AND_DIFFUSE);
+        }
+        check(!GL11.glIsEnabled(GL11.GL_FOG) && GL11.glGetFloat(GL11.GL_FOG_END) == 33, "raw fog restored");
+        GlStateManager.enableFog();
+        GlStateManager.fogEnd(7);
+        GlStateManager.enablePolygonOffset();
+        GlStateManager.enableLineOffset();
+        GlStateManager.colorMask(false, false, false, false);
+        GlStateManager.clientActiveTexture(GL13.GL_TEXTURE1);
+        GlStateManager.colorMaterial(GL11.GL_FRONT_AND_BACK, GL11.GL_AMBIENT_AND_DIFFUSE);
+        check(GL11.glIsEnabled(GL11.GL_FOG) && GL11.glGetFloat(GL11.GL_FOG_END) == 7, "next world pass can set identical fog values");
+        check(GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL) && GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_LINE), "next pass can enable polygon offsets");
+        int[] colorMask = new int[4]; GL11.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, colorMask);
+        check(Arrays.equals(colorMask, new int[4]), "next pass can set identical color write mask");
+        check(GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE) == GL13.GL_TEXTURE1, "cached client texture agrees after restore");
+        check(GL11.glGetInteger(GL11.GL_COLOR_MATERIAL_FACE) == GL11.GL_FRONT_AND_BACK, "cached color material agrees after restore");
+        GL11.glDisable(GL11.GL_FOG); GL11.glDisable(GL11.GL_POLYGON_OFFSET_FILL); GL11.glDisable(GL11.GL_POLYGON_OFFSET_LINE);
+        GL13.glClientActiveTexture(GL13.GL_TEXTURE0);
+        reset();
+    }
+
+    private static void boxPrimitiveIsolation() {
+        reset();
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDepthMask(false);
+        for (int unit = 0; unit < 3; unit++) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+        }
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        GL11.glEnable(GL11.GL_LIGHTING);
+        GL11.glEnable(GL11.GL_FOG);
+        GL11.glEnable(GL11.GL_CULL_FACE);
+        GlStateManager.resyncUiState();
+        Map<String, String> before = state();
+        com.mentalfrostbyte.jello.util.game.world.BoundingBox box =
+                new com.mentalfrostbyte.jello.util.game.world.BoundingBox(60,60,-.25,100,100,.25);
+        RenderUtil.render3DColoredBox(box, 0x800080FF);
+        check(before.equals(state()), "filled world box preserves native state including multitexture");
+        check(alpha(80,80) >= 190 && alpha(80,80) <= 193, "transparent box renders each front/back face once");
+        RenderUtil.renderWireframeBox(box, 2, 0xFF00FF00);
+        check(before.equals(state()), "world wireframe preserves native state including multitexture");
+        GL11.glDisable(GL11.GL_LIGHTING); GL11.glDisable(GL11.GL_FOG);
+        for (int unit = 0; unit < 3; unit++) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit); GL11.glDisable(GL11.GL_TEXTURE_2D);
+        }
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        reset();
+    }
+
+    private static int rgba(int x, int y) {
+        ByteBuffer pixel = BufferUtils.createByteBuffer(4);
+        GL11.glReadPixels(x, y, 1, 1, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixel);
+        return (pixel.get(0) & 255) << 24 | (pixel.get(1) & 255) << 16 | (pixel.get(2) & 255) << 8 | pixel.get(3) & 255;
+    }
+
+    private static boolean hasColor(int x0, int y0, int x1, int y1, int color) {
+        for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) if (rgba(x, y) == color) return true;
+        return false;
+    }
+
     private static Map<String, String> state() {
         Map<String, String> out = new LinkedHashMap<>();
         for (int key : new int[]{GL11.GL_DEPTH_FUNC, GL11.GL_STENCIL_FUNC, GL11.GL_STENCIL_REF,
@@ -182,6 +314,21 @@ public final class ShadowEspMultiEntityGlCheck {
         out.put("mask", Arrays.toString(masks));
         int[] polygon = new int[2]; GL11.glGetIntegerv(GL11.GL_POLYGON_MODE, polygon);
         out.put("polygon", Arrays.toString(polygon));
+        out.put("fog", "" + GL11.glIsEnabled(GL11.GL_FOG));
+        out.put("lighting", "" + GL11.glIsEnabled(GL11.GL_LIGHTING));
+        out.put("cull", "" + GL11.glIsEnabled(GL11.GL_CULL_FACE));
+        out.put("blend", "" + GL11.glIsEnabled(GL11.GL_BLEND));
+        for (int key : new int[]{GL14.GL_BLEND_SRC_RGB, GL14.GL_BLEND_DST_RGB, GL14.GL_BLEND_SRC_ALPHA,
+                GL14.GL_BLEND_DST_ALPHA, GL20.GL_CURRENT_PROGRAM, GL30.GL_DRAW_FRAMEBUFFER_BINDING,
+                GL30.GL_READ_FRAMEBUFFER_BINDING, GL30.GL_VERTEX_ARRAY_BINDING, GL15.GL_ARRAY_BUFFER_BINDING,
+                GL13.GL_CLIENT_ACTIVE_TEXTURE}) out.put("state:" + key, "" + GL11.glGetInteger(key));
+        int active = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        for (int unit = 0; unit < 3; unit++) {
+            GL13.glActiveTexture(GL13.GL_TEXTURE0 + unit);
+            out.put("textureEnabled:" + unit, "" + GL11.glIsEnabled(GL11.GL_TEXTURE_2D));
+            out.put("textureBinding:" + unit, "" + GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D));
+        }
+        GL13.glActiveTexture(active);
         return out;
     }
 
@@ -294,6 +441,26 @@ public final class ShadowEspMultiEntityGlCheck {
             out.pos(x0, y1, 0).color(255, 255, 255, 255).endVertex();
         }
     }
+    private static final class TestChams extends Chams {
+        final RenderType first = TestShadow.type("chams_test_first");
+        final RenderType second = TestShadow.type("chams_test_second");
+        int draws, failDraw;
+        EspRenderBuffers ownedBuffers() { return getRenderBuffer(); }
+        @Override protected boolean isValid(Entity entity) { return true; }
+        @Override protected void renderEntity(Entity entity, Vector3d camera, float partial, IRenderTypeBuffer buffers) {
+            TestEntity test = (TestEntity) entity;
+            check(test.getFireTimer() == 0 && !test.burning, "Chams only suppresses fire while drawing");
+            com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag nameProbe =
+                    new com.mentalfrostbyte.jello.event.impl.game.render.EventRenderNameTag(entity);
+            onRenderNameTag(nameProbe);
+            check(nameProbe.cancelled, "Chams model pass suppresses nametags");
+            int left = 20 + test.index * 36;
+            TestShadow.quad(buffers.getBuffer(first), left, 60, left + 16, 96);
+            TestShadow.quad(buffers.getBuffer(second), left + 4, 70, left + 12, 86);
+            if (++draws == failDraw) throw new ExpectedFailure();
+        }
+    }
+
     private static final class TestEntity extends ArmorStandEntity {
         int index; boolean burning;
         private TestEntity() { super((World) null, 0, 0, 0); }

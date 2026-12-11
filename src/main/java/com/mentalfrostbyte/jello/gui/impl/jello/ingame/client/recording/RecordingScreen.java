@@ -80,6 +80,21 @@ public final class RecordingScreen extends Screen {
         submit(()->service.rename(source,value.strip()),result->{RecordingEntry renamed=(RecordingEntry)result;state.selected=renamed;state.closeDialog();
             state.entries=state.entries.stream().map(e->e.id().equals(renamed.id())?renamed:e).toList();state.message("Recording renamed.",false);nextRefresh=0;});
     }
+    private record Deletion(List<RecordingEntry> entries,String error) { }
+    void delete(RecordingEntry entry) {
+        if(entry==null||state.busy||!service.canDeleteRecordings())return;
+        confirm("Delete recording?","Permanently delete “"+entry.name()+"” and both captured tracks? Completed exports are kept.","Delete",()->{
+            if(state.busy||!service.canDeleteRecordings()){state.message("Stop recording and wait for exports before deleting a recording.",true);return;}
+            canvas.invalidateRecording(entry.id());state.message("Deleting recording…",false);
+            submit(()->{String failure=null;try{service.delete(entry);}catch(Exception ex){failure=message(ex);}
+                return new Deletion(service.list(),failure);},result->{Deletion deleted=(Deletion)result;
+                state.entries=List.copyOf(deleted.entries);nextRefresh=System.currentTimeMillis()+3000;
+                if(deleted.error!=null||deleted.entries.stream().anyMatch(e->e.id().equals(entry.id())))canvas.restoreRecording(entry.id());
+                if(state.selected!=null&&state.selected.id().equals(entry.id())){state.selected=null;state.timeline=null;state.undo.clear();state.splits.clear();state.dirty=false;state.playing=false;}
+                state.message(deleted.error==null?"Recording deleted.":deleted.error,deleted.error!=null);
+            });
+        });
+    }
     void openFolder() {
         submit(()->{Files.createDirectories(service.directory());return service.directory();},path->Util.getOSType().openFile(((java.nio.file.Path)path).toFile()));
     }
@@ -97,7 +112,7 @@ public final class RecordingScreen extends Screen {
         else leave(()->Minecraft.getInstance().displayGuiScreen(new ClickGuiHolder(new StringTextComponent("Click GUI"))),"Return to Click GUI?");
     }
     private void backToLibrary(){
-        Runnable back=()->{state.page=RecordingState.Page.LIST;state.selected=null;state.timeline=null;state.hiddenUi=false;state.playing=false;state.dirty=false;state.scroll=0;state.undo.clear();state.splits.clear();canvas.clearFocus();refresh();};
+        Runnable back=()->{canvas.releasePreviewReaderAsync();state.page=RecordingState.Page.LIST;state.selected=null;state.timeline=null;state.hiddenUi=false;state.playing=false;state.dirty=false;state.scroll=0;state.undo.clear();state.splits.clear();canvas.clearFocus();refresh();};
         if(state.dirty)confirm("Discard clip changes?","This editing session will be discarded. Your original recording and completed exports are kept.","Discard changes",back);
         else back.run();
     }
@@ -117,13 +132,17 @@ public final class RecordingScreen extends Screen {
     void captureSettings(){if(state.busy||!service.canChangePreferences())return;state.page=RecordingState.Page.CAPTURE;state.scroll=0;canvas.beginSettings();service.prepareEncoder();}
     void changeCapture(CaptureOptions options){
         if(state.busy)return;
-        try{service.captureOptions(options);state.message("Recording settings saved.",false);}
+        try{service.captureOptions(options);canvas.captureSaved();service.prepareEncoder();state.message("Recording settings saved.",false);}
         catch(Exception error){state.message(message(error),true);}
     }
     void bitrate(String value){
-        try{int rate=Integer.parseInt(value.strip());CaptureOptions before=service.captureOptions();
+        if(state.busy||!service.canChangePreferences())return;
+        try{String input=value==null?"":value.strip();
+            int rate=input.equalsIgnoreCase("auto")?0:Integer.parseInt(input);
+            if(rate<0||rate>CaptureOptions.MAX_BITRATE_KBPS)throw new IllegalArgumentException();
+            CaptureOptions before=service.captureOptions();
             changeCapture(new CaptureOptions(before.width(),before.height(),before.fps(),rate));}
-        catch(Exception error){state.message("Enter a video bitrate from 1 to 200 Mbps, or choose Auto.",true);}
+        catch(Exception error){state.message("Enter 1–200000 Kbps, or 0 / Auto for automatic quality.",true);}
     }
     void recordingKey(int key){
         if(state.busy)return;

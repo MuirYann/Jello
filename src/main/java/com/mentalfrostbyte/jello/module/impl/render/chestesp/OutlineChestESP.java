@@ -3,6 +3,7 @@ package com.mentalfrostbyte.jello.module.impl.render.chestesp;
 import com.mentalfrostbyte.jello.event.impl.game.render.EventRender3D;
 import com.mentalfrostbyte.jello.module.Module;
 import com.mentalfrostbyte.jello.module.data.ModuleCategory;
+import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.EspRenderState;
 import com.mentalfrostbyte.jello.module.impl.render.jello.esp.util.RenderShapeMode;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
@@ -10,13 +11,11 @@ import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
 import com.mentalfrostbyte.jello.util.game.world.BoundingBox;
 import com.mentalfrostbyte.jello.util.game.world.PositionUtil;
 import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.tileentity.ChestTileEntity;
 import net.minecraft.tileentity.EnderChestTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TrappedChestTileEntity;
 import org.lwjgl.opengl.GL11;
-import org.newdawn.slick.opengl.TextureImpl;
 import team.sdhq.eventBus.annotations.EventTarget;
 
 public class OutlineChestESP extends Module {
@@ -25,24 +24,29 @@ public class OutlineChestESP extends Module {
     }
 
     @EventTarget
-    public void method16963(EventRender3D var1) {
-        if (this.isEnabled()) {
-            if (mc.player != null && mc.world != null) {
-                this.method16965();
+    public void method16963(EventRender3D event) {
+        if (!isEnabled() || mc.player == null || mc.world == null) return;
+        try (EspRenderState ignored = new EspRenderState()) {
+            boolean stencil = false;
+            try {
+                method16965();
                 RenderUtil.beginStencilWrite();
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                this.method16964(false);
+                stencil = true;
+                RenderSystem.colorMask(false, false, false, false);
+                GL11.glColorMask(false, false, false, false);
+                RenderSystem.depthMask(false);
+                GL11.glDepthMask(false);
+                method16964(false);
                 RenderUtil.configureStencilTest(RenderShapeMode.OUTLINE);
+                RenderSystem.colorMask(true, true, true, true);
+                GL11.glColorMask(true, true, true, true);
+                RenderSystem.depthMask(false);
+                GL11.glDepthMask(false);
                 GL11.glLineWidth(3.0F);
-                RenderSystem.alphaFunc(518, 0.0F);
-                RenderSystem.enableAlphaTest();
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 0.1F);
-                GL11.glEnable(3042);
-                GL11.glDisable(2896);
-                this.method16964(true);
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                RenderUtil.endStencilWrite();
-                this.method16966();
+                GL11.glAlphaFunc(GL11.GL_ALWAYS, 0);
+                method16964(true);
+            } finally {
+                if (stencil) RenderUtil.endStencilWrite();
             }
         }
     }
@@ -102,14 +106,5 @@ public class OutlineChestESP extends Module {
         mc.gameRenderer.lightmapTexture.disableLightmap();
     }
 
-    private void method16966() {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glDisable(2896);
-        GL11.glEnable(3553);
-        GL11.glEnable(2903);
-        RenderSystem.glMultiTexCoord2f(33986, 240.0F, 240.0F);
-        TextureImpl.unbind();
-        mc.getTextureManager().bindTexture(TextureManager.RESOURCE_LOCATION_EMPTY);
-        mc.gameRenderer.lightmapTexture.enableLightmap();
-    }
+
 }

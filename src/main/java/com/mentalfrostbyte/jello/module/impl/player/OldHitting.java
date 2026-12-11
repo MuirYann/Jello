@@ -11,70 +11,24 @@ import com.mentalfrostbyte.jello.module.data.ModuleCategory;
 import com.mentalfrostbyte.jello.module.impl.combat.KillAura;
 import com.mentalfrostbyte.jello.module.settings.impl.ModeSetting;
 import com.mentalfrostbyte.jello.module.settings.impl.NumberSetting;
-import com.mentalfrostbyte.jello.util.game.player.combat.CombatUtil;
-import com.mentalfrostbyte.jello.util.game.player.tracker.PacketOrderTracker;
 import com.mojang.blaze3d.matrix.MatrixStack;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import net.minecraft.block.*;
 import net.minecraft.inventory.EquipmentSlotType;
 import net.minecraft.item.Items;
 import net.minecraft.item.ShieldItem;
 import net.minecraft.item.SwordItem;
 import net.minecraft.network.play.server.SEntityEquipmentPacket;
+import net.minecraft.util.Hand;
 import net.minecraft.util.HandSide;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.BlockRayTraceResult;
 import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.RayTraceResult;
 import net.minecraft.util.math.vector.Vector3f;
 import team.sdhq.eventBus.annotations.EventTarget;
 import team.sdhq.eventBus.annotations.priority.HigherPriority;
 import team.sdhq.eventBus.annotations.priority.LowerPriority;
 
-import java.util.Arrays;
-import java.util.List;
-
 public class OldHitting extends Module {
-
-
-
-
-
-
-    /** Real legacy item-use slowdown; fake blocking is kept in a separate render state. */
-    public static boolean field23408 = false;
     private boolean visualBlocking;
 
-
-
-
-    private boolean field23409;
-
-
-
-
-    private boolean pendingManualBlockPacket;
-
-    private static final List<Block> INTERACTABLE_BLOCKS = Arrays.asList(
-            Blocks.CHEST,
-            Blocks.ENDER_CHEST,
-            Blocks.TRAPPED_CHEST,
-            Blocks.CRAFTING_TABLE,
-            Blocks.BEACON,
-            Blocks.FURNACE,
-            Blocks.BLAST_FURNACE,
-            Blocks.ENCHANTING_TABLE,
-            Blocks.ANVIL,
-            Blocks.CHIPPED_ANVIL,
-            Blocks.DAMAGED_ANVIL,
-            Blocks.DISPENSER,
-            Blocks.NOTE_BLOCK,
-            Blocks.LEVER,
-            Blocks.HOPPER,
-            Blocks.DROPPER,
-            Blocks.REPEATER,
-            Blocks.COMPARATOR
-    );
 
     public OldHitting() {
         super(ModuleCategory.PLAYER, "OldHitting", "Reverts to 1.7/1.8 hitting");
@@ -108,73 +62,20 @@ public class OldHitting extends Module {
             return;
         }
 
-        if (mc.player == null || mc.world == null) {
-            resetOldBlockingState();
-            return;
-        }
-
-        if (!shouldRunOldHitting()) {
-            resetOldBlockingState();
-            return;
-        }
-
-        boolean holdingSword = mc.player.getHeldItemMainhand() != null
-                && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem;
-
-        boolean holdingUse = mc.gameSettings.keyBindUseItem.isKeyDown();
-        boolean holdingAttack = mc.gameSettings.keyBindAttack.isKeyDown();
-        boolean allowedTarget = canUseOldBlockOnCurrentTarget();
-        boolean manualOldBlock = holdingSword && holdingUse && allowedTarget;
-        boolean killAuraBlocking = isKillAuraAutoBlocking();
-        boolean shouldShowOldBlock = holdingSword && (manualOldBlock || killAuraBlocking);
-
-
-
-
-
-
-        boolean auraUsingItem = KillAura.autoBlockController != null
-                && KillAura.autoBlockController.isMovementBlocking();
-        boolean shouldOldBlock = manualOldBlock && !auraUsingItem;
-
-        boolean wasBlocking = this.field23409;
-
-        setOldBlockingState(shouldShowOldBlock);
-        field23408 = holdingSword && (manualOldBlock || auraUsingItem);
-        this.field23409 = shouldOldBlock;
-        if (shouldOldBlock && !wasBlocking) {
-            this.pendingManualBlockPacket = true;
-        }
-
-        if (!shouldOldBlock) {
-            this.pendingManualBlockPacket = false;
-            return;
-        }
-
-
-
-
-
-
-        if (this.pendingManualBlockPacket && !holdingAttack && canInjectBlockPacket()) {
-            this.pendingManualBlockPacket = false;
-            CombatUtil.block();
-        }
+        updateOldBlockingState();
     }
 
+    private void updateOldBlockingState() {
+        if (mc.player == null || mc.world == null || !shouldRunOldHitting()) {
+            resetOldBlockingState();
+            return;
+        }
 
-
-
-
-
-
-
-    private boolean canInjectBlockPacket() {
-        PacketOrderTracker tracker = Client.getInstance().packetOrderTracker;
-        return tracker == null
-                || (tracker.canSendUseItemPacket()
-                        && !tracker.hasUsedItemThisInterval()
-                        && tracker.isUseItemOrderValid());
+        boolean holdingSword = mc.player.getHeldItemMainhand().getItem() instanceof SwordItem;
+        boolean manualOldBlock = JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_8)
+                && mc.player.isHandActive() && mc.player.getActiveHand() == Hand.MAIN_HAND
+                && mc.player.getActiveItemStack().getItem() instanceof SwordItem;
+        setOldBlockingState(holdingSword && (manualOldBlock || isKillAuraAutoBlocking()));
     }
 
     private boolean shouldRunOldHitting() {
@@ -186,23 +87,16 @@ public class OldHitting extends Module {
 
     private boolean isKillAuraAutoBlocking() {
         KillAura ka = (KillAura) Client.getInstance().moduleManager.getModuleByClass(KillAura.class);
-        if (ka == null || !ka.isEnabled()) {
-            return false;
-        }
-        String mode = ka.getStringSettingValueByName("Autoblock Mode");
-        if (mode == null || mode.equals("None")) {
-            return false;
-        }
-        return KillAura.targetEntity != null
-                && mc.player != null
-                && mc.player.getHeldItemMainhand().getItem() instanceof SwordItem;
+        return ka != null && ka.isAutoblockActive();
+    }
+
+    @Override
+    public void onDisable() {
+        resetOldBlockingState();
     }
 
     private void resetOldBlockingState() {
-        field23408 = false;
         setOldBlockingState(false);
-        this.field23409 = false;
-        this.pendingManualBlockPacket = false;
     }
 
     private void setOldBlockingState(boolean blocking) {
@@ -219,42 +113,6 @@ public class OldHitting extends Module {
         } else {
             ViaManager.entities.remove(mc.player);
         }
-    }
-
-    private boolean canUseOldBlockOnCurrentTarget() {
-        if (mc.player == null || mc.world == null || mc.objectMouseOver == null) {
-            return true;
-        }
-
-        if (mc.player.isSneaking()) {
-            return true;
-        }
-
-        if (mc.objectMouseOver.getType() != RayTraceResult.Type.BLOCK) {
-            return true;
-        }
-
-        BlockRayTraceResult blockRayTrace = (BlockRayTraceResult) mc.objectMouseOver;
-        BlockPos blockPos = blockRayTrace.getPos();
-        Block block = mc.world.getBlockState(blockPos).getBlock();
-
-        if (INTERACTABLE_BLOCKS.contains(block)) {
-            return false;
-        }
-
-        if (block instanceof WoodButtonBlock) {
-            return false;
-        }
-
-        if (block instanceof StoneButtonBlock) {
-            return false;
-        }
-
-        if (block instanceof FenceGateBlock) {
-            return false;
-        }
-
-        return !(block instanceof DoorBlock) || block == Blocks.IRON_DOOR;
     }
 
     @EventTarget
@@ -287,6 +145,7 @@ public class OldHitting extends Module {
             return;
         }
 
+        updateOldBlockingState();
         float swingProgress = event.getSwingProgress();
 
         event.getMatrix().translate(

@@ -10,7 +10,6 @@ import com.mentalfrostbyte.jello.util.client.render.Resources;
 import com.mentalfrostbyte.jello.util.client.render.theme.ClientColors;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil;
 import com.mentalfrostbyte.jello.util.game.render.RenderUtil2;
-import com.mentalfrostbyte.jello.util.system.math.smoothing.QuadraticEasing;
 import net.minecraft.util.math.vector.Vector3i;
 
 import java.util.ArrayList;
@@ -99,6 +98,7 @@ public class WaypointList extends ScrollableContentPanel {
                         Client.getInstance()
                                 .waypointsManager
                                 .method29993(new Waypoint2(var7.field21291, var7.field21292.getX(), var7.field21292.getZ(), var7.field21293));
+                        Client.getInstance().waypointsManager.method29991();
                         this.buttonList.method13237(var7);
                         this.field21209.remove(var3x);
                     }
@@ -107,58 +107,53 @@ public class WaypointList extends ScrollableContentPanel {
     }
 
     @Override
-    public void updatePanelDimensions(int newHeight, int newWidth) {
-        super.updatePanelDimensions(newHeight, newWidth);
-        this.field21209.sort((var0, var1x) -> var0.field21288 < var1x.field21288 + var0.getHeightA() / 2 ? -1 : 1);
-        int var5 = 0;
-        if (this.field21213 != null && !this.field21213.method13216() && this.field21212) {
-            this.field21213.method13608();
+    public void updatePanelDimensions(int mouseX, int mouseY) {
+        super.updatePanelDimensions(mouseX, mouseY);
+        this.field21209.sort(java.util.Comparator.comparingInt(waypoint ->
+                waypoint.method13216() ? waypoint.getYA() : waypoint.field21288));
+        if (this.field21213 != null && !this.field21213.method13216()) {
+            if (this.field21212) this.field21213.method13608();
+            this.saveWaypointOrder();
             this.field21213 = null;
-            this.field21212 = false;
         }
 
-        for (Waypoint var7 : this.field21209) {
-            if (!var7.method13216() && var7.field21290.getDirection() == Animation.Direction.BACKWARDS) {
-                var7.field21288 = var5 + 5;
+        Waypoint dragged = null;
+        int rowY = 5;
+        for (Waypoint waypoint : this.field21209) {
+            if (waypoint.method13216()) dragged = waypoint;
+            if (!waypoint.method13216() && waypoint.field21290.getDirection() == Animation.Direction.BACKWARDS) {
+                waypoint.field21288 = rowY;
             } else {
-                var7.field21288 = var7.getYA();
+                waypoint.field21288 = waypoint.getYA();
             }
-
-            var5 += var7.getHeightA();
+            rowY += waypoint.getHeightA();
         }
+        this.field21213 = dragged;
+        this.field21211.changeDirection(dragged == null ? Animation.Direction.BACKWARDS : Animation.Direction.FORWARDS);
+        this.field21212 = dragged != null && this.isOverTrash(mouseX, mouseY);
+    }
 
-        for (Waypoint var11 : this.field21209) {
-            if (var11.method13216()) {
-                this.field21211.changeDirection(Animation.Direction.FORWARDS);
-                if (newHeight > this.method13271() + 10
-                        && newHeight < this.method13271() + 50
-                        && newWidth < this.method13272() + this.getHeightA() - 10
-                        && newWidth > this.method13272() + this.getHeightA() - 50) {
-                    this.field21212 = true;
-                    this.field21213 = var11;
-                } else {
-                    this.field21212 = false;
-                    this.field21213 = null;
-                }
-                break;
-            }
+    private boolean isOverTrash(int mouseX, int mouseY) {
+        var local = this.screenToLocal(mouseX, mouseY);
+        return WaypointTrashTarget.contains(this.widthA, this.heightA, this.field21211.calcPercent(), local.x(), local.y())
+                && this.isWithinAncestorClips(mouseX, mouseY);
+    }
 
-            if (!var11.method13216() && this.field21211.getDirection() == Animation.Direction.FORWARDS) {
-                Client.getInstance().waypointsManager.getWaypoints().clear();
+    @Override
+    public void onClick2(int mouseX, int mouseY, int mouseButton) {
+        // Capture the release location before the draggable row clears its drag flag.
+        if (this.field21213 != null) this.field21212 = this.isOverTrash(mouseX, mouseY);
+        super.onClick2(mouseX, mouseY, mouseButton);
+    }
 
-                for (Waypoint var9 : this.field21209) {
-                    Client.getInstance()
-                            .waypointsManager
-                            .getWaypoints()
-                            .add(new Waypoint2(var9.field21291, var9.field21292.getX(), var9.field21292.getZ(), var9.field21293));
-                }
-
-                Collections.reverse(Client.getInstance().waypointsManager.getWaypoints());
-                Client.getInstance().waypointsManager.method29991();
-            }
-
-            this.field21211.changeDirection(Animation.Direction.BACKWARDS);
+    private void saveWaypointOrder() {
+        var saved = Client.getInstance().waypointsManager.getWaypoints();
+        saved.clear();
+        for (Waypoint waypoint : this.field21209) {
+            saved.add(new Waypoint2(waypoint.field21291, waypoint.field21292.getX(), waypoint.field21292.getZ(), waypoint.field21293));
         }
+        Collections.reverse(saved);
+        Client.getInstance().waypointsManager.method29991();
     }
 
     @Override
@@ -181,15 +176,17 @@ public class WaypointList extends ScrollableContentPanel {
         }
 
         super.draw(partialTicks);
-        int var8 = Math.round(QuadraticEasing.easeInQuad(1.0F - this.field21211.calcPercent(), 0.0F, 1.0F, 1.0F) * 30.0F);
-        RenderUtil.drawImage(
-                (float) (this.xA - var8 + 18),
-                (float) (this.heightA - 46),
-                22.0F,
-                26.0F,
-                Resources.trashcanPNG,
-                RenderUtil2.applyAlpha(!this.field21212 ? ClientColors.DEEP_TEAL.getColor() : ClientColors.PALE_YELLOW.getColor(), this.field21211.calcPercent() * 0.5F),
-                false
-        );
+        float progress = this.field21211.calcPercent();
+        var icon = WaypointTrashTarget.icon(WaypointTrashTarget.bounds(this.widthA, this.heightA, progress));
+        RenderUtil.scissorScreenArea(this);
+        try {
+            RenderUtil.drawImage(
+                    (float) (this.xA + icon.x()), (float) (this.yA + icon.y()),
+                    (float) icon.width(), (float) icon.height(), Resources.trashcanPNG,
+                    RenderUtil2.applyAlpha(!this.field21212 ? ClientColors.DEEP_TEAL.getColor() : ClientColors.PALE_YELLOW.getColor(), progress * 0.5F),
+                    0, 0, WaypointTrashTarget.IMAGE_WIDTH, WaypointTrashTarget.IMAGE_HEIGHT, false);
+        } finally {
+            RenderUtil.restoreScissor();
+        }
     }
 }

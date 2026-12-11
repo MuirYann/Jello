@@ -9,7 +9,6 @@ import com.mentalfrostbyte.jello.event.impl.player.movement.EventMove;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventSlowDown;
 import com.mentalfrostbyte.jello.event.impl.player.movement.EventMotion;
 import com.mentalfrostbyte.jello.gui.base.JelloPortal;
-import com.mentalfrostbyte.jello.module.impl.player.OldHitting;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
 import de.florianmichael.vialoadingbase.ViaLoadingBase;
 import net.minecraft.block.BlockState;
@@ -781,8 +780,7 @@ public class ClientPlayerEntity extends AbstractClientPlayerEntity {
             this.sprintToggleTimer = 0;
         }
 
-        boolean isUsingItem = this.isHandActive()
-                || JelloPortal.getVersion().olderThanOrEqualTo(ProtocolVersion.v1_8) && OldHitting.field23408;
+        boolean isUsingItem = this.isHandActive();
 
         if (isUsingItem && !this.isPassenger()) {
             EventSlowDown event = new EventSlowDown(0.2F);

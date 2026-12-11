@@ -3,7 +3,6 @@ package net.minecraft.client.multiplayer;
 import com.mentalfrostbyte.jello.util.game.player.InvManagerUtil;
 import com.mojang.datafixers.util.Pair;
 import com.viaversion.viaversion.api.protocol.version.ProtocolVersion;
-import de.florianmichael.vialoadingbase.ViaLoadingBase;
 import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
@@ -388,6 +387,12 @@ public class PlayerController
 
     public ActionResultType processRightClick(PlayerEntity player, World worldIn, Hand hand)
     {
+        return this.processRightClick(player, worldIn, hand, player.rotationYaw, player.rotationPitch);
+    }
+
+    /** Automated item use can keep the server-facing aim while the local camera stays unchanged. */
+    public ActionResultType processRightClick(PlayerEntity player, World worldIn, Hand hand, float yaw, float pitch)
+    {
         if (this.currentGameType == GameType.SPECTATOR)
         {
             return ActionResultType.PASS;
@@ -396,9 +401,10 @@ public class PlayerController
         {
             this.syncCurrentPlayItem();
 
-            if(ViaLoadingBase.getInstance().getTargetVersion().newerThanOrEqualTo(ProtocolVersion.v1_17) &&
-                    ViaLoadingBase.getInstance().getTargetVersion().olderThan(ProtocolVersion.v1_21)){
-                this.connection.sendPacket(new CPlayerPacket.PositionRotationPacket(player.getPosX(), player.getPosY(), player.getPosZ(), player.rotationYaw, player.rotationPitch, player.onGround));
+            ProtocolVersion targetVersion = this.connection.getNetworkManager().getTargetProtocolVersion();
+            if (targetVersion.newerThanOrEqualTo(ProtocolVersion.v1_17)
+                    && targetVersion.olderThan(ProtocolVersion.v1_21)) {
+                this.connection.sendPacket(new CPlayerPacket.PositionRotationPacket(player.getPosX(), player.getPosY(), player.getPosZ(), yaw, pitch, player.onGround));
 
             }
 

@@ -52,7 +52,7 @@ public final class RecordingServiceSettingsCheck {
         RecordingService service = service(original);
         check(service.list().size() == 1, "original library loads real footage");
         check(service.preferences().equals(RecordingPreferences.DEFAULT), "missing preferences use defaults");
-        CaptureOptions capture = new CaptureOptions(1280, 720, 120, 32);
+        CaptureOptions capture = new CaptureOptions(1280, 720, 120, 32000);
         service.captureOptions(capture);
         RecordingPreferences bound = new RecordingPreferences(capture, 299, "");
         service.savePreferences(bound);

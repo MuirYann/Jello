@@ -111,7 +111,7 @@ java -Xms16m -Xmx256m -XX:+UseSerialGC -cp $cp com.mentalfrostbyte.jello.module.
 
 `InventoryClickReplayCheck` serializes production click packets and replays them against an independent real player container. It checks every click mode, both compatibility flags, result-stack validation, slot/cursor parity, and reproduces the rejected-THROW/locked-container Fake Armor failure. `InvManagerCheck` drives actual manager and armor actions through a recording connection. It covers one action per tick, FakeInv protocol gating, window and cursor guards, AutoArmor/AutoTotem cooperation, NBT-aware refill and depleted-stack memory, full-inventory offhand swaps and cursor recovery after an interrupted multi-click action.
 
-`InvMoveCheck` drives the six Rise-style modes with deterministic keyboard, clock, packet, and container fixtures. It checks movement-key ownership (including chat/text/ClickGUI protections), bounded FIFO replay of real click transactions, mode/window/world/connection boundaries, packet cancellation ownership, sprint-state synchronization, and Watchdog timing/speed/prediction behavior.
+`InvMoveCheck` drives the SigmaRemap AACP/Hypixel implementation with deterministic keyboard, packet, container and native collision fixtures. It checks both Boolean settings and legacy-profile migration, physical key ownership and text/recipe-search guards, AACP sprint suppression and restoration, session cleanup, Hypixel's horizontal 0.7 displacement and unchanged vertical movement over slabs/stairs. `AutoToolsCheck` verifies zero slot changes/clicks/packets when the hotbar contains no ToolItem, tool-only selection, inventory upgrades, protocol-gated FakeInv, and anchored swap restoration after tool wear.
 
 ## HUD blur regressions
 
@@ -127,6 +127,16 @@ java -cp $cp com.mentalfrostbyte.jello.util.game.render.HudBlurGlCheck
 `HudBlurGlCheck` requires a working OpenGL 3.0+ desktop driver and GLFW natives. It creates a hidden window, compiles the actual HUD blur fragment and vertex resources, and compares regional results to a fullscreen reference over multiple scene colors, transparent/opaque/mixed alpha, unrelated previous framebuffer contents, and screen edges. It also verifies that removing the sampling halo reproduces a detectable rendering error. It does not start Minecraft, connect to a server, or change game settings.
 
 In-game checks remain useful for combined HUD modules, Tab open/close, display resizing, resource reloads, OptiFine shaders, damage/healing flashes, poison/wither/absorption, low food/air, and mounted health. These checks do not measure FPS.
+
+## HUD/screen depth regression
+
+After `test-compile`, use the dependency classpath (`$cp`) described above:
+
+```powershell
+java -cp $cp com.mentalfrostbyte.jello.managers.HudDepthGlCheck
+```
+
+`HudDepthGlCheck` requires a desktop compatibility OpenGL 3.2+ driver and GLFW natives. It uses synthetic geometry with the production GUI projection to reproduce both legacy flattened item depth and InventoryHUD model depth blocking a later screen, then calls the actual `GuiManager` depth boundary to verify correct composition. It also checks model self-occlusion, an equal-depth glint-style pass, unchanged color/stencil buffers, full depth clearing with writes disabled or scissor enabled, and restored driver/cache state. It does not start Minecraft or load item resources; actual icons and shader packs still need an in-game visual check.
 
 ## GUI drawing context regressions
 
@@ -220,18 +230,6 @@ java -cp $cp com.mentalfrostbyte.jello.managers.NotificationOperationsCheck
 `RecordingSettingsCheck` covers UTF-8 atomic preferences, independent recovery of invalid fields, source dimensions/frame rates, all encoder bitrate arguments, and legacy constructors. Passing an isolated FFmpeg executable path as the main class's final argument also encodes real dual-track footage at different bitrates. `RecordingServiceSettingsCheck` exercises persisted settings through new service instances, switching between real synthetic libraries, Unicode directories, failed directory/preferences writes, recording/export locks, and the production hotkey handler (repeat, text screen, focus and unbound guards, actual writer stop). These checks do not open a game or access saved user configurations.
 
 `NotificationOperationsCheck` exercises the actual operation APIs, per-category and master switches, settings serialization and silent loading, client-thread dispatch and duplicate merging, and explicit command saves/deletions versus quiet automatic saves. `RecordingCanvasGlCheck` additionally checks the production Settings controls, custom bitrate validation, key capture/cancel/clear, Unicode directory input, modal input isolation, and clipped inputs in the smallest viewport. It requires desktop OpenGL and GLFW natives as described below.
-
-## Chunk rendering scheduling regressions
-
-After `test-compile`, run with JDK 17:
-
-```powershell
-java -Xms16m -Xmx128m -XX:+UseSerialGC -cp "target/test-classes;target/classes" net.minecraft.client.renderer.chunk.ChunkRenderSchedulingCheck
-```
-
-`ChunkRenderSchedulingCheck` exercises the production admission queue, upload queue and monotonic deadline helpers without Minecraft, OpenGL, runtime libraries or network access. It covers nearest-first priority, capacity accounting before the worker mailbox runs and while builders await upload, concurrent producers, repeated cancellation/replacement, world reset/shutdown, late cancellation before GPU work, fixed-builder draw-state order, complete-section upload units, exceptional futures and nanoTime wraparound.
-
-Normal rendering now applies the caller's frame deadline to both chunk uploads and update scheduling. Nearby player edits join the prioritized budgeted update phase; background compilation admits bounded work and cancelled results cannot upload into a reused section or a replacement world. All layers of a section upload together before its metadata is committed. At least one upload and one update attempt can progress in a late frame; a single large rebuild or section upload is indivisible and can exceed the deadline. OptiFine's explicit pause path retains its full drain. These checks verify scheduling and lifecycle correctness, not in-game FPS. Live checks remain necessary for fast travel, mass block edits, render-distance changes, extended-height worlds, translucency, resource reloads and shader packs.
 
 ## Light Jello Client UI regressions
 

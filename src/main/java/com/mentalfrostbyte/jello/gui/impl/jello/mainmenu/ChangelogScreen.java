@@ -159,7 +159,10 @@ public class ChangelogScreen extends CustomGuiScreen {
 
         changes.add("Combat: KillAura separates CPS-based legacy click modes from explicit modern weapon-cooldown modes, with legacy-setting migration and timing resets");
         changes.add("Combat: added No Hit Delay to remove the client missed-click penalty while preserving screen, focus, item-use and click-event guards");
-        changes.add("Movement: Full Silent hides the chest interface while keeping its container active, so InvMove continues to own movement and buffered clicks");
+        changes.add("GUI: restored the mode selector's preblurred background and removed the Sigma PROD copyright shadow");
+        changes.add("Combat: modern shield autoblock keeps a defensive window after warmup, uses the correct hand and retains server-facing aim; NoSlow has an independent Shields switch");
+        changes.add("Inventory: AutoTools requires a ToolItem in the hotbar and only selects usable tools");
+        changes.add("Movement: restored SigmaRemap InvMove with AACP and Hypixel switches, text-input protection and session cleanup; Full Silent keeps its chest container active");
 
         changes.add("Build: release jars retain .mcassetsroot markers and include JelloPrelauncher bootstrap classes and artwork");
         changes.add("Build: added standalone checks for Client UI, configs, IRC chat, recording, notifications, TargetHUD motion and chunk scheduling");

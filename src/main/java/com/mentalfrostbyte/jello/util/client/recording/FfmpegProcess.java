@@ -28,6 +28,7 @@ final class FfmpegProcess implements AutoCloseable {
     private final OutputStream input;
     private final InputStream output;
     private volatile long ioDeadline;
+    private volatile long lifetimeDeadline;
     private volatile long ioTimeoutMillis = 15_000;
     private volatile boolean closed;
     private volatile java.util.function.BooleanSupplier cancellation = () -> false;
@@ -47,8 +48,8 @@ final class FfmpegProcess implements AutoCloseable {
             @Override public int read(byte[] bytes, int offset, int length) throws IOException { beginIo(); try { return in.read(bytes, offset, length); } finally { endIo(); } }
         };
         guard = GUARD.scheduleAtFixedRate(() -> {
-            long deadline = ioDeadline;
-            if ((cancellation.getAsBoolean() || deadline != 0 && System.nanoTime() >= deadline) && process.isAlive()) process.destroyForcibly();
+            long now = System.nanoTime(), deadline = ioDeadline, lifetime = lifetimeDeadline;
+            if ((cancellation.getAsBoolean() || deadline != 0 && now >= deadline || lifetime != 0 && now >= lifetime) && process.isAlive()) process.destroyForcibly();
         }, 250, 250, TimeUnit.MILLISECONDS);
         diagnostics = new Thread(() -> drain(process.getErrorStream()), "sigma-ffmpeg-diagnostics");
         diagnostics.setDaemon(true);
@@ -58,6 +59,7 @@ final class FfmpegProcess implements AutoCloseable {
     private void beginIo() { ioDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ioTimeoutMillis); }
     private void endIo() { ioDeadline = 0; }
     void ioTimeout(Duration timeout) { ioTimeoutMillis = Math.max(1, timeout.toMillis()); }
+    void deadline(Duration timeout) { lifetimeDeadline = System.nanoTime() + timeout.toNanos(); }
     void abortWhen(java.util.function.BooleanSupplier cancellation) { this.cancellation = cancellation; }
     OutputStream input() { return input; }
     InputStream output() { return output; }
@@ -98,6 +100,7 @@ final class FfmpegProcess implements AutoCloseable {
     static String capture(List<String> command, Duration timeout) throws IOException {
         try (FfmpegProcess process = new FfmpegProcess(command, true)) {
             process.ioTimeout(timeout);
+            process.deadline(timeout);
             process.input().close();
             ByteArrayOutputStream result = new ByteArrayOutputStream();
             byte[] bytes = new byte[4096];

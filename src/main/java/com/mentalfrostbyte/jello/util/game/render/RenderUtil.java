@@ -110,57 +110,47 @@ public class RenderUtil implements MinecraftUtil {
         renderWireframeBox(boxIn, 2.8F, color);
     }
 
+    private static final int[][] BOX_EDGES = {{0,1},{0,2},{0,4},{1,3},{1,5},{2,3},{2,6},{3,7},{4,5},{4,6},{5,7},{6,7}};
+    private static final int[][] BOX_FACES = {{0,1,5,4},{2,6,7,3},{0,2,3,1},{4,5,7,6},{0,4,6,2},{1,3,7,5}};
+
     public static void renderWireframeBox(BoundingBox boxIn, float width, int color) {
-        color = UiDrawContext.applyOpacity(color);
-        if (boxIn != null) {
-            float var5 = (float) (color >> 24 & 0xFF) / 255.0F;
-            float var6 = (float) (color >> 16 & 0xFF) / 255.0F;
-            float var7 = (float) (color >> 8 & 0xFF) / 255.0F;
-            float var8 = (float) (color & 0xFF) / 255.0F;
-            GL11.glColor4f(var6, var7, var8, var5);
-            GL11.glDisable(3553);
-            GL11.glDisable(2896);
-            GL11.glLineWidth(width);
-            GL11.glEnable(2848);
-            GL11.glEnable(3042);
-            GL11.glBegin(3);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
+        if (boxIn == null) return;
+        beginBox(UiDrawContext.applyOpacity(color));
+        try {
+            GL11.glLineWidth(Float.isFinite(width) && width > 0 ? width : 1);
+            GL11.glEnable(GL11.GL_LINE_SMOOTH);
+            GL11.glBegin(GL11.GL_LINES);
+            for (int[] edge : BOX_EDGES) for (int vertex : edge) boxVertex(boxIn, vertex);
             GL11.glEnd();
-            GL11.glBegin(3);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glEnd();
-            GL11.glBegin(1);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glEnable(3553);
-            GL11.glEnable(2896);
-            GL11.glDisable(2848);
-            GL11.glDisable(3042);
+        } finally {
+            GL11.glPopAttrib();
         }
     }
 
-    
+    private static void beginBox(int color) {
+        // Only raw GL is used in this scope: restoring attribs also leaves the
+        // Minecraft caches unchanged. Preserve the caller's lighting and textures.
+        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_TEXTURE_BIT | GL11.GL_COLOR_BUFFER_BIT
+                | GL11.GL_CURRENT_BIT | GL11.GL_LINE_BIT);
+        for (int unit = 0; unit < 3; unit++) {
+            org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0 + unit);
+            GL11.glDisable(GL11.GL_TEXTURE_2D);
+        }
+        org.lwjgl.opengl.GL13.glActiveTexture(org.lwjgl.opengl.GL13.GL_TEXTURE0);
+        GL11.glDisable(GL11.GL_LIGHTING);
+        GL11.glDisable(GL11.GL_FOG);
+        GL11.glDisable(GL11.GL_CULL_FACE);
+        GL11.glEnable(GL11.GL_BLEND);
+        org.lwjgl.opengl.GL14.glBlendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA,
+                GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_ALPHA);
+        GL11.glColor4f((color >> 16 & 255) / 255.0F, (color >> 8 & 255) / 255.0F,
+                (color & 255) / 255.0F, (color >>> 24) / 255.0F);
+    }
 
-
-
-    
-
-
+    private static void boxVertex(BoundingBox box, int vertex) {
+        GL11.glVertex3d((vertex & 1) == 0 ? box.minX : box.maxX,
+                (vertex & 2) == 0 ? box.minY : box.maxY, (vertex & 4) == 0 ? box.minZ : box.maxZ);
+    }
 
     public static void fillBarBillboard(double cx, double cy, double cz, double halfW, double halfH,
                                         float ratio, int trackColor, int fillColor) {
@@ -290,113 +280,17 @@ public class RenderUtil implements MinecraftUtil {
     }
 
     public static void render3DColoredBox(BoundingBox boxIn, int color) {
-        color = UiDrawContext.applyOpacity(color);
-        if (boxIn != null) {
-            float var4 = (float) (color >> 24 & 0xFF) / 255.0F;
-            float var5 = (float) (color >> 16 & 0xFF) / 255.0F;
-            float var6 = (float) (color >> 8 & 0xFF) / 255.0F;
-            float var7 = (float) (color & 0xFF) / 255.0F;
-            GL11.glColor4f(var5, var6, var7, var4);
-            GL11.glEnable(3042);
-            GL11.glDisable(3553);
-            GL11.glDisable(2896);
-            GL11.glLineWidth(1.8F * GuiManager.getRenderScaleFactor());
-            GL11.glBlendFunc(770, 771);
-            GL11.glEnable(2848);
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
+        if (boxIn == null) return;
+        beginBox(UiDrawContext.applyOpacity(color));
+        try {
+            // Six faces, once each; reversed duplicate faces doubled translucent opacity.
+            GL11.glBegin(GL11.GL_QUADS);
+            for (int[] face : BOX_FACES) for (int vertex : face) boxVertex(boxIn, vertex);
             GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.maxY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.maxY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glBegin(7);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.minZ);
-            GL11.glVertex3d(boxIn.minX, boxIn.minY, boxIn.maxZ);
-            GL11.glVertex3d(boxIn.maxX, boxIn.minY, boxIn.maxZ);
-            GL11.glEnd();
-            GL11.glEnable(3553);
-            GL11.glEnable(2896);
-            GL11.glDisable(2848);
-            GL11.glDisable(3042);
+        } finally {
+            GL11.glPopAttrib();
         }
     }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
     public static float[] projectToPixels(float x, float y) {
         readBlurMatrices();

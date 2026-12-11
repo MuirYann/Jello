@@ -23,50 +23,28 @@ public class VerticalScrollBarButton extends AnimatedIconPanel {
     }
 
     @Override
-    public void updatePanelDimensions(int newHeight, int newWidth) {
-        super.updatePanelDimensions(newHeight, newWidth);
-        float var5 = (float) this.field20780.getButtonList().getHeightA();
-        float var6 = (float) this.parent.getParent().getHeightA();
-        float var7 = (float) this.parent.getHeightA();
-        float var8 = var6 / var5;
-        float var9 = var7 * var8;
-        float var10 = 20.0F;
-        if (!(var9 < 20.0F)) {
-            if (var9 > var7) {
-                var9 = var7;
-            }
-        } else {
-            var9 = 20.0F;
-        }
-
-        this.setHeightA((int) var9);
-        if (!this.field20877 && this.getHeightA() != this.parent.getHeightA()) {
-            if (this.field20781.offset >= 0) {
-                if (this.field20781.offset + this.parent.getParent().getHeightA() > this.field20780.getButtonList().getHeightA()) {
-                    this.field20781.offset = this.field20780.getButtonList().getHeightA() - this.parent.getParent().getHeightA();
-                }
-            } else {
-                this.field20781.offset = 0;
-            }
-
-            float var16 = var5 - var6;
-            float var13 = (float) this.field20781.offset / var16;
-            float var14 = (float) (this.parent.getHeightA() - this.getHeightA());
-            float var15 = var14 * var13 + 0.5F;
-            this.setYA((int) var15);
+    public void updatePanelDimensions(int mouseX, int mouseY) {
+        super.updatePanelDimensions(mouseX, mouseY);
+        int contentHeight = this.field20780.getButtonList().getHeightA();
+        int viewportHeight = this.field20780.getHeightA();
+        int trackHeight = Math.max(0, this.parent.getHeightA());
+        int maxOffset = Math.max(0, contentHeight - viewportHeight);
+        int thumbHeight = contentHeight <= 0 ? trackHeight
+                : Math.min(trackHeight, Math.max(20, Math.round(trackHeight * (float) viewportHeight / contentHeight)));
+        this.setHeightA(thumbHeight);
+        int travel = Math.max(0, trackHeight - thumbHeight);
+        if (maxOffset == 0 || travel == 0) {
+            this.field20781.offset = 0;
+            this.setYA(0);
+            this.method13217(false);
         } else if (this.method13216()) {
-            float var12 = (float) this.getYA() / (float) this.parent.getHeightA();
-            this.field20781.offset = (int) (var12 * (float) this.field20780.getButtonList().getHeightA());
-            if (this.field20781.offset >= 0) {
-                if (this.field20781.offset + this.parent.getParent().getHeightA() > this.field20780.getButtonList().getHeightA()) {
-                    this.field20781.offset = this.field20780.getButtonList().getHeightA() - this.parent.getParent().getHeightA();
-                }
-            } else {
-                this.field20781.offset = 0;
-            }
-
+            this.setYA(Math.max(0, Math.min(this.getYA(), travel)));
+            this.field20781.offset = Math.round(this.getYA() * (float) maxOffset / travel);
             this.field20781.field20797.reset();
             this.field20781.field20797.start();
+        } else {
+            this.field20781.offset = Math.max(0, Math.min(this.field20781.offset, maxOffset));
+            this.setYA(Math.round(travel * (float) this.field20781.offset / maxOffset));
         }
     }
 

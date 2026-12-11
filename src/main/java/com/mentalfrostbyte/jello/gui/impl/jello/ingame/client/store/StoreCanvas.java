@@ -2,6 +2,7 @@ package com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.store;
 
 import com.mentalfrostbyte.jello.gui.combined.CustomGuiScreen;
 import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.ClientAppChrome;
+import com.mentalfrostbyte.jello.gui.impl.jello.ingame.client.ClientUiMotion;
 import com.mentalfrostbyte.jello.gui.impl.jello.buttons.TextField;
 import com.mentalfrostbyte.jello.util.client.render.ResourceRegistry;
 import com.mentalfrostbyte.jello.util.client.render.theme.ColorHelper;
@@ -34,6 +35,7 @@ public final class StoreCanvas extends CustomGuiScreen implements AutoCloseable 
     private final StoreState state;
     private final Actions actions;
     private final StoreArtwork artwork=new StoreArtwork();
+    private final ClientUiMotion motion=new ClientUiMotion();
     private final List<Hit> hits=new ArrayList<>();
     private final List<UiRect> hitClips=new ArrayList<>();
     private final TextField search,nameField;
@@ -86,7 +88,8 @@ public final class StoreCanvas extends CustomGuiScreen implements AutoCloseable 
             int split=wide?w/2+15:0,previewH=Math.min(160,Math.round(w*9F/16));
             int fy=wide?cy+88:cy+previewH+136;put(nameField,cx+split+11,fy+10,Math.max(1,w-split-22),36);}
         if(!browse)search.setFocused(false);
-        if(!create&&!publish)nameField.setFocused(false);
+        if(!create&&!publish||create&&new UiRect(nameField.xA,nameField.yA,nameField.widthA,nameField.heightA)
+                .intersect(new UiRect(layout.contentX(),layout.feedY(),layout.contentWidth(),layout.feedHeight())).isEmpty())nameField.setFocused(false);
     }
 
     private static void put(CustomGuiScreen c,int x,int y,int w,int h){c.setXA(x);c.setYA(y);c.setWidthA(w);c.setHeightA(h);}
@@ -185,8 +188,9 @@ public final class StoreCanvas extends CustomGuiScreen implements AutoCloseable 
 
         float visualX=x+w-29,visualY=wrap?165:129;
         if(w>=620||wrap)text("Apply visuals",visualX-86,visualY-1,10,MUTED);
-        rect(visualX,visualY,29,16,8,state.applyVisuals?ACCENT:0xFFC5D0DF);
-        rect(visualX+(state.applyVisuals?15:2),visualY+2,12,12,6,0xFFF8FBFF);
+        float visualProgress=motion.value("apply-visuals",state.applyVisuals);
+        rect(visualX,visualY,29,16,8,ClientUiMotion.color(0xFFC5D0DF,ACCENT,visualProgress));
+        rect(visualX+2+13*visualProgress,visualY+2,12,12,6,0xFFF8FBFF);
         hit(new UiRect(visualX-5,visualY-5,39,26),"Apply visuals: include HUD, theme and rendering settings",()->actions.setVisuals(!state.applyVisuals),!state.busy);
     }
 
@@ -294,7 +298,8 @@ public final class StoreCanvas extends CustomGuiScreen implements AutoCloseable 
     }
 
     private void paintCard(Item item,float x,float y,float w,float h,boolean large){
-        UiRect box=new UiRect(x,y,w,h);boolean hot=over(box);float lift=hot?2:0;y-=lift;
+        UiRect box=new UiRect(x,y,w,h);boolean hot=over(box);
+        float hover=motion.value("card/"+item.id(),hot);
         rect(x,y,w,h,large?12:10,RAISED);float imageH=large?w*9/16:h;
         artwork.draw(item.artwork(),x,y,w,imageH,large?12:10,1);
         if(large)rect(x,y+imageH-12,w,12,0,RAISED);
@@ -303,7 +308,7 @@ public final class StoreCanvas extends CustomGuiScreen implements AutoCloseable 
         if(large){text(fit(item.title(),14,(int)w-24),x+12,y+imageH+10,14,TEXT);text(fit(item.author()+" · "+item.activity(),10,(int)w-24),x+12,y+imageH+34,10,MUTED);
             if(state.applied(item))text("Applied",x+w-54,y+h-18,9,ACCENT);
         }else{text(fit(item.title(),11,(int)w-16),x+9,y+h-36,11,0xFFFFFFFF);text(fit(item.author()+" · "+(item.installs()<0?"Config":StoreCatalog.compact(item.installs())),9,(int)w-16),x+9,y+h-19,9,0xFFC1CBD7);}
-        if(hot)UiPrimitives.stroke(x,y,w,h,large?12:10,1,ACCENT);
+        if(hover>0)UiPrimitives.stroke(x,y,w,h,large?12:10,1,alpha(ACCENT,hover));
         hit(box,item.title()+" — "+item.author(),()->showDetails(item),true);
     }
 
@@ -419,12 +424,15 @@ public final class StoreCanvas extends CustomGuiScreen implements AutoCloseable 
     private void shiftRail(boolean second,int direction){if(second)state.trendingOffset=StoreLayout.clampScroll(state.trendingOffset+direction*280,trendingWidth,layout.contentWidth());else state.topOffset=StoreLayout.clampScroll(state.topOffset+direction*384,topWidth,layout.contentWidth());}
 
     private void button(String id,float x,float y,float w,float h,String label,boolean primary,boolean enabled,Runnable action){
-        UiRect box=new UiRect(x,y,w,h);boolean hot=enabled&&over(box);int fill=primary?(hot?ACCENT_HOVER:ACCENT):(hot?HOVER:FIELD);
+        UiRect box=new UiRect(x,y,w,h);float hover=motion.value("button/"+id,enabled&&over(box));
+        int fill=primary?ClientUiMotion.color(ACCENT,ACCENT_HOVER,hover):ClientUiMotion.color(FIELD,HOVER,hover);
         rect(x,y,w,h,7,enabled?fill:alpha(fill,.42F));centered(label,x,y,w,h,11,primary?INK:enabled?TEXT:QUIET);hit(box,label,action,enabled);
     }
     private void textButton(String id,float x,float y,float w,float h,String label,Runnable action){UiRect box=new UiRect(x,y,w,h);centered(label,x,y,w,h,11,over(box)?TEXT:MUTED);hit(box,label,action,true);}
     private void iconButton(String id,float x,float y,float size,String type,String label,Runnable action,boolean enabled){UiRect box=new UiRect(x,y,size,size);boolean hot=enabled&&over(box);
-        if(hot||type.equals("left")||type.equals("right"))rect(x,y,size,size,size/2,hot?HOVER:0xEBF1F6FC);
+        float hover=motion.value("icon/"+id,hot);
+        int base=type.equals("left")||type.equals("right")?0xEBF1F6FC:0x00E1EBF8;
+        if(hover>0||base>>>24!=0)rect(x,y,size,size,size/2,ClientUiMotion.color(base,HOVER,hover));
         icon(type,x+(size-15)/2,y+(size-15)/2,15,enabled?hot?TEXT:MUTED:alpha(QUIET,.4F));hit(box,label,action,enabled);}
     private void inputFrame(TextField input){rect(input.xA-10,input.yA-1,input.widthA+20,input.heightA+2,8,FIELD);UiPrimitives.stroke(input.xA-10,input.yA-1,input.widthA+20,input.heightA+2,8,1,input.isFocused()?ACCENT:ClientAppChrome.BORDER);}
     private void hit(UiRect box,String label,Runnable action,boolean enabled){UiRect clipped=box;for(UiRect clip:hitClips)clipped=clipped.intersect(clip);if(!clipped.isEmpty())hits.add(new Hit(clipped,label,action,enabled));}

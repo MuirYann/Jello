@@ -1,5 +1,6 @@
 package com.mentalfrostbyte.jello.gui.base.elements.impl;
 
+import com.mentalfrostbyte.jello.gui.base.animations.FrameClock;
 import com.google.gson.JsonObject;
 import com.mentalfrostbyte.Client;
 import com.mentalfrostbyte.jello.gui.base.elements.impl.button.types.VerticalScrollBarButton;
@@ -18,6 +19,7 @@ import com.mentalfrostbyte.jello.util.system.other.GsonUtil;
 public class VerticalScrollBar extends AnimatedIconPanel implements Class4293 {
     public int offset;
     public float field20794;
+    private long lastFadeFrame = Long.MIN_VALUE;
     public boolean field20795;
     public final VerticalScrollBarButton field20796;
     public TimerUtil field20797 = new TimerUtil();
@@ -60,17 +62,12 @@ public class VerticalScrollBar extends AnimatedIconPanel implements Class4293 {
     public void updatePanelDimensions(int newHeight, int newWidth) {
         super.updatePanelDimensions(newHeight, newWidth);
         this.field20908 = this.method13228(newHeight, newWidth, false);
-        this.field20794 = this.field20794
-                + (
-                this.field20796.getHeightA() >= this.getHeightA()
-                        ? -1.0F
-                        : (
-                        !this.method13298() && !this.field20796.method13216() && (!this.field20797.isEnabled() || this.field20797.getElapsedTime() >= 500L)
-                                ? -0.05F
-                                : 0.05F
-                )
-        );
-        this.field20794 = Math.min(Math.max(0.0F, this.field20794), 1.0F);
+        boolean show = this.field20796.getHeightA() < this.getHeightA()
+                && (this.method13298() || this.field20796.method13216()
+                || this.field20797.isEnabled() && this.field20797.getElapsedTime() < 500L);
+        this.field20794 = FrameClock.approach(this.field20794, show ? 1 : 0, 3,
+                FrameClock.deltaSecondsSince(this.lastFadeFrame));
+        this.lastFadeFrame = FrameClock.frameIndex();
         float var5 = (float) ((ScrollableContentPanel) this.getParent()).getButtonList().getHeightA();
         float var6 = (float) this.getParent().getHeightA();
         float var7 = (float) this.getHeightA();
@@ -112,7 +109,7 @@ public class VerticalScrollBar extends AnimatedIconPanel implements Class4293 {
         if (!super.onClick(mouseX, mouseY, mouseButton)) {
             this.field20908 = this.method13228(mouseX, mouseY, false);
             if (this.method13298()) {
-                int var6 = mouseY - this.method13272();
+                int var6 = (int) Math.round(this.screenToLocal(mouseX, mouseY).y());
                 if (var6 <= this.field20796.getYA() + this.field20796.getHeightA()) {
                     if (var6 < this.field20796.getYA()) {
                         this.offset = this.offset - (int) ((float) ((ScrollableContentPanel) this.parent).getButtonList().getHeightA() / 4.0F);

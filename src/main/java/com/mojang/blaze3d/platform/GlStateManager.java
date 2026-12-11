@@ -62,6 +62,7 @@ public class GlStateManager
     private static final GlStateManager.StencilState STENCIL = new GlStateManager.StencilState();
     private static final GlStateManager.ScissorState field_244591_n = new GlStateManager.ScissorState();
     private static final FloatBuffer FLOAT_4_BUFFER = GLAllocation.createDirectFloatBuffer(4);
+    private static final IntBuffer STATE_4_BUFFER = GLAllocation.createDirectByteBuffer(16).asIntBuffer();
     private static int activeTexture;
     private static final GlStateManager.TextureState[] TEXTURES = IntStream.range(0, 32).mapToObj((p_lambda$static$3_0_) ->
     {
@@ -1365,6 +1366,38 @@ public class GlStateManager
         CULL.mode = GL11.glGetInteger(GL11.GL_CULL_FACE_MODE);
         LIGHTING.currentState = GL11.glIsEnabled(GL11.GL_LIGHTING);
         COLOR_MATERIAL.colorMaterial.currentState = GL11.glIsEnabled(GL11.GL_COLOR_MATERIAL);
+        COLOR_MATERIAL.face = GL11.glGetInteger(GL11.GL_COLOR_MATERIAL_FACE);
+        COLOR_MATERIAL.mode = GL11.glGetInteger(GL11.GL_COLOR_MATERIAL_PARAMETER);
+        for (int light = 0; light < LIGHT_ENABLE.length; light++)
+        {
+            LIGHT_ENABLE[light].currentState = GL11.glIsEnabled(GL11.GL_LIGHT0 + light);
+        }
+        FOG.fog.currentState = GL11.glIsEnabled(GL11.GL_FOG);
+        FOG.mode = GL11.glGetInteger(GL11.GL_FOG_MODE);
+        FOG.density = GL11.glGetFloat(GL11.GL_FOG_DENSITY);
+        FOG.start = GL11.glGetFloat(GL11.GL_FOG_START);
+        FOG.end = GL11.glGetFloat(GL11.GL_FOG_END);
+        POLY_OFFSET.polyOffset.currentState = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_FILL);
+        POLY_OFFSET.lineOffset.currentState = GL11.glIsEnabled(GL11.GL_POLYGON_OFFSET_LINE);
+        POLY_OFFSET.factor = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_FACTOR);
+        POLY_OFFSET.units = GL11.glGetFloat(GL11.GL_POLYGON_OFFSET_UNITS);
+        COLOR_LOGIC.colorLogicOp.currentState = GL11.glIsEnabled(GL11.GL_COLOR_LOGIC_OP);
+        COLOR_LOGIC.logicOpcode = GL11.glGetInteger(GL11.GL_LOGIC_OP_MODE);
+        field_244591_n.field_244595_a.currentState = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+        STENCIL.func.func = GL11.glGetInteger(GL11.GL_STENCIL_FUNC);
+        STENCIL.func.ref = GL11.glGetInteger(GL11.GL_STENCIL_REF);
+        STENCIL.func.mask = GL11.glGetInteger(GL11.GL_STENCIL_VALUE_MASK);
+        STENCIL.mask = GL11.glGetInteger(GL11.GL_STENCIL_WRITEMASK);
+        STENCIL.sfail = GL11.glGetInteger(GL11.GL_STENCIL_FAIL);
+        STENCIL.dpfail = GL11.glGetInteger(GL11.GL_STENCIL_PASS_DEPTH_FAIL);
+        STENCIL.dppass = GL11.glGetInteger(GL11.GL_STENCIL_PASS_DEPTH_PASS);
+        STATE_4_BUFFER.clear();
+        GL11.glGetIntegerv(GL11.GL_COLOR_WRITEMASK, STATE_4_BUFFER);
+        COLOR_MASK.red = STATE_4_BUFFER.get(0) != 0;
+        COLOR_MASK.green = STATE_4_BUFFER.get(1) != 0;
+        COLOR_MASK.blue = STATE_4_BUFFER.get(2) != 0;
+        COLOR_MASK.alpha = STATE_4_BUFFER.get(3) != 0;
+        clientActiveTexture = GL11.glGetInteger(GL13.GL_CLIENT_ACTIVE_TEXTURE);
         RESCALE_NORMAL.currentState = GL11.glIsEnabled(org.lwjgl.opengl.GL12.GL_RESCALE_NORMAL);
         shadeModel = GL11.glGetInteger(GL11.GL_SHADE_MODEL);
         FLOAT_4_BUFFER.clear();

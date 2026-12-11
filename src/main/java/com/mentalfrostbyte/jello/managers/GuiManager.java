@@ -436,6 +436,9 @@ public class GuiManager {
             } finally {
                 GL11.glPopMatrix();
                 renderDpiMultiplier = previousDpiMultiplier;
+                // Item and player models need depth within the HUD, but that depth
+                // must not occlude the custom or vanilla screens drawn afterward.
+                clearHudDepth();
             }
         }
 
@@ -455,6 +458,21 @@ public class GuiManager {
                 GL11.glPopMatrix();
                 renderDpiMultiplier = previousDpiMultiplier;
             }
+        }
+    }
+
+    /** Discard HUD model depth before drawing a screen, without changing color or GL caches. */
+    static void clearHudDepth() {
+        // Use raw GL only inside the attribute scope so Minecraft's cached state
+        // still describes the restored driver state, even after a clipped HUD pass.
+        GL11.glPushAttrib(GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_SCISSOR_BIT);
+        try {
+            GL11.glDepthMask(true);
+            GL11.glClearDepth(1.0D);
+            GL11.glDisable(GL11.GL_SCISSOR_TEST);
+            GL11.glClear(GL11.GL_DEPTH_BUFFER_BIT);
+        } finally {
+            GL11.glPopAttrib();
         }
     }
 

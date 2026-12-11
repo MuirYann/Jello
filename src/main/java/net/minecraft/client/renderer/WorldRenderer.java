@@ -58,7 +58,6 @@ import net.minecraft.client.entity.player.ClientPlayerEntity;
 import net.minecraft.client.multiplayer.ClientChunkProvider;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.renderer.chunk.ChunkRenderDispatcher;
-import net.minecraft.client.renderer.chunk.ChunkUpdateBudget;
 import net.minecraft.client.renderer.culling.ClippingHelper;
 import net.minecraft.client.renderer.entity.EntityRendererManager;
 import net.minecraft.client.renderer.entity.ItemFrameRenderer;
@@ -768,8 +767,6 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
         } else {
             this.chunksToUpdate.clear();
             this.chunksToUpdatePrev.clear();
-            this.chunksToUpdateForced.clear();
-            this.chunksToResortTransparency.clear();
             this.clearRenderInfos();
 
             if (this.viewFrustum != null) {
@@ -851,9 +848,6 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
 
     protected void stopChunkUpdates() {
         this.chunksToUpdate.clear();
-        this.chunksToUpdatePrev.clear();
-        this.chunksToUpdateForced.clear();
-        this.chunksToResortTransparency.clear();
         this.renderDispatcher.stopChunkUpdates();
     }
 
@@ -1151,8 +1145,13 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
 
                     if (!chunkrenderdispatcher$chunkrender4.needsImmediateUpdate() && !flag2) {
                         this.chunksToUpdate.add(chunkrenderdispatcher$chunkrender4);
-                    } else {
+                    } else if (!chunkrenderdispatcher$chunkrender4.isPlayerUpdate()) {
                         this.chunksToUpdateForced.add(chunkrenderdispatcher$chunkrender4);
+                    } else {
+                        this.mc.getProfiler().startSection("build near");
+                        this.renderDispatcher.rebuildChunk(chunkrenderdispatcher$chunkrender4);
+                        chunkrenderdispatcher$chunkrender4.clearNeedsUpdate();
+                        this.mc.getProfiler().endSection();
                     }
                 }
             }
@@ -2617,68 +2616,73 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
     }
 
     public void updateChunks(long finishTimeNano) {
-        if (this.renderDispatcher == null) {
-            return;
-        }
-        this.displayListEntitiesDirty |= this.renderDispatcher.runChunkUploads(finishTimeNano);
-        boolean madeProgress = false;
+        finishTimeNano = (long) ((double) finishTimeNano + 1.0E8D);
+        this.displayListEntitiesDirty |= this.renderDispatcher.runChunkUploads();
+        long i = Util.nanoTime();
+        int j = 0;
 
-        Iterator<ChunkRenderDispatcher.ChunkRender> forced = this.chunksToUpdateForced.iterator();
-        while (forced.hasNext() && ChunkUpdateBudget.canStart(finishTimeNano, Util.nanoTime(), madeProgress)) {
-            ChunkRenderDispatcher.ChunkRender chunk = forced.next();
-            madeProgress = true;
-            if (chunk.needsUpdate()) {
-                boolean accepted = chunk.isPlayerUpdate() ? this.renderDispatcher.updateChunkNow(chunk)
-                    : this.renderDispatcher.updateChunkLater(chunk);
-                if (!accepted) {
+        if (this.chunksToUpdateForced.size() > 0) {
+            Iterator iterator = this.chunksToUpdateForced.iterator();
+
+            while (iterator.hasNext()) {
+                ChunkRenderDispatcher.ChunkRender chunkrenderdispatcher$chunkrender = (ChunkRenderDispatcher.ChunkRender) iterator.next();
+
+                if (!this.renderDispatcher.updateChunkLater(chunkrenderdispatcher$chunkrender)) {
                     break;
                 }
-                chunk.clearNeedsUpdate();
-            }
-            forced.remove();
-            this.chunksToUpdate.remove(chunk);
-            this.chunksToUpdatePrev.remove(chunk);
-            this.chunksToResortTransparency.remove(chunk);
-        }
 
-        if (!this.chunksToResortTransparency.isEmpty()
-            && ChunkUpdateBudget.canStart(finishTimeNano, Util.nanoTime(), madeProgress)) {
-            Iterator<ChunkRenderDispatcher.ChunkRender> transparency = this.chunksToResortTransparency.iterator();
-            ChunkRenderDispatcher.ChunkRender chunk = transparency.next();
-            madeProgress = true;
-            if (this.renderDispatcher.updateTransparencyLater(chunk)) {
-                transparency.remove();
+                chunkrenderdispatcher$chunkrender.clearNeedsUpdate();
+                iterator.remove();
+                this.chunksToUpdate.remove(chunkrenderdispatcher$chunkrender);
+                this.chunksToResortTransparency.remove(chunkrenderdispatcher$chunkrender);
             }
         }
 
-        double estimatedWork = 0.0D;
-        int updatesPerFrame = Config.getUpdatesPerFrame();
-        Iterator<ChunkRenderDispatcher.ChunkRender> updates = this.chunksToUpdate.iterator();
-        while (updates.hasNext() && ChunkUpdateBudget.canStart(finishTimeNano, Util.nanoTime(), madeProgress)) {
-            ChunkRenderDispatcher.ChunkRender chunk = updates.next();
-            madeProgress = true;
-            if (!chunk.needsUpdate()) {
-                updates.remove();
-                continue;
-            }
-            boolean empty = chunk.isChunkRegionEmpty();
-            boolean accepted = !chunk.needsImmediateUpdate() && !empty ? this.renderDispatcher.updateChunkLater(chunk)
-                : this.renderDispatcher.updateChunkNow(chunk);
-            if (!accepted) {
-                break;
-            }
-            chunk.clearNeedsUpdate();
-            updates.remove();
-            this.chunksToResortTransparency.remove(chunk);
-            if (!empty) {
-                estimatedWork += 2.0D * RenderChunkUtils.getRelativeBufferSize(chunk);
-                if (estimatedWork > (double) updatesPerFrame) {
-                    break;
+        if (this.chunksToResortTransparency.size() > 0) {
+            Iterator iterator2 = this.chunksToResortTransparency.iterator();
+
+            if (iterator2.hasNext()) {
+                ChunkRenderDispatcher.ChunkRender chunkrenderdispatcher$chunkrender2 = (ChunkRenderDispatcher.ChunkRender) iterator2.next();
+
+                if (this.renderDispatcher.updateTransparencyLater(chunkrenderdispatcher$chunkrender2)) {
+                    iterator2.remove();
                 }
             }
         }
-        if (ChunkUpdateBudget.hasTime(finishTimeNano, Util.nanoTime())) {
-            this.displayListEntitiesDirty |= this.renderDispatcher.runChunkUploads(finishTimeNano);
+
+        double d1 = 0.0D;
+        int k = Config.getUpdatesPerFrame();
+
+        if (!this.chunksToUpdate.isEmpty()) {
+            Iterator<ChunkRenderDispatcher.ChunkRender> iterator1 = this.chunksToUpdate.iterator();
+
+            while (iterator1.hasNext()) {
+                ChunkRenderDispatcher.ChunkRender chunkrenderdispatcher$chunkrender1 = iterator1.next();
+                boolean flag1 = chunkrenderdispatcher$chunkrender1.isChunkRegionEmpty();
+                boolean flag;
+
+                if (!chunkrenderdispatcher$chunkrender1.needsImmediateUpdate() && !flag1) {
+                    flag = this.renderDispatcher.updateChunkLater(chunkrenderdispatcher$chunkrender1);
+                } else {
+                    flag = this.renderDispatcher.updateChunkNow(chunkrenderdispatcher$chunkrender1);
+                }
+
+                if (!flag) {
+                    break;
+                }
+
+                chunkrenderdispatcher$chunkrender1.clearNeedsUpdate();
+                iterator1.remove();
+
+                if (!flag1) {
+                    double d0 = 2.0D * RenderChunkUtils.getRelativeBufferSize(chunkrenderdispatcher$chunkrender1);
+                    d1 += d0;
+
+                    if (d1 > (double) k) {
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -3562,9 +3566,7 @@ public class WorldRenderer implements IResourceManagerReloadListener, AutoClosea
     }
 
     public boolean hasNoChunkUpdates() {
-        return this.chunksToUpdate.isEmpty() && this.chunksToUpdateForced.isEmpty()
-            && this.chunksToResortTransparency.isEmpty()
-            && (this.renderDispatcher == null || this.renderDispatcher.hasNoChunkUpdates());
+        return this.chunksToUpdate.isEmpty() && this.renderDispatcher.hasNoChunkUpdates();
     }
 
     public void setDisplayListEntitiesDirty() {

@@ -44,17 +44,21 @@ public final class RecordingService {
     private volatile RecordingSession session;
     private volatile String lastError;
     private volatile boolean closed;
+    private volatile boolean deletingLibrary;
     private final Path directoryOverride;
     private volatile Object recordingWorld;
     private volatile long startedNanos;
     private long lastElapsedMillis;
-    private long nextCaptureNanos;
+    private CaptureClock captureClock;
     private GpuFrameCapture capture;
     private boolean pendingCapture;
     private volatile RecordingPreferences preferences;
     private volatile String sessionError;
     private boolean stopNotified, failureNotified;
     private volatile CompletableFuture<EncoderCapabilities> encoder;
+    private CaptureOptions encoderOptions;
+    private int encoderWidth, encoderHeight;
+    private String gpuVendor = "";
     private final ArrayBlockingQueue<Signal> signals = new ArrayBlockingQueue<>(256);
     private KillTracker killTracker = new KillTracker();
 
@@ -90,7 +94,7 @@ public final class RecordingService {
     }
     public Path directory() { return preferences().resolveDirectory(defaultDirectory()); }
     public synchronized boolean canChangePreferences() {
-        return !closed && !isBusy() && (exports == null || !exports.isBusy());
+        return !closed && !deletingLibrary && !isBusy() && (exports == null || !exports.isBusy());
     }
     /** Prepare a new library off the render thread, then publish settings only after a successful save. */
     public void savePreferences(RecordingPreferences next) throws IOException {
@@ -121,6 +125,7 @@ public final class RecordingService {
                     exports = new ExportEngine(prepared, this::setError);
                     encoder = null;
                 }
+                if (!next.capture().equals(before.capture())) encoder = null;
                 preferences = next;
                 applied = true;
             }
@@ -133,12 +138,34 @@ public final class RecordingService {
         catch (IOException failure) { setError("Cannot load recordings: " + message(failure)); return List.of(); }
     }
 
-    /** Starts probing off the game thread as soon as the app is opened. */
+    /** Prepares the actual fitted dual-track format off the game thread, including bounded setup. */
     public synchronized void prepareEncoder() {
-        if (encoder != null) return;
-        String vendor = RenderSystem.isOnRenderThread() ? GL11.glGetString(GL11.GL_VENDOR) : "";
-        encoder = EncoderCapabilities.detectAsync(directory(), vendor == null ? "" : vendor);
+        CaptureOptions options = captureOptions();
+        int width = options.width(), height = options.height();
+        if (RenderSystem.isOnRenderThread()) {
+            String vendor = GL11.glGetString(GL11.GL_VENDOR);
+            if (vendor != null) gpuVendor = vendor;
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.getMainWindow() != null && mc.getMainWindow().getFramebufferWidth() >= 2
+                    && mc.getMainWindow().getFramebufferHeight() >= 2) {
+                int[] fit = options.fit(mc.getMainWindow().getFramebufferWidth(), mc.getMainWindow().getFramebufferHeight());
+                width = fit[0]; height = fit[1];
+            }
+        }
+        prepareEncoder(options, width, height);
     }
+    private void prepareEncoder(CaptureOptions options, int width, int height) {
+        if (encoder != null && (encoderOptions == null || encoderOptions.equals(options)
+                && encoderWidth == width && encoderHeight == height)) return;
+        encoderOptions = options; encoderWidth = width; encoderHeight = height;
+        encoder = EncoderCapabilities.prepareAsync(directory(), gpuVendor, width, height, options.fps(), options.bitrateKbps());
+    }
+    public boolean encoderPreparing() {
+        CompletableFuture<EncoderCapabilities> preparation = encoder;
+        return preparation == null || !preparation.isDone();
+    }
+    /** Installer/probe status remains visible even when an older session uses a fallback encoder. */
+    public String encoderStatus() { return EncoderCapabilities.status(directory()); }
     public CaptureOptions captureOptions() { return preferences().capture(); }
     public synchronized void captureOptions(CaptureOptions options) {
         if (options == null) throw new IllegalArgumentException("Choose capture settings");
@@ -150,13 +177,14 @@ public final class RecordingService {
         RecordingSession current = session;
         if (current != null && !current.isFinished()) return current.encoderDescription();
         CompletableFuture<EncoderCapabilities> detection = encoder;
-        if (detection == null || !detection.isDone()) return "Detecting available encoders…";
+        if (detection == null || !detection.isDone()) return encoderStatus();
         try { return detection.join().description(); }
         catch (RuntimeException failure) { return "Software JPEG compatibility encoder"; }
     }
 
     public synchronized boolean start() {
         if (closed) return startFailed("Recorder is shutting down");
+        if (deletingLibrary) return startFailed("Wait for recording deletion to finish before starting another capture");
         if (isBusy()) return startFailed(isRecording() ? "Recording is already active" : "Wait for the previous recording to finish saving");
         if (session != null) { notifyStopped(session); notifyCaptureFailure(); }
         Minecraft mc = Minecraft.getInstance();
@@ -168,6 +196,8 @@ public final class RecordingService {
             prepareEncoder();
             int[] size = options.fit(mc.getMainWindow().getFramebufferWidth(), mc.getMainWindow().getFramebufferHeight());
             int width = size[0], height = size[1];
+            prepareEncoder(options, width, height);
+            if (!encoder.isDone()) return startFailed("Recording encoder is preparing: " + encoderStatus() + "; start again when ready");
             prepared = new GpuFrameCapture(width, height, mc.getMainWindow().getHandle());
             String server = mc.getCurrentServerData() == null ? "Singleplayer" : mc.getCurrentServerData().serverIP;
             if (server == null || server.isBlank()) server = "Unknown server";
@@ -179,7 +209,7 @@ public final class RecordingService {
             recordingWorld = mc.world;
             startedNanos = System.nanoTime();
             lastElapsedMillis = 0;
-            nextCaptureNanos = startedNanos;
+            captureClock = new CaptureClock(options.fps(), startedNanos);
             pendingCapture = false;
             capture = prepared;
             sessionError = null;
@@ -250,6 +280,7 @@ public final class RecordingService {
     }
     public synchronized ExportJob export(RecordingEntry entry, ClipTimeline timeline, ExportOptions options) {
         try {
+            if (deletingLibrary) throw new IOException("Wait for recording deletion to finish before exporting");
             store();
             if (closed) throw new IOException("Recorder is shutting down");
             lastError = null;
@@ -261,9 +292,27 @@ public final class RecordingService {
             return job;
         }
     }
+    public boolean canDeleteRecordings() {
+        return !closed && !deletingLibrary && !isBusy() && (exports == null || !exports.isBusy());
+    }
+    public void delete(RecordingEntry entry) throws IOException {
+        RecordingStore current;
+        synchronized(this){
+            if (!canDeleteRecordings()) throw new IOException("Stop recording and wait for exports before deleting a recording");
+            current=store();deletingLibrary=true;
+        }
+        try{current.delete(entry);}finally{deletingLibrary=false;}
+    }
+    /** Called by preview workers when their UI closes or returns to the library. */
+    public void closePreviewReader() {RecordingStore current=store;if(current!=null)current.closeReaders();}
+
     /** Safe on a preview worker. Decodes just one bounded frame; never touches OpenGL. */
     public BufferedImage readFrame(RecordingEntry entry, long timeMs, boolean includeHud) throws IOException {
         return store().readFrame(entry, timeMs, includeHud);
+    }
+    /** Preview-only decode; source footage is never enlarged beyond its captured resolution. */
+    public BufferedImage readPreviewFrame(RecordingEntry entry, long timeMs, boolean includeHud, int maxWidth, int maxHeight) throws IOException {
+        return store().readPreviewFrame(entry, timeMs, includeHud, maxWidth, maxHeight);
     }
 
     /** Called once at the start of every renderer frame, including unloaded/minimized frames. */
@@ -291,9 +340,7 @@ public final class RecordingService {
         if (!isRecording() || capture == null || Minecraft.getInstance().world != recordingWorld) return;
         RecordingSession current = session;
         long now = System.nanoTime();
-        if (now < nextCaptureNanos) return;
-        long interval = 1_000_000_000L / current.original().fps;
-        nextCaptureNanos += ((now - nextCaptureNanos) / interval + 1) * interval;
+        if (captureClock == null || !captureClock.due(now)) return;
         if (!current.hasQueueCapacity()) { current.noteDroppedFrame(); return; }
         try {
             Framebuffer source = Minecraft.getInstance().getFramebuffer();

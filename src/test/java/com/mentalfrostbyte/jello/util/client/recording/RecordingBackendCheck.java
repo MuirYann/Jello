@@ -27,6 +27,7 @@ public final class RecordingBackendCheck {
         fixtures = Files.createTempDirectory(Path.of("target").toAbsolutePath().normalize(), "recording-backend-check-");
         timeline();
         namesAndStorage();
+        deletionAndPreviewBounds();
         recovery();
         confirmedKills();
         boundedWriter();
@@ -96,6 +97,33 @@ public final class RecordingBackendCheck {
         expect(IOException.class, () -> store.frames(new RecordingEntry("../escape", "X", "X", 0, 1, 1, 1, 1, 0, List.of(), false)));
         expect(IOException.class, () -> store.reserveBytes(RecordingStore.MAX_LIBRARY_BYTES));
         check(Files.list(store.directory()).noneMatch(path -> path.getFileName().toString().contains("新名字")), "display name is never interpolated into source paths");
+    }
+
+    private static void deletionAndPreviewBounds() throws Exception {
+        RecordingStore store = new RecordingStore(fixtures.resolve("delete"), ignored -> { });
+        RecordingEntry kept = fixture(store, "Delete me", 3, 100, Map.of());
+        Path folder = store.directory().resolve(kept.id());
+        Path clean = folder.resolve(VideoFrameIndex.CLEAN), hud = folder.resolve(VideoFrameIndex.HUD), index = folder.resolve(VideoFrameIndex.INDEX);
+        Files.write(clean, new byte[]{1,2,3});Files.write(hud, new byte[]{4,5,6});
+        VideoFrameIndex.write(index, kept.width(), kept.height(), kept.fps(), new long[]{0,100,200}, 3);
+        store.reserveBytes(Files.size(clean)+Files.size(hud)+Files.size(index));
+        long bytesBefore = store.usedBytes();long deletedBytes = 0;
+        try(var paths=Files.walk(folder)){for(Path path:(Iterable<Path>)paths::iterator)if(Files.isRegularFile(path))deletedBytes+=Files.size(path);}
+        BufferedImage thumbnail=store.readPreviewFrame(kept,0,false,32,16);
+        check(thumbnail.getWidth()==21&&thumbnail.getHeight()==16,"thumbnail scales down to fit both bounds while preserving aspect ratio");
+        BufferedImage preview=store.readPreviewFrame(kept,0,true,1280,720);
+        check(preview.getWidth()==64&&preview.getHeight()==48,"small recordings are never upscaled for preview");
+        Path unexpected=folder.resolve("unexpected.bin");Files.writeString(unexpected,"keep");
+        expect(IOException.class,()->store.delete(kept));
+        check(Files.exists(unexpected)&&store.list().stream().anyMatch(e->e.id().equals(kept.id())),"deletion refuses unknown paths before mutating the library");
+        Files.delete(unexpected);
+        store.delete(kept);
+        check(store.list().isEmpty()&&!Files.exists(folder),"safe deletion removes the UUID folder and all selected recording files");
+        check(store.usedBytes()==bytesBefore-deletedBytes,"deleted recording bytes are released from the library quota");
+        RecordingEntry stranger=fixture(store,"Other library",1,100,Map.of());
+        RecordingStore other=new RecordingStore(fixtures.resolve("other-library"),ignored->{ });
+        expect(IOException.class,()->other.delete(stranger));
+        check(store.list().size()==1,"another library cannot delete this library's recording");
     }
 
     private static void recovery() throws Exception {

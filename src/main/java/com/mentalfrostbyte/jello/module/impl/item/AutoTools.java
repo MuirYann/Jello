@@ -17,6 +17,7 @@ import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.enchantment.Enchantments;
 import net.minecraft.inventory.container.ClickType;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.ToolItem;
 import net.minecraft.network.play.client.CClientStatusPacket;
 import net.minecraft.network.play.client.CCloseWindowPacket;
 import net.minecraft.util.math.BlockPos;
@@ -59,6 +60,10 @@ public class AutoTools extends Module {
     @EventTarget
     public void onTick(EventUpdate event) {
         if (!isEnabled() || mc.player == null || mc.world == null) return;
+        if (!hasHotbarTool()) {
+            clearSwitch();
+            return;
+        }
         if (selectedToolSlot >= 0 && mc.player.inventory.currentItem != selectedToolSlot) {
             // A manual slot change owns the selection from now on. Do not undo that input.
             clearSwitch();
@@ -77,6 +82,10 @@ public class AutoTools extends Module {
                 || mc.playerController == null || !mc.player.isAlive() || mc.player.isSpectator()
                 || mc.player.isHandActive() || mc.player.openContainer != mc.player.container
                 || !mc.player.inventory.getItemStack().isEmpty()) return;
+        if (!hasHotbarTool()) {
+            clearSwitch();
+            return;
+        }
         if (blockPos == null) {
             if (!(mc.objectMouseOver instanceof BlockRayTraceResult hit)
                     || hit.getType() != net.minecraft.util.math.RayTraceResult.Type.BLOCK) return;
@@ -85,13 +94,15 @@ public class AutoTools extends Module {
         BlockState state = mc.world.getBlockState(blockPos);
         if (state.isAir() || state.getBlockHardness(mc.world, blockPos) < 0.0F) return;
         String mode = getStringSettingValueByName("Inv Mode");
-        boolean considerInventory = Client.getInstance().playerTracker.getMode() > 1
+        boolean considerInventory = Client.getInstance().playerTracker != null
+                && Client.getInstance().playerTracker.getMode() > 1
                 && (!"OpenInv".equals(mode) || mc.currentScreen instanceof InventoryScreen);
         int current = 36 + mc.player.inventory.currentItem;
         int best = current;
         double bestScore = toolScore(mc.player.container.getSlot(current).getStack(), state);
         for (int slot = considerInventory ? 9 : 36; slot < 45; slot++) {
             ItemStack stack = mc.player.container.getSlot(slot).getStack();
+            if (!isUsableTool(stack)) continue;
             double score = toolScore(stack, state);
             if (score > bestScore || score == bestScore && slot >= 36 && best < 36) {
                 best = slot;
@@ -130,6 +141,19 @@ public class AutoTools extends Module {
         mc.playerController.syncCurrentPlayItem();
     }
 
+    private boolean hasHotbarTool() {
+        for (int slot = 0; slot < 9; slot++) {
+            ItemStack stack = mc.player.inventory.getStackInSlot(slot);
+            if (!stack.isEmpty() && stack.getItem() instanceof ToolItem) return true;
+        }
+        return false;
+    }
+
+    private static boolean isUsableTool(ItemStack stack) {
+        return !stack.isEmpty() && stack.getItem() instanceof ToolItem
+                && (!stack.isDamageable() || stack.getMaxDamage() - stack.getDamage() > 1);
+    }
+
     private static double toolScore(ItemStack stack, BlockState state) {
         if (stack.isEmpty() || stack.isDamageable() && stack.getMaxDamage() - stack.getDamage() <= 1) return 1.0;
         double speed = stack.getDestroySpeed(state);
@@ -141,7 +165,7 @@ public class AutoTools extends Module {
     }
 
     private void restore() {
-        if (mc.player == null || mc.world == null || mc.getConnection() == null) {
+        if (mc.player == null || mc.world == null || mc.getConnection() == null || !hasHotbarTool()) {
             clearSwitch();
             return;
         }
