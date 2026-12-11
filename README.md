@@ -2,7 +2,7 @@
 
 > A Minecraft 1.16.5 client rebased on Sigma 5 (Jello), maintained as the CN branch.
 
-Current version: `5.1.0b25pre8`
+Current version: `5.1.0b26pre4`
 
 SigmaCN is not another client written from scratch. It takes Sigma 5's Jello interface and module system, rebases them onto a tree of 1.16.5 sources that actually compiles, and then rebuilds combat, movement, inventory and the render pipeline on top of it. The goal is three things: **it compiles, it runs, and it behaves predictably.**
 
@@ -85,7 +85,7 @@ Parameters:
 | Parameter | Effect |
 |---|---|
 | `-SkipBuild` | Skip Maven and merge the existing thin jar |
-| `-Version 5.1.0b25pre8` | Override the version read from `pom.xml` |
+| `-Version 5.1.0b26pre4` | Override the version read from `pom.xml` |
 | `-OutputDir <dir>` | Change the output directory, default `dist/` |
 | `-Settings <file>` | Point at a specific Maven settings file, default `target/mirror-settings.xml` |
 

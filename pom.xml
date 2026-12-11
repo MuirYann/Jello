@@ -3,7 +3,7 @@
 
     <groupId>com.mentalfrostbyte</groupId>
     <artifactId>sigma-jello</artifactId>
-    <version>5.1.0b25pre8</version>
+    <version>5.1.0b26pre4</version>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>

@@ -30,8 +30,8 @@ public class Client implements MinecraftUtil {
     public static final Logger logger = LogManager.getLogger("Jello");
 
     public static final String RELEASE_TARGET = "5.1.0";
-    public static final int BETA_ITERATION = 25;
-    public static final int PRE_RELEASE = 8;
+    public static final int BETA_ITERATION = 26;
+    public static final int PRE_RELEASE = 4;
     public static final String FULL_VERSION = buildFullVersion();
 
     private static String buildFullVersion() {

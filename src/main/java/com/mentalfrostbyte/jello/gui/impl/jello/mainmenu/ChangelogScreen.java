@@ -113,6 +113,7 @@ public class ChangelogScreen extends CustomGuiScreen {
 
         JsonArray combined = new JsonArray();
         combined.add(this.buildLocalChangelog());
+        combined.add(this.buildB25Pre8Changelog());
         combined.add(this.buildB25Pre6Changelog());
         combined.add(this.buildB25Pre2Changelog());
         combined.add(this.buildB25Pre1Changelog());
@@ -130,6 +131,41 @@ public class ChangelogScreen extends CustomGuiScreen {
     private JsonObject buildLocalChangelog() {
         JsonObject entry = new JsonObject();
         entry.addProperty("title", "Sigma Rebase " + Client.FULL_VERSION);
+        JsonArray changes = new JsonArray();
+        changes.add("Combat: integrated Southside AntiFireball, AutoRod, AutoKnockBack, BackTrack, SuperKnockBack, TimerRange and TriggerBot; added Switch and Stuck Criticals modes with attack-scoped item restoration");
+        changes.add("Combat: added Southside's break-only AutoCrystal alongside the existing Crystal Aura, with legacy profile routing; removed AutoLog, AutoCity and Burrow from registration");
+        changes.add("Combat: improved modern shield autoblock ownership, hand selection and defensive timing; NoSlow keeps an independent Shields switch, and automation yields while AutoGapple owns the hands");
+
+        changes.add("Movement: rebuilt BlockFly around Southside Scaffold Telly / Snap / Normal, retaining Sigma's block counter, inventory transactions and towers; added placement prediction, movement correction and main-hand spoofing, with legacy profile migration and the Blink Fly toggle");
+        changes.add("Movement: added Heypixel to NoSlow, InvMove and NoFall, plus NoPush, FastWeb, GhostHand, AntiWeb, Stuck and KeyPearl; updated Strafe movement handling");
+        changes.add("Movement: Blink uses bounded tick-group buffering, slow release and threat-based release; incoming replay/freeze ownership is bound to one session with correction, timeout and world-change cleanup");
+        changes.add("Movement: restored SigmaRemap InvMove's AACP and Hypixel switches, text-input protection and session cleanup; Full Silent keeps its chest container active");
+
+        changes.add("Inventory: updated shared item selection, resource limits and hotbar decisions; AutoTools selects usable ToolItem stacks, and ChestStealer retains Instant and its existing Jello interface");
+        changes.add("Inventory: added AutoTotem's Health mode with absorption and fall-risk checks; AutoGapple uses a bounded offhand double-swap/use cycle, and inventory actions respect hand and replay ownership");
+
+        changes.add("Rendering: added MotionBlur at the world/HUD boundary with elapsed-time blending, history invalidation and resource cleanup");
+        changes.add("Rendering: repaired ESP projection, target filtering, multi-entity rendering and state restoration; restored vanilla/OptiFine chunk scheduling");
+        changes.add("Rendering: fixed the HUD/screen depth boundary so HUD item models cannot obscure later GUI layers");
+
+        changes.add("Client: added HackDetector with bounded evidence, notifications and optional status in existing NameTags");
+        changes.add("Client: fixed official account skin loading/caching, slim models and legacy skins, plus preview orientation, pointer tracking and render-state restoration");
+        changes.add("GUI: fixed waypoint drag ordering/trash targeting, scrollbars and checkbox interactions; restored the mode selector's preblurred background and improved Client window transitions");
+
+        changes.add("Recording: improved capture pacing and concurrent clean/HUD frame writes while preserving synchronized timestamps");
+        changes.add("Recording: added 1 Kbps bitrate increments, broader FFmpeg compatibility and hardware-probe diagnostics; Windows x64 can install missing FFmpeg asynchronously from a pinned SHA-256-verified package");
+        changes.add("Recording: hardware-assisted preview decoding retries in software and bounds image sizes; deleting a recording removes its source tracks while retaining completed exports");
+
+        changes.add("Build: release packaging works under Windows PowerShell 5.1; clarified offline Maven dependencies");
+        changes.add("Build: added regression checks for Southside integration, replay, inventory cooperation, account skins, motion blur, GUI interactions and recording compatibility");
+        changes.add("Build: version bumped to " + Client.FULL_VERSION);
+        entry.add("changes", changes);
+        return entry;
+    }
+
+    private JsonObject buildB25Pre8Changelog() {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("title", "Sigma Rebase 5.1.0b25pre8");
         JsonArray changes = new JsonArray();
         changes.add("GUI: added Client and Spotlight launcher modules in More, with saved keybinds and responsive light Jello windows for Content, Chat and Recording");
         changes.add("GUI: Content Store combines local and online configs with search, filters, sorting, details, install tracking and optional visual-setting imports; Scripts remains unavailable");
@@ -166,7 +202,7 @@ public class ChangelogScreen extends CustomGuiScreen {
 
         changes.add("Build: release jars retain .mcassetsroot markers and include JelloPrelauncher bootstrap classes and artwork");
         changes.add("Build: added standalone checks for Client UI, configs, IRC chat, recording, notifications, TargetHUD motion and chunk scheduling");
-        changes.add("Build: version bumped to " + Client.FULL_VERSION);
+        changes.add("Build: version bumped to 5.1.0b25pre8");
         entry.add("changes", changes);
         return entry;
     }

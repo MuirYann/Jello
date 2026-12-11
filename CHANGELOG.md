@@ -2,6 +2,50 @@
 
 All notable changes to this build. Versions follow the upstream `5.1.0bXXpreN` scheme.
 
+## 5.1.0b26pre4 — 2026-12-11
+
+### Combat
+
+- Integrated Southside's AntiFireball, AutoRod, AutoKnockBack, BackTrack, SuperKnockBack, TimerRange and TriggerBot modules. Added Switch and Stuck Criticals modes with attack-scoped item restoration.
+- Added Southside's break-only AutoCrystal alongside the existing placement module, now named Crystal Aura, with legacy profile routing. Removed AutoLog, AutoCity and Burrow from registration.
+- Improved modern shield autoblock ownership, hand selection and defensive timing; NoSlow keeps an independent Shields switch. Combat and inventory automation yield while AutoGapple owns the hands.
+
+### Movement and player
+
+- Rebuilt BlockFly around Southside Scaffold Telly / Snap / Normal, retaining Sigma's block counter, inventory transactions and tower options. Added placement prediction, movement correction, manual-use suppression and main-hand item spoofing; the source BlockFly toggle is named Blink Fly. Legacy modes and nested settings migrate into the new configuration.
+- Added Heypixel options to NoSlow, InvMove and NoFall, plus NoPush, FastWeb, GhostHand, AntiWeb, Stuck and KeyPearl. Updated Strafe's movement handling.
+- Reworked Blink with bounded tick-group buffering, optional slow release and threat-based release. Shared incoming replay and freeze handling is owned by one connection/session, with correction, timeout and world-change cleanup.
+- Restored SigmaRemap InvMove's AACP and Hypixel switches, text-input protection and session cleanup; Full Silent keeps its chest container active.
+
+### Inventory
+
+- Updated shared item selection, inventory resource limits and hotbar decisions. AutoTools selects usable ToolItem stacks; ChestStealer retains Instant and its existing Jello interface.
+- Added AutoTotem's Health mode with absorption and fall-risk checks. Reworked AutoGapple around a bounded offhand double-swap/use cycle, and coordinated totem and inventory actions with hand and replay ownership.
+
+### Rendering
+
+- Added MotionBlur at the world/HUD boundary, with elapsed-time blending, history invalidation and resource cleanup.
+- Repaired ESP projection, target filtering, multi-entity rendering and render-state restoration. Restored the vanilla/OptiFine chunk scheduling path.
+- Fixed the HUD/screen depth boundary so HUD item models cannot obscure later GUI layers.
+
+### Client and GUI
+
+- Added HackDetector with bounded evidence, notifications and optional status in the existing NameTags.
+- Fixed Account Manager skin loading and caching through official profile textures, including slim models and legacy skins. Corrected preview orientation, pointer tracking and render-state restoration.
+- Fixed waypoint drag ordering and trash targeting, scrollbar dragging and checkbox interactions. Restored the mode selector's preblurred background and improved Client window transitions.
+
+### Recording
+
+- Improved capture pacing and concurrent clean-world/HUD frame writes, preserving synchronized timestamps under encoder backpressure.
+- Added 1 Kbps bitrate increments, broader FFmpeg compatibility and hardware-probe failure details. On Windows x64, missing FFmpeg can be installed asynchronously from a pinned, SHA-256-verified package.
+- Added hardware-assisted preview decoding with software fallback and bounded preview image sizes. Recording deletion removes the selected source tracks while retaining completed exports.
+
+### Build
+
+- Made the release packaging script compatible with Windows PowerShell 5.1 and clarified offline Maven dependency requirements.
+- Added regression checks for Southside integration, packet replay, inventory cooperation, account skins, motion blur, GUI interactions and recording compatibility.
+- Updated Maven, runtime and documented versions to `5.1.0b26pre4`, with matching in-client release notes and previous release history retained.
+
 ## 5.1.0b25pre8 — 2026-12-10
 
 ### GUI
